@@ -248,7 +248,14 @@ function abrirSincronizar() {
                         </div>
                     </template>
                     <template #velocidad-cell="{ row }">
-                        <span class="text-sm whitespace-nowrap"><span class="font-semibold text-highlighted">{{ velocidadCorta(row.original.bajada_kbps) }} / {{ velocidadCorta(row.original.subida_kbps) }}</span> <span class="text-muted">Mbps</span></span>
+                        <span
+                            v-if="row.original.bajada_kbps === null || row.original.subida_kbps === null"
+                            class="text-sm whitespace-nowrap text-muted"
+                        >{{ SIN_VELOCIDAD_CABLE }}</span>
+                        <span
+                            v-else
+                            class="text-sm whitespace-nowrap"
+                        ><span class="font-semibold text-highlighted">{{ velocidadCorta(row.original.bajada_kbps) }} / {{ velocidadCorta(row.original.subida_kbps) }}</span> <span class="text-muted">Mbps</span></span>
                     </template>
                     <template #reparto-cell="{ row }">
                         <span class="text-sm">1:{{ row.original.reuso }} <span class="text-muted">· {{ garantia(row.original) }}</span></span>

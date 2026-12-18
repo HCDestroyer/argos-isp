@@ -13,9 +13,9 @@ import { validarActorSistemaIris } from '#integraciones/iris/atencion'
 
 /**
  * Monta una ruta del registro en el router de AdonisJS con su cadena de middleware:
- * auth → empresa (X-Empresa-Id) → autorizar(permiso) → actuarComoVinculado (solo si la ruta lo
- * declara) → idempotencia → validación VineJS → handler (o 501). La usan `start/routes.ts` y las
- * pruebas que necesitan una ruta propia con la misma cadena.
+ * auth → empresa (X-Empresa-Id) → firmaNodo (solo si la ruta lo declara) → autorizar(permiso) →
+ * actuarComoVinculado (solo si la ruta lo declara) → idempotencia → validación VineJS → handler (o 501).
+ * La usan `start/routes.ts` y las pruebas que necesitan una ruta propia con la misma cadena.
  */
 export function montarRuta(ruta: Ruta) {
     // falla al arrancar si una ruta declara `actuarComoVinculado` fuera de lo permitido
@@ -31,6 +31,8 @@ export function montarRuta(ruta: Ruta) {
         cadena.push(middleware.auth())
         // multiempresa: `X-Empresa-Id` → ctx.empresa (403 empresa_no_permitida)
         cadena.push(middleware.empresa())
+        // Nodo (IPTV): firma de la empresa antes de autorizar e idempotencia
+        if (ruta.firmaNodo) cadena.push(middleware.firmaNodo())
         if (ruta.permiso) {
             cadena.push(middleware.autorizar({ permiso: ruta.permiso, alternos: ruta.permisosAlternos }))
         }
@@ -47,6 +49,8 @@ export function montarRuta(ruta: Ruta) {
                 actorIris: idempotenciaPorActorIris(ruta),
                 releerRepeticion: ruta.releerRepeticion,
                 textos: ruta.textosIdempotencia,
+                // Nodo (`contratos/nodo-iptv.md` §4.2): otro cuerpo con la misma clave es 409 `clave_reutilizada`
+                reutilizada409: ruta.firmaNodo === true,
             }),
         )
     }

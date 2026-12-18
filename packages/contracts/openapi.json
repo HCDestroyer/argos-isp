@@ -90,6 +90,9 @@
       "name": "ipam"
     },
     {
+      "name": "iptv"
+    },
+    {
       "name": "lealtad"
     },
     {
@@ -1033,6 +1036,22 @@
                       "ip_publica"
                     ],
                     "description": "`ip_publica` (decisión del PM 30): asignarlo da al servicio una IP de una red pública del router. Por defecto `general`. No se cambia después"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -1235,6 +1254,22 @@
                     "examples": [
                       "150.00"
                     ]
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -35480,6 +35515,212 @@
         "x-implementado": true
       }
     },
+    "/api/v1/empresas/{id}/iptv": {
+      "get": {
+        "operationId": "empresasIptvVer",
+        "summary": "Ajustes de la TV de la empresa (cómo se entrega la clave de TV)",
+        "description": "Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "empresasIptvConfigurar",
+        "summary": "Elegir cómo recibe el cliente su clave de TV en la empresa",
+        "description": "Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite `iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409"
+                  },
+                  "entrega_credenciales": {
+                    "type": "string",
+                    "enum": [
+                      "ninguno",
+                      "iris",
+                      "argos"
+                    ],
+                    "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)"
+                  }
+                },
+                "required": [
+                  "version",
+                  "entrega_credenciales"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.configurar_iptv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.configurar_iptv",
+        "x-implementado": true
+      }
+    },
     "/api/v1/empresas/{id}/logo": {
       "get": {
         "operationId": "empresasLogo",
@@ -49307,6 +49548,772 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/nodo": {
+      "get": {
+        "operationId": "nodoVer",
+        "summary": "Conector con Nodo (IPTV) de la empresa activa, sin secretos",
+        "description": "Uno por empresa. Token y secretos como `***` (o null). `comparten`: otras empresas con la misma URL (comparten el espacio del usuario de TV). `envios`: llamadas pendientes, rechazadas y fallidas. `version` 0 = nunca guardado.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conector",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectorNodo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "nodoConfigurar",
+        "summary": "Guardar el conector con Nodo (IPTV) de la empresa activa",
+        "description": "Token y secreto de salida: omitido = se conserva, null = se borra, texto = se reemplaza; se guardan cifrados y nunca vuelven. El secreto de entrada lo genera Argos al primer guardado o con `regenerar_secreto_entrada` y vuelve una sola vez en `secreto_entrada_nuevo`. Cambiar URL, token o secreto de salida borra la última prueba. `activo: true` exige URL, token y secreto de salida (422). `version` 0 la primera vez; desactualizada: 409. Emite `nodo.config_cambiada`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "activo": {
+                    "type": "boolean"
+                  },
+                  "url_base": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "URL base de la API de integración de Nodo (`https://…`); null la borra"
+                  },
+                  "token": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Token de sistema de Nodo (Bearer). Omitido: se conserva; null: se borra; texto: se reemplaza. Nunca vuelve"
+                  },
+                  "secreto_salida": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Secreto que generó Nodo para validar las firmas de Argos. Omitido: se conserva; null: se borra. Nunca vuelve"
+                  },
+                  "regenerar_secreto_entrada": {
+                    "description": "Genera otro secreto para validar las firmas de Nodo (el anterior deja de valer); vuelve una sola vez en `secreto_entrada_nuevo`",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conector guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectorNodoGuardado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.configurar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.configurar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/envios": {
+      "get": {
+        "operationId": "nodoListarEnvios",
+        "summary": "Llamadas de Argos a Nodo de la empresa activa (las más nuevas primero)",
+        "description": "Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. Nunca la contraseña de TV.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pendiente",
+                "enviado",
+                "rechazado",
+                "fallido",
+                "descartado"
+              ]
+            }
+          },
+          {
+            "name": "servicio_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de llamadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EnvioNodo"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/envios/{id}/reintentar": {
+      "post": {
+        "operationId": "nodoReintentarEnvio",
+        "summary": "Volver a mandar una llamada a Nodo rechazada o fallida",
+        "description": "Vuelve a la cola desde cero con un `X-Webhook-Id` nuevo, el mismo cuerpo y la misma `version` (si ya llegó otra más nueva, Nodo la descarta sin cambiar nada). Pendiente, enviada o descartada: `422 envio_no_reintentable`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Llamada otra vez en la cola",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioNodo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.reintentar_envio; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.reintentar_envio",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/grupos-canales": {
+      "get": {
+        "operationId": "nodoGruposCanales",
+        "summary": "Catálogo de grupos de canales de Nodo (para armar un plan de IPTV, §5)",
+        "description": "Lo lee en el momento de `GET /integracion/grupos-canales` del Nodo de la empresa activa. Conector apagado: `503 nodo_no_configurado`; Nodo sin respuesta, 5xx, 408 o 429: `502 nodo_no_disponible`; otro 4xx: `502 nodo_rechazo`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grupos de canales",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GrupoCanalesNodo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/probar": {
+      "post": {
+        "operationId": "nodoProbar",
+        "summary": "Probar la conexión con Nodo (configuración guardada de la empresa activa)",
+        "description": "`GET /integracion/grupos-canales` en Nodo con el token y la firma de Argos, aunque el conector esté apagado. Guarda el resultado y no falla si Nodo no responde: devuelve su error.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado de la prueba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaNodo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.probar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.probar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/tokens": {
+      "get": {
+        "operationId": "nodoTokens",
+        "summary": "Tokens del usuario de integración de Nodo (sin su valor)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tokens, los más nuevos primero",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TokenApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "nodoGenerarToken",
+        "summary": "Generar el token atk_ del usuario de integración de Nodo (se muestra una sola vez)",
+        "description": "Crea, la primera vez, el usuario técnico \"Nodo\" y su rol `integracion_nodo`. El token solo lleva `iptv.ver`, `iptv.reportar` e `iptv.solicitar`. No revoca los anteriores. Sus empresas se ajustan con `PUT /usuarios/:id/empresas`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Token generado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenHorusCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.generar_token; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.generar_token",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/tokens/{id}/revocar": {
+      "post": {
+        "operationId": "nodoRevocarToken",
+        "summary": "Revocar un token del usuario de integración de Nodo",
+        "description": "`motivo` obligatorio (5 a 500 caracteres; 422 si falta), guardado en la auditoría de `nodo.revocar_token` (diseño «Configuración de TV» ◆4).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Por qué se revoca (5 a 500 caracteres); queda en la auditoría de nodo.revocar_token"
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token revocado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.revocar_token; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.revocar_token",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/smartolt/equipos": {
       "get": {
         "operationId": "smartoltEquipos",
@@ -59584,6 +60591,994 @@
           }
         },
         "x-permiso": "ip.resolver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/iptv/abonados": {
+      "get": {
+        "operationId": "iptvAbonados",
+        "summary": "Nodo: servicios con IPTV de la empresa para conciliar (0.4.4)",
+        "description": "Firmada v1 con cuerpo vacío, Bearer del usuario de integración y `X-Empresa-Id` (la empresa). `empresa=` en la consulta, si viene y no coincide: 422 `servicio_no_coincide`. `limit` 1 a 200 (100 por defecto). Con `actualizado_desde` (RFC 3339) solo lo que cambió desde entonces (los retirados vienen con `estado: baja`); sin él, el barrido completo. Los eliminados sin historial no vienen (ya salió `DELETE`).",
+        "tags": [
+          "iptv"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "required": false,
+            "description": "Opcional; si no es la de X-Empresa-Id: 422 servicio_no_coincide",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1 a 200 (100 por defecto)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "actualizado_desde",
+            "in": "query",
+            "required": false,
+            "description": "RFC 3339: solo los servicios con actualizado_en ≥ este instante; sin él, el barrido completo",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de abonados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AbonadoIptv"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/iptv/abonados/{id}/equipos": {
+      "post": {
+        "operationId": "iptvReportarEquipo",
+        "summary": "Nodo: decodificador o app habilitado, configurado o revocado",
+        "description": "Queda como equipo del cliente con rol `decodificador` y el `equipo_id` de Nodo como llave. Si el equipo pasa a otro abonado, se revoca en el anterior aunque su `revocado` llegue después; un aviso más viejo que el último del mismo equipo se ignora (`resultado: ignorado`). Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` del cuerpo).",
+        "tags": [
+          "iptv"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "equipo_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array"
+                      },
+                      {
+                        "type": "object"
+                      }
+                    ],
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "Id del equipo en Nodo (siempre): la llave del decodificador"
+                  },
+                  "mac": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64,
+                    "description": "null en teléfonos (no hay MAC legible)"
+                  },
+                  "serie": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 128
+                  },
+                  "modo": {
+                    "type": "string",
+                    "enum": [
+                      "stb",
+                      "app"
+                    ]
+                  },
+                  "tipo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40,
+                    "description": "android_tv, fire_tv, webos, tizen, roku, ios, android_movil u otro"
+                  },
+                  "accion": {
+                    "type": "string",
+                    "enum": [
+                      "habilitado",
+                      "configurado",
+                      "revocado"
+                    ]
+                  },
+                  "ocurrido_en": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "cliente_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra el servicio: 422 servicio_no_coincide"
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide"
+                  }
+                },
+                "required": [
+                  "equipo_id",
+                  "modo",
+                  "accion",
+                  "ocurrido_en"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aviso aplicado o ignorado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "servicio_id",
+                    "resultado",
+                    "equipo",
+                    "revocado_en_servicios"
+                  ],
+                  "properties": {
+                    "servicio_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "resultado": {
+                      "type": "string",
+                      "enum": [
+                        "aplicado",
+                        "ignorado"
+                      ]
+                    },
+                    "equipo": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/DecodificadorIptv"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "revocado_en_servicios": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.reportar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.reportar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/iptv/abonados/{id}/primer-ingreso": {
+      "post": {
+        "operationId": "iptvPrimerIngreso",
+        "summary": "Nodo: primer ingreso a la TV (una sola vez)",
+        "description": "Idempotente: repetirlo responde 200 con el primero (`nuevo: false`). Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` del cuerpo).",
+        "tags": [
+          "iptv"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ocurrido_en": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "cliente_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra el servicio: 422 servicio_no_coincide"
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide"
+                  }
+                },
+                "required": [
+                  "ocurrido_en"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Primer ingreso registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "servicio_id",
+                    "primer_ingreso_en",
+                    "nuevo"
+                  ],
+                  "properties": {
+                    "servicio_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "primer_ingreso_en": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "nuevo": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.reportar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.reportar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/iptv/abonados/{id}/restablecer-credenciales": {
+      "post": {
+        "operationId": "iptvSolicitarRestablecimiento",
+        "summary": "Nodo: pedir una contraseña de TV nueva (202)",
+        "description": "Sin contraseña en el cuerpo. Argos genera una y la manda por `POST /integracion/abonados/{id}/credenciales` (cola de §4.1). Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` del cuerpo).",
+        "tags": [
+          "iptv"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "solicitado_en": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "solicitado_por": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "Quién lo pidió en Nodo (texto libre, para la bitácora)"
+                  },
+                  "cliente_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra el servicio: 422 servicio_no_coincide"
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Pedido aceptado; la contraseña sale por la cola",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "servicio_id",
+                    "estado"
+                  ],
+                  "properties": {
+                    "servicio_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "estado": {
+                      "type": "string",
+                      "enum": [
+                        "en_cola"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.solicitar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.solicitar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/iptv/usuario-sugerido": {
+      "get": {
+        "operationId": "iptvUsuarioSugerido",
+        "summary": "Usuario de TV libre en el Nodo de la empresa («Generar»), o si uno está libre",
+        "description": "Sin `usuario`: propone uno libre a partir del nombre del cliente («Ana Morales» → `amorales`, `amorales2`…) en todas las empresas que comparten el Nodo. Con `usuario`: dice si tiene formato válido y está libre. No reserva nada: el alta lo vuelve a revisar.",
+        "tags": [
+          "iptv"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "description": "Para armar el usuario con el nombre del cliente",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "nombre",
+            "in": "query",
+            "required": false,
+            "description": "Sin cliente: el nombre con el que armar el usuario",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa del servicio (su Nodo); sin ella, la activa (X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "usuario",
+            "in": "query",
+            "required": false,
+            "description": "Revisar si este usuario está libre (y con formato válido) en vez de proponer uno",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usuario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "usuario",
+                    "libre",
+                    "formato_valido",
+                    "empresa_id"
+                  ],
+                  "properties": {
+                    "usuario": {
+                      "type": "string"
+                    },
+                    "libre": {
+                      "type": "boolean"
+                    },
+                    "formato_valido": {
+                      "type": "boolean"
+                    },
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.crear",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.crear",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/iptv/vincular": {
+      "post": {
+        "operationId": "iptvVincular",
+        "summary": "Nodo: ligar un abonado propio de Nodo a un servicio de Argos (0.4.2)",
+        "description": "Síncrona, firmada, con `Idempotency-Key` (misma clave y cuerpo: la misma respuesta; otro cuerpo: 409 `clave_reutilizada`). Guarda `usuario` y `abonado_id` sin contraseña («Contraseña puesta en Nodo»). Errores definitivos: 404 `servicio_desconocido`, 409 `servicio_ya_vinculado` e `iptv_usuario_ocupado`, 410 `servicio_retirado`, 422 `servicio_sin_iptv`, `servicio_no_coincide`, `credenciales_invalidas` e `iptv_plan_sin_sincronizar`. No rechaza por el nombre: `coincide_nombre`.",
+        "tags": [
+          "iptv"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "servicio_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "usuario": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "description": "Usuario de TV que ya tiene en Nodo (§7: ^[a-z0-9._-]{4,32}$; si no cumple, 422 credenciales_invalidas)"
+                  },
+                  "abonado_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array"
+                      },
+                      {
+                        "type": "object"
+                      }
+                    ],
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "Id del abonado en Nodo"
+                  },
+                  "nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300,
+                    "description": "Solo para comparar: coincide_nombre"
+                  },
+                  "contacto": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array"
+                      },
+                      {
+                        "type": "object"
+                      }
+                    ],
+                    "description": "Solo para comparar; Argos no lo guarda"
+                  },
+                  "cliente_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra el servicio: 422 servicio_no_coincide"
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide"
+                  }
+                },
+                "required": [
+                  "servicio_id",
+                  "usuario",
+                  "abonado_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Servicio ligado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbonadoVinculado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.solicitar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.solicitar",
         "x-implementado": true
       }
     },
@@ -82515,6 +84510,55 @@
                       "150.00"
                     ]
                   },
+                  "pantallas": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Plan con IPTV: reproducciones a la vez (1 por defecto). Se ignora sin IPTV"
+                  },
+                  "equipos_max": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 200,
+                    "description": "Plan con IPTV: decodificadores y apps habilitados a la vez (no menos que pantallas); null = Nodo usa pantallas + 2"
+                  },
+                  "grupos": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ],
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "description": "Plan con IPTV: ids de grupos de canales de Nodo (GET /integraciones/nodo/grupos-canales), texto o entero, sin repetir"
+                  },
                   "reuso": {
                     "type": "integer",
                     "minimum": 1,
@@ -82600,6 +84644,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -82849,6 +84944,55 @@
                       "150.00"
                     ]
                   },
+                  "pantallas": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Plan con IPTV: reproducciones a la vez (1 por defecto). Se ignora sin IPTV"
+                  },
+                  "equipos_max": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 200,
+                    "description": "Plan con IPTV: decodificadores y apps habilitados a la vez (no menos que pantallas); null = Nodo usa pantallas + 2"
+                  },
+                  "grupos": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ],
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "description": "Plan con IPTV: ids de grupos de canales de Nodo (GET /integraciones/nodo/grupos-canales), texto o entero, sin repetir"
+                  },
                   "reuso": {
                     "type": "integer",
                     "minimum": 1,
@@ -82932,6 +85076,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -84140,6 +86335,122 @@
           }
         },
         "x-permiso": "planes.sincronizar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/planes/{id}/sincronizar-nodo": {
+      "post": {
+        "operationId": "planesSincronizarNodo",
+        "summary": "Volver a mandar a Nodo un plan con IPTV («Reintentar»)",
+        "description": "Encola `PUT /integracion/paquetes/{plan_id}` con el plan tal como está y una `version` nueva, a cada Nodo con un conector encendido (`contratos/nodo-iptv.md` §5). `encolado: false` si ninguno está encendido. Plan sin IPTV: 422 `plan_sin_iptv`. El estado de la entrega se lee en `Plan.nodo`.",
+        "tags": [
+          "planes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plan en la cola de Nodo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "plan",
+                    "encolado"
+                  ],
+                  "properties": {
+                    "plan": {
+                      "$ref": "#/components/schemas/Plan"
+                    },
+                    "encolado": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso planes.sincronizar_nodo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "planes.sincronizar_nodo",
         "x-implementado": true
       }
     },
@@ -99867,8 +102178,17 @@
                     "format": "ipv4"
                   },
                   "publica": {
-                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false",
+                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta",
                     "type": "boolean"
+                  },
+                  "uso": {
+                    "type": "string",
+                    "enum": [
+                      "clientes",
+                      "publica",
+                      "gestion"
+                    ],
+                    "description": "Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista"
                   }
                 },
                 "required": [
@@ -99942,6 +102262,70 @@
           }
         },
         "x-permiso": "redes.editar",
+        "x-implementado": true
+      },
+      "delete": {
+        "operationId": "redesIpv4Eliminar",
+        "summary": "Eliminar una red IPv4 sin IPs asignadas vigentes",
+        "description": "Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en `errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 `red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite `router.redes_cambiadas`.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Red eliminada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso redes.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "redes.eliminar",
         "x-implementado": true
       }
     },
@@ -105256,6 +107640,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -105345,6 +107730,11 @@
                         "inventario.verificar_operacion_iris",
                         "ip.buscar_historial",
                         "ip.resolver",
+                        "iptv.reportar",
+                        "iptv.restablecer_credenciales",
+                        "iptv.solicitar",
+                        "iptv.ver",
+                        "iptv.ver_credenciales",
                         "ipv6.crear",
                         "ipv6.editar",
                         "ipv6.migrar",
@@ -105385,6 +107775,12 @@
                         "libros.ver",
                         "limites_senal.cambiar",
                         "limites_senal.restablecer",
+                        "nodo.configurar",
+                        "nodo.generar_token",
+                        "nodo.probar",
+                        "nodo.reintentar_envio",
+                        "nodo.revocar_token",
+                        "nodo.ver",
                         "nodos_portal.administrar",
                         "notificaciones.configurar",
                         "notificaciones.editar",
@@ -105416,6 +107812,7 @@
                         "planes.crear",
                         "planes.editar",
                         "planes.sincronizar",
+                        "planes.sincronizar_nodo",
                         "planes.ver",
                         "plantillas.asignar_sin_plantilla",
                         "plantillas.crear",
@@ -105460,6 +107857,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -105832,6 +108230,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -105921,6 +108320,11 @@
                         "inventario.verificar_operacion_iris",
                         "ip.buscar_historial",
                         "ip.resolver",
+                        "iptv.reportar",
+                        "iptv.restablecer_credenciales",
+                        "iptv.solicitar",
+                        "iptv.ver",
+                        "iptv.ver_credenciales",
                         "ipv6.crear",
                         "ipv6.editar",
                         "ipv6.migrar",
@@ -105961,6 +108365,12 @@
                         "libros.ver",
                         "limites_senal.cambiar",
                         "limites_senal.restablecer",
+                        "nodo.configurar",
+                        "nodo.generar_token",
+                        "nodo.probar",
+                        "nodo.reintentar_envio",
+                        "nodo.revocar_token",
+                        "nodo.ver",
                         "nodos_portal.administrar",
                         "notificaciones.configurar",
                         "notificaciones.editar",
@@ -105992,6 +108402,7 @@
                         "planes.crear",
                         "planes.editar",
                         "planes.sincronizar",
+                        "planes.sincronizar_nodo",
                         "planes.ver",
                         "plantillas.asignar_sin_plantilla",
                         "plantillas.crear",
@@ -106036,6 +108447,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -106497,6 +108909,10 @@
                     ],
                     "description": "Cómo identifica el portal al suspendido de este router: ip (por la IP de origen; solo sirve sin NAT ni proxy entre el router y el portal) o codigo (el web proxy del router redirige su HTTP a /corte?c=<código>; necesita la API del router, 422 corte_codigo_sin_api). Alta sin el campo: ip"
                   },
+                  "ipv6_desactivado": {
+                    "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
+                    "type": "boolean"
+                  },
                   "empresa_sugerida_id": {
                     "type": [
                       "integer",
@@ -106828,6 +109244,10 @@
                       "codigo"
                     ],
                     "description": "Cómo identifica el portal al suspendido de este router: ip (por la IP de origen; solo sirve sin NAT ni proxy entre el router y el portal) o codigo (el web proxy del router redirige su HTTP a /corte?c=<código>; necesita la API del router, 422 corte_codigo_sin_api). Alta sin el campo: ip"
+                  },
+                  "ipv6_desactivado": {
+                    "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
+                    "type": "boolean"
                   },
                   "empresa_sugerida_id": {
                     "type": [
@@ -108351,7 +110771,8 @@
       },
       "post": {
         "operationId": "ipv6BloquesCrear",
-        "summary": "Agregar bloque IPv6 al router",
+        "summary": "Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)",
+        "description": "Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de `tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 `bloque_traslapado`.",
         "tags": [
           "ipam"
         ],
@@ -108401,6 +110822,19 @@
                     ],
                     "maxLength": 100,
                     "description": "Proveedor que asignó el bloque (un router puede tener bloques de varios proveedores)"
+                  },
+                  "crear_pools_sugeridos": {
+                    "description": "true: crea también los 2 pools sugeridos (enlace /64 y delegación de `tamano_delegado`, los de POST /ipv6-bloques/vista-previa) en la misma transacción; si alguno no se puede crear no se crea nada. Por defecto false",
+                    "type": "boolean"
+                  },
+                  "tamano_delegado": {
+                    "enum": [
+                      64,
+                      56,
+                      48
+                    ],
+                    "type": "integer",
+                    "description": "Con crear_pools_sugeridos: prefijo delegado por cliente del pool de delegación (/56 por defecto)"
                   }
                 },
                 "required": [
@@ -108417,7 +110851,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ipv6Bloque"
+                  "$ref": "#/components/schemas/Ipv6BloqueCreado"
                 }
               }
             }
@@ -109636,8 +112070,17 @@
                     "format": "ipv4"
                   },
                   "publica": {
-                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false",
+                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta",
                     "type": "boolean"
+                  },
+                  "uso": {
+                    "type": "string",
+                    "enum": [
+                      "clientes",
+                      "publica",
+                      "gestion"
+                    ],
+                    "description": "Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista"
                   }
                 },
                 "required": [
@@ -112067,6 +114510,16 @@
             }
           },
           {
+            "name": "red_ipv4_id",
+            "in": "query",
+            "required": false,
+            "description": "Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
             "name": "ip_publica_pendiente",
             "in": "query",
             "required": false,
@@ -112269,12 +114722,17 @@
                     "description": "Empresa (NIT) que factura el servicio. Sin ella: la sugerida de la zona del cliente, la del router o la empresa activa (X-Empresa-Id); 422 empresa_requerida si no se puede deducir"
                   },
                   "router_id": {
-                    "type": "integer",
-                    "minimum": 1
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Obligatorio salvo en un plan de cable (sin router, IP ni PPPoE): ahí puede ser null u omitirse y, si llega, se ignora con la advertencia router_ignorado_cable. Sin él en otro tipo: 422 router_id required"
                   },
                   "plan_id": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "description": "Un plan con IPTV que todavía no está en Nodo (empresa con conector): 422 iptv_plan_sin_sincronizar"
                   },
                   "tipo_servicio": {
                     "type": "string",
@@ -112315,6 +114773,22 @@
                     ],
                     "minimum": 1,
                     "description": "Ausente: la plantilla marcada por_defecto; sin marcada, la única que haya (422 si hay varias). null: sin plantilla"
+                  },
+                  "iptv": {
+                    "type": "object",
+                    "properties": {
+                      "usuario": {
+                        "type": "string",
+                        "description": "Usuario de TV: ^[a-z0-9._-]{4,32}$, único en el Nodo (todas las empresas que lo comparten). Sin él, Argos propone uno libre (GET /iptv/usuario-sugerido)"
+                      },
+                      "contrasena": {
+                        "type": "string",
+                        "description": "Contraseña de TV: ^[!-~]{8,64}$. Sin ella, Argos la genera. Nunca vuelve en la respuesta"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Credenciales de TV de un plan con IPTV (contratos/nodo-iptv.md §7). 422 credenciales_invalidas o iptv_usuario_ocupado con errors[].field iptv.usuario / iptv.contrasena. Se ignoran sin IPTV"
                   },
                   "user_ppp": {
                     "type": "string",
@@ -112600,7 +115074,6 @@
                 },
                 "required": [
                   "cliente_id",
-                  "router_id",
                   "plan_id"
                 ],
                 "additionalProperties": false
@@ -112738,7 +115211,7 @@
       "put": {
         "operationId": "serviciosEditar",
         "summary": "Editar servicio (plan, router, IPs, datos)",
-        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`.",
+        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`. Cable (`contratos/tipos-servicio.md`): con un plan de cable y `tipo_servicio: cable` el servicio deja el router (libera IPs y PPPoE; `router_ignorado_cable` si llega router); los campos de red con valor dan 422 `tipo_sin_router`. Volver de cable pide `router_id`.",
         "tags": [
           "servicios"
         ],
@@ -117999,7 +120472,7 @@
                       "router_cliente",
                       "onu"
                     ],
-                    "description": "Uno por rol y servicio"
+                    "description": "Uno por rol y servicio. El decodificador lo reporta Nodo (no se agrega a mano)"
                   },
                   "marca": {
                     "type": [
@@ -120094,6 +122567,275 @@
           }
         },
         "x-permiso": "horus.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/iptv": {
+      "get": {
+        "operationId": "serviciosIptv",
+        "summary": "Acceso a la TV del servicio: usuario, abonado en Nodo y decodificadores (sin la contraseña)",
+        "description": "Servicio sin IPTV (o sin credenciales): 422 `servicio_sin_iptv`.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bloque IPTV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IptvServicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/iptv/restablecer-credenciales": {
+      "post": {
+        "operationId": "serviciosIptvRestablecerCredenciales",
+        "summary": "Restablecer la contraseña de TV y mandarla a Nodo",
+        "description": "Genera una contraseña (o toma `contrasena`: 422 `credenciales_invalidas`) y la manda a Nodo por la cola en la misma transacción. Emite `servicio.config_cambiada` con `credenciales_iptv`. Nunca devuelve la contraseña (verla: `ver-credenciales`). 422 `servicio_sin_iptv` o `servicio_retirado`.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contrasena": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "description": "Contraseña nueva (^[!-~]{8,64}$); sin ella Argos genera una. Nunca vuelve en la respuesta"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bloque IPTV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IptvServicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.restablecer_credenciales; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.restablecer_credenciales",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/iptv/ver-credenciales": {
+      "post": {
+        "operationId": "serviciosIptvVerCredenciales",
+        "summary": "Ver la contraseña de TV (queda en la bitácora)",
+        "description": "Devuelve la contraseña en claro; cada consulta queda auditada (`iptv.ver_credenciales`). Con la contraseña puesta en Nodo (abonado ligado) viene null.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credenciales de TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredencialesIptv"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.ver_credenciales; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.ver_credenciales",
         "x-implementado": true
       }
     },
@@ -125452,6 +128194,7 @@
                             "empresa.ver",
                             "empresas.cambiar_logo",
                             "empresas.cambiar_pais",
+                            "empresas.configurar_iptv",
                             "empresas.crear",
                             "empresas.desactivar",
                             "empresas.editar",
@@ -125541,6 +128284,11 @@
                             "inventario.verificar_operacion_iris",
                             "ip.buscar_historial",
                             "ip.resolver",
+                            "iptv.reportar",
+                            "iptv.restablecer_credenciales",
+                            "iptv.solicitar",
+                            "iptv.ver",
+                            "iptv.ver_credenciales",
                             "ipv6.crear",
                             "ipv6.editar",
                             "ipv6.migrar",
@@ -125581,6 +128329,12 @@
                             "libros.ver",
                             "limites_senal.cambiar",
                             "limites_senal.restablecer",
+                            "nodo.configurar",
+                            "nodo.generar_token",
+                            "nodo.probar",
+                            "nodo.reintentar_envio",
+                            "nodo.revocar_token",
+                            "nodo.ver",
                             "nodos_portal.administrar",
                             "notificaciones.configurar",
                             "notificaciones.editar",
@@ -125612,6 +128366,7 @@
                             "planes.crear",
                             "planes.editar",
                             "planes.sincronizar",
+                            "planes.sincronizar_nodo",
                             "planes.ver",
                             "plantillas.asignar_sin_plantilla",
                             "plantillas.crear",
@@ -125656,6 +128411,7 @@
                             "red_acceso.ver",
                             "redes.crear",
                             "redes.editar",
+                            "redes.eliminar",
                             "redes.migrar",
                             "redes.ver",
                             "reportes.aprobar_correo_externo",
@@ -127750,6 +130506,255 @@
           }
         }
       },
+      "AbonadoIptv": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "cliente_id",
+          "empresa_id",
+          "nombre",
+          "contacto",
+          "zona",
+          "plan_id",
+          "estado",
+          "aviso_mora",
+          "version",
+          "usuario",
+          "abonado_id",
+          "plan_sincronizado",
+          "actualizado_en"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre del cliente"
+          },
+          "contacto": {
+            "type": "object",
+            "required": [
+              "telefono",
+              "movil",
+              "email",
+              "direccion"
+            ],
+            "properties": {
+              "telefono": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "movil": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direccion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "zona": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "plan_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El plan de Argos (= paquete en Nodo, §5)"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "activo",
+              "corte",
+              "baja"
+            ],
+            "description": "Estado hacia Nodo (§6)"
+          },
+          "aviso_mora": {
+            "type": "boolean",
+            "description": "Activo con alguna factura vencida y sin promesa activa (recordatorio en la TV)"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión de Argos por servicio (solo sube); 0 si nunca se le mandó nada a Nodo"
+          },
+          "usuario": {
+            "type": "string",
+            "description": "Usuario de TV (nunca la contraseña)"
+          },
+          "abonado_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id en Nodo, o null si aún no se dio de alta o no se ligó"
+          },
+          "plan_sincronizado": {
+            "type": "boolean",
+            "description": "El plan ya está en este Nodo"
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último cambio de lo que Nodo debe tener (filtro actualizado_desde)"
+          }
+        }
+      },
+      "AbonadoVinculado": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "cliente_id",
+          "empresa_id",
+          "nombre",
+          "contacto",
+          "zona",
+          "plan_id",
+          "estado",
+          "aviso_mora",
+          "version",
+          "coincide_nombre"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre del cliente"
+          },
+          "contacto": {
+            "type": "object",
+            "required": [
+              "telefono",
+              "movil",
+              "email",
+              "direccion"
+            ],
+            "properties": {
+              "telefono": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "movil": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direccion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "zona": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "plan_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El plan de Argos (= paquete en Nodo, §5)"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "activo",
+              "corte",
+              "baja"
+            ],
+            "description": "Estado hacia Nodo (§6)"
+          },
+          "aviso_mora": {
+            "type": "boolean",
+            "description": "Activo con alguna factura vencida y sin promesa activa (recordatorio en la TV)"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión de Argos por servicio (solo sube); 0 si nunca se le mandó nada a Nodo"
+          },
+          "coincide_nombre": {
+            "type": "boolean",
+            "description": "El nombre que mandó Nodo coincide con el de Argos (sin acentos ni mayúsculas); Argos no rechaza por eso"
+          }
+        }
+      },
       "AbonoFactura": {
         "type": "object",
         "required": [
@@ -128677,6 +131682,68 @@
           }
         }
       },
+      "AdicionalServicioResumen": {
+        "type": "object",
+        "required": [
+          "id",
+          "adicional_id",
+          "nombre",
+          "modalidad",
+          "estado",
+          "precio",
+          "bloqueo"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Id de la asignación"
+          },
+          "adicional_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "modalidad": {
+            "type": "string",
+            "enum": [
+              "cobrado",
+              "incluido",
+              "cortesia"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "activo",
+              "baja"
+            ]
+          },
+          "precio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Precio cobrado; null si es incluido o cortesía"
+          },
+          "bloqueo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "vigente",
+              "bloqueado"
+            ]
+          }
+        }
+      },
       "AdjuntoPago": {
         "type": "object",
         "required": [
@@ -128730,7 +131797,8 @@
               "plan_dedicado_compartido",
               "servicio_cliente_cf",
               "punto_rango_no_usado",
-              "ip_publica_pendiente"
+              "ip_publica_pendiente",
+              "router_ignorado_cable"
             ]
           },
           "mensaje": {
@@ -129223,6 +132291,62 @@
               }
             },
             "description": "Usuarios activos con bancos.aprobar_diferencia y acceso a la empresa"
+          }
+        }
+      },
+      "AjustesIptvEmpresa": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "entrega_credenciales",
+          "version",
+          "actualizado_por",
+          "actualizado_en"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entrega_credenciales": {
+            "type": "string",
+            "enum": [
+              "ninguno",
+              "iris",
+              "argos"
+            ],
+            "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 = nunca se guardó (de fábrica)"
+          },
+          "actualizado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -136644,6 +139768,32 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -138201,7 +141351,8 @@
             "enum": [
               "antena_cliente",
               "router_cliente",
-              "onu"
+              "onu",
+              "decodificador"
             ]
           },
           "usuario": {
@@ -141213,6 +144364,294 @@
           "version": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "ConectorNodo": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "activo",
+          "url_base",
+          "token",
+          "secreto_salida",
+          "secreto_entrada",
+          "operativo",
+          "probado_en",
+          "prueba_ok",
+          "prueba_error",
+          "prueba_latencia_ms",
+          "comparten",
+          "comparten_total",
+          "envios",
+          "version"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "url_base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ]
+          },
+          "secreto_salida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Nodo con el que Argos firma (`***` o null)"
+          },
+          "secreto_entrada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Argos con el que valida las firmas de Nodo (`***` o null)"
+          },
+          "operativo": {
+            "type": "boolean",
+            "description": "Encendido, con URL, token y secreto, y la última prueba en ok"
+          },
+          "probado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "prueba_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prueba_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prueba_latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "comparten": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "empresa_id",
+                "nombre"
+              ],
+              "properties": {
+                "empresa_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Otras empresas que apuntan al mismo Nodo (misma URL) y el usuario puede ver"
+          },
+          "comparten_total": {
+            "type": "integer",
+            "description": "Cuántas otras empresas comparten este Nodo (todas)"
+          },
+          "envios": {
+            "type": "object",
+            "required": [
+              "pendientes",
+              "rechazados",
+              "fallidos"
+            ],
+            "properties": {
+              "pendientes": {
+                "type": "integer"
+              },
+              "rechazados": {
+                "type": "integer"
+              },
+              "fallidos": {
+                "type": "integer"
+              }
+            }
+          },
+          "version": {
+            "type": "integer",
+            "description": "0 = nunca guardado"
+          }
+        }
+      },
+      "ConectorNodoGuardado": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "activo",
+          "url_base",
+          "token",
+          "secreto_salida",
+          "secreto_entrada",
+          "operativo",
+          "probado_en",
+          "prueba_ok",
+          "prueba_error",
+          "prueba_latencia_ms",
+          "comparten",
+          "comparten_total",
+          "envios",
+          "version",
+          "secreto_entrada_nuevo"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "url_base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ]
+          },
+          "secreto_salida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Nodo con el que Argos firma (`***` o null)"
+          },
+          "secreto_entrada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Argos con el que valida las firmas de Nodo (`***` o null)"
+          },
+          "operativo": {
+            "type": "boolean",
+            "description": "Encendido, con URL, token y secreto, y la última prueba en ok"
+          },
+          "probado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "prueba_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prueba_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prueba_latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "comparten": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "empresa_id",
+                "nombre"
+              ],
+              "properties": {
+                "empresa_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Otras empresas que apuntan al mismo Nodo (misma URL) y el usuario puede ver"
+          },
+          "comparten_total": {
+            "type": "integer",
+            "description": "Cuántas otras empresas comparten este Nodo (todas)"
+          },
+          "envios": {
+            "type": "object",
+            "required": [
+              "pendientes",
+              "rechazados",
+              "fallidos"
+            ],
+            "properties": {
+              "pendientes": {
+                "type": "integer"
+              },
+              "rechazados": {
+                "type": "integer"
+              },
+              "fallidos": {
+                "type": "integer"
+              }
+            }
+          },
+          "version": {
+            "type": "integer",
+            "description": "0 = nunca guardado"
+          },
+          "secreto_entrada_nuevo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secreto para validar las firmas de Nodo, en claro solo cuando se acaba de generar (se copia a Nodo); después `***`"
           }
         }
       },
@@ -145688,6 +149127,38 @@
           }
         }
       },
+      "CredencialesIptv": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "usuario",
+          "contrasena",
+          "origen_contrasena"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "usuario": {
+            "type": "string"
+          },
+          "contrasena": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "En claro; null si se puso en Nodo (Argos no la conoce)"
+          },
+          "origen_contrasena": {
+            "type": "string",
+            "enum": [
+              "argos",
+              "nodo"
+            ]
+          }
+        }
+      },
       "CredencialesPpp": {
         "type": "object",
         "required": [
@@ -147676,6 +151147,90 @@
               }
             },
             "description": "Meses posteriores ya revisados que se rectificaron en la misma transacción porque cambió el remanente que arrastran (H34)"
+          }
+        }
+      },
+      "DecodificadorIptv": {
+        "type": "object",
+        "required": [
+          "id",
+          "equipo_id",
+          "mac",
+          "serie",
+          "modo",
+          "tipo",
+          "estado",
+          "habilitado_en",
+          "ultima_conexion",
+          "revocado_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Id del equipo del cliente en Argos"
+          },
+          "equipo_id": {
+            "type": "string",
+            "description": "`equipo_id` de Nodo"
+          },
+          "mac": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null en teléfonos («sin MAC»)"
+          },
+          "serie": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "stb",
+              "app"
+            ]
+          },
+          "tipo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "habilitado",
+              "configurado",
+              "revocado"
+            ]
+          },
+          "habilitado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ultima_conexion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revocado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -150483,6 +154038,10 @@
             "type": "integer",
             "minimum": 1
           },
+          "ipv6_desactivado": {
+            "type": "boolean",
+            "description": "«No usar IPv6 en este router» (decisión del PM, 17 dic): `planes[].avisos` sale sin avisos de IPv6 y el resumen dice «No se usa». La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+          },
           "redes_ipv4": {
             "type": "array",
             "items": {
@@ -150521,7 +154080,8 @@
             ],
             "properties": {
               "ipv4": {
-                "$ref": "#/components/schemas/OcupacionPool"
+                "$ref": "#/components/schemas/OcupacionPool",
+                "description": "Redes de clientes y públicas; sin las de gestión"
               },
               "ipv6": {
                 "type": "array",
@@ -150684,7 +154244,7 @@
                 }
               }
             },
-            "description": "Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio)"
+            "description": "Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio). Las redes `uso: gestion` no cuentan en `ipv4.libres` ni en `ocupacion.ipv4`"
           }
         }
       },
@@ -152904,6 +156464,146 @@
           }
         }
       },
+      "EnvioNodo": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "operacion",
+          "metodo",
+          "ruta",
+          "servicio_id",
+          "plan_id",
+          "version",
+          "webhook_id",
+          "cuerpo",
+          "estado",
+          "intentos",
+          "proximo_intento_en",
+          "ultimo_status",
+          "ultimo_codigo",
+          "ultimo_error",
+          "enviado_en",
+          "reintentos_manuales",
+          "reintentable",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "operacion": {
+            "type": "string",
+            "enum": [
+              "abonado_guardar",
+              "abonado_estado",
+              "abonado_credenciales",
+              "abonado_eliminar",
+              "paquete_guardar"
+            ]
+          },
+          "metodo": {
+            "type": "string"
+          },
+          "ruta": {
+            "type": "string"
+          },
+          "servicio_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "plan_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "webhook_id": {
+            "type": "string",
+            "description": "`X-Webhook-Id` = `Idempotency-Key` de la llamada"
+          },
+          "cuerpo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Lo que se manda, con la contraseña de TV como `***`"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "enviado",
+              "rechazado",
+              "fallido",
+              "descartado"
+            ]
+          },
+          "intentos": {
+            "type": "integer"
+          },
+          "proximo_intento_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ultimo_status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ultimo_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`code` del problem+json de Nodo"
+          },
+          "ultimo_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enviado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reintentos_manuales": {
+            "type": "integer"
+          },
+          "reintentable": {
+            "type": "boolean",
+            "description": "Rechazada o fallida: se ofrece «Reintentar»"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "EnvioNotificacion": {
         "type": "object",
         "required": [
@@ -153244,7 +156944,8 @@
             "enum": [
               "antena_cliente",
               "router_cliente",
-              "onu"
+              "onu",
+              "decodificador"
             ]
           },
           "marca": {
@@ -153307,6 +157008,74 @@
             ],
             "minimum": 1,
             "description": "Unidad en comodato (inventario)"
+          },
+          "nodo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "equipo_id",
+              "modo",
+              "tipo",
+              "estado",
+              "habilitado_en",
+              "ultima_conexion",
+              "revocado_en"
+            ],
+            "properties": {
+              "equipo_id": {
+                "type": "string",
+                "description": "`equipo_id` de Nodo (la llave del decodificador)"
+              },
+              "modo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "stb",
+                  "app"
+                ]
+              },
+              "tipo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "android_tv, fire_tv, webos, tizen, roku, ios, android_movil u otro"
+              },
+              "estado": {
+                "type": "string",
+                "enum": [
+                  "habilitado",
+                  "configurado",
+                  "revocado"
+                ]
+              },
+              "habilitado_en": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "ultima_conexion": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "revocado_en": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "description": "Solo en un `decodificador` (decodificador o app de TV que reporta Nodo, `contratos/nodo-iptv.md` §4.2); null en los demás"
           },
           "version": {
             "type": "integer"
@@ -153928,6 +157697,32 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -154216,6 +158011,73 @@
           "castigada",
           "acreditada"
         ]
+      },
+      "EstadoNodoServicio": {
+        "type": "object",
+        "required": [
+          "estado",
+          "envio_id",
+          "intentos",
+          "proximo_intento_en",
+          "code",
+          "detail",
+          "actualizado_en"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "enviado",
+              "rechazado",
+              "fallido",
+              "descartado",
+              "sin_conector",
+              "sin_envios"
+            ],
+            "description": "Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y configurado; `sin_envios`: con conector, todavía no se mandó nada"
+          },
+          "envio_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`"
+          },
+          "intentos": {
+            "type": "integer"
+          },
+          "proximo_intento_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Solo `pendiente`"
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`code` del problem+json de Nodo"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null en `sin_conector` y `sin_envios`"
+          }
+        }
       },
       "EstadoPortal": {
         "type": "object",
@@ -156940,6 +160802,21 @@
           "cliente_id": {
             "type": "integer",
             "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": "string",
+            "description": "Nombre del cliente dueño de la factura"
+          },
+          "periodo": {
+            "type": "string",
+            "format": "date",
+            "description": "Primer día del periodo facturado"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoFactura"
           }
         }
       },
@@ -158430,6 +162307,25 @@
             }
           }
         }
+      },
+      "GrupoCanalesNodo": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
       },
       "GrupoRoutersDuplicados": {
         "type": "object",
@@ -161043,8 +164939,12 @@
                 ]
               },
               "router_id": {
-                "type": "integer",
-                "minimum": 1
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "null en un servicio de cable (sin router)"
               }
             }
           },
@@ -161076,6 +164976,103 @@
             "type": "string",
             "format": "date-time",
             "description": "Inicio de la sesión o asignación vigente que contiene la IP"
+          }
+        }
+      },
+      "IptvServicio": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "usuario",
+          "abonado_id",
+          "origen_contrasena",
+          "vinculado_en",
+          "primer_ingreso_en",
+          "credenciales_cambiadas_en",
+          "estado_nodo",
+          "aviso_mora",
+          "pantallas",
+          "equipos_max",
+          "equipos"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "usuario": {
+            "type": "string",
+            "description": "Usuario de TV"
+          },
+          "abonado_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id del abonado en Nodo (al ligarlo desde Nodo)"
+          },
+          "origen_contrasena": {
+            "type": "string",
+            "enum": [
+              "argos",
+              "nodo"
+            ],
+            "description": "`argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)"
+          },
+          "vinculado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "primer_ingreso_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "credenciales_cambiadas_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado_nodo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pendiente",
+              "activo",
+              "corte",
+              "baja"
+            ],
+            "description": "Lo último calculado para Nodo (§6)"
+          },
+          "aviso_mora": {
+            "type": "boolean"
+          },
+          "pantallas": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Del plan: reproducciones a la vez"
+          },
+          "equipos_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Del plan: equipos a la vez (null = Nodo usa pantallas + 2)"
+          },
+          "equipos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecodificadorIptv"
+            },
+            "description": "Decodificadores y apps activos que reportó Nodo"
           }
         }
       },
@@ -161149,6 +165146,28 @@
             "format": "date-time"
           }
         }
+      },
+      "Ipv6BloqueCreado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Ipv6Bloque"
+          },
+          {
+            "type": "object",
+            "required": [
+              "pools"
+            ],
+            "properties": {
+              "pools": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Ipv6Pool"
+                },
+                "description": "Pools creados con el bloque (enlace y delegación); vacío sin crear_pools_sugeridos"
+              }
+            }
+          }
+        ]
       },
       "Ipv6Pool": {
         "type": "object",
@@ -164716,6 +168735,7 @@
           "empresa.ver",
           "empresas.cambiar_logo",
           "empresas.cambiar_pais",
+          "empresas.configurar_iptv",
           "empresas.crear",
           "empresas.desactivar",
           "empresas.editar",
@@ -164805,6 +168825,11 @@
           "inventario.verificar_operacion_iris",
           "ip.buscar_historial",
           "ip.resolver",
+          "iptv.reportar",
+          "iptv.restablecer_credenciales",
+          "iptv.solicitar",
+          "iptv.ver",
+          "iptv.ver_credenciales",
           "ipv6.crear",
           "ipv6.editar",
           "ipv6.migrar",
@@ -164845,6 +168870,12 @@
           "libros.ver",
           "limites_senal.cambiar",
           "limites_senal.restablecer",
+          "nodo.configurar",
+          "nodo.generar_token",
+          "nodo.probar",
+          "nodo.reintentar_envio",
+          "nodo.revocar_token",
+          "nodo.ver",
           "nodos_portal.administrar",
           "notificaciones.configurar",
           "notificaciones.editar",
@@ -164876,6 +168907,7 @@
           "planes.crear",
           "planes.editar",
           "planes.sincronizar",
+          "planes.sincronizar_nodo",
           "planes.ver",
           "plantillas.asignar_sin_plantilla",
           "plantillas.crear",
@@ -164920,6 +168952,7 @@
           "red_acceso.ver",
           "redes.crear",
           "redes.editar",
+          "redes.eliminar",
           "redes.migrar",
           "redes.ver",
           "reportes.aprobar_correo_externo",
@@ -165184,6 +169217,7 @@
           "Ver la configuración de la empresa (contacto e instrucciones de pago)",
           "Subir o quitar el logo de una empresa",
           "Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin",
+          "Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)",
           "Crear empresas (NIT)",
           "Desactivar una empresa (no se borra)",
           "Editar los datos fiscales y de contacto de una empresa",
@@ -165273,6 +169307,11 @@
           "Verificar con Iris los intentos de recuperación y los cambios con cobro propuesto (al abrir la declaración)",
           "Buscar quién tenía una IP en una fecha y hora pasada (servicio, cliente y sesión); cada consulta queda auditada",
           "Resolver una IP a su servicio",
+          "Nodo (IPTV): avisar equipos habilitados, configurados o revocados y el primer ingreso",
+          "Restablecer la contraseña de TV (IPTV) de un servicio y mandarla a Nodo",
+          "Nodo (IPTV): pedir un restablecimiento de credenciales o ligar un abonado de Nodo a un servicio",
+          "Nodo (IPTV): leer los servicios con IPTV para conciliar (usuario de integración de Nodo)",
+          "Ver la contraseña de TV (IPTV) de un servicio (queda auditado)",
           "Crear bloques y pools IPv6",
           "Editar bloques y pools IPv6",
           "Pasar bloques IPv6 a otro router (con sus servicios, si además tiene servicios.editar)",
@@ -165313,6 +169352,12 @@
           "Ver los libros legales (vista previa) y sus habilitaciones",
           "Cambiar los límites de la señal del equipo del cliente (fibra o inalámbrico) en la empresa; solo admin",
           "Volver a los límites de fábrica (el estándar) de la señal del equipo en la empresa; solo admin",
+          "Configurar el conector con Nodo (IPTV) de la empresa: URL, token, secretos de las firmas y encendido; solo admin",
+          "Generar el token atk_ del usuario de integración de Nodo (IPTV); solo admin",
+          "Probar la conexión con Nodo (IPTV) con la configuración guardada de la empresa",
+          "Volver a mandar a Nodo (IPTV) una llamada rechazada o fallida",
+          "Revocar un token del usuario de integración de Nodo (IPTV)",
+          "Ver el conector con Nodo (IPTV) de la empresa (sin secretos), sus llamadas a Nodo y el catálogo de grupos de canales",
           "Crear, ver y revocar los tokens de los nodos portal remotos (portal del cliente en otro servidor); solo admin",
           "Configurar los canales de notificación (correo SMTP, bot de Telegram, interruptores); solo admin",
           "Editar plantillas de notificaciones",
@@ -165344,6 +169389,7 @@
           "Crear planes",
           "Editar planes e implementaciones por router",
           "Sincronizar un plan: reescribir RADIUS, CoA de velocidad a las sesiones vivas y reconciliar sus routers",
+          "Volver a mandar a Nodo (IPTV) un plan con IPTV («Reintentar» en la pantalla del plan)",
           "Ver planes",
           "Asignar una plantilla de facturación a los servicios vigentes sin plantilla (sin facturar hacia atrás)",
           "Crear plantillas de facturación",
@@ -165388,6 +169434,7 @@
           "Ver la red de acceso: OLT, puertos PON, VLAN y servidores PPPoE",
           "Crear redes IPv4",
           "Editar redes IPv4: nombre, red, gateway, rango y DNS",
+          "Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)",
           "Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)",
           "Ver redes IPv4",
           "Aprobar un correo externo (contador, socio) para recibir reportes contables programados; solo admin",
@@ -170049,16 +174096,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer"
@@ -170189,6 +174252,76 @@
           "incluye_ip_publica": {
             "type": "boolean",
             "description": "Trae una IP pública de una red `publica` del router (decisión del PM 30)"
+          },
+          "pantallas": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "IPTV (`contratos/nodo-iptv.md` §5): reproducciones a la vez; null sin IPTV"
+          },
+          "equipos_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "IPTV: equipos habilitados a la vez; null = Nodo usa pantallas + 2"
+          },
+          "grupos": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "description": "IPTV: ids de grupos de canales de Nodo; vacío sin IPTV"
+          },
+          "nodo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "estado",
+              "envio_id",
+              "sincronizado",
+              "code",
+              "actualizado_en"
+            ],
+            "properties": {
+              "estado": {
+                "type": "string",
+                "enum": [
+                  "pendiente",
+                  "enviado",
+                  "rechazado",
+                  "fallido",
+                  "descartado"
+                ]
+              },
+              "envio_id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "«Reintentar»: `POST /planes/:id/sincronizar-nodo`"
+              },
+              "sincronizado": {
+                "type": "boolean",
+                "description": "Algún envío llegó a Nodo: el plan ya se puede asignar (si no, 422 iptv_plan_sin_sincronizar)"
+              },
+              "code": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`code` del problem+json de Nodo"
+              },
+              "actualizado_en": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "Sincronización del plan con IPTV en Nodo (el Nodo de la empresa activa). Solo en `GET /planes` y `GET /planes/:id`; null sin IPTV o sin envíos"
           },
           "global": {
             "type": "boolean"
@@ -170365,16 +174498,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer",
@@ -170454,8 +174603,12 @@
             "format": "date-time"
           },
           "router_id": {
-            "type": "integer",
-            "minimum": 1
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Router de la implementación; null en el plan de un servicio de cable (sin router)"
           },
           "implementacion": {
             "anyOf": [
@@ -170582,6 +174735,30 @@
           "incluye_ip_publica": {
             "type": "boolean",
             "description": "Trae una IP pública de una red `publica` del router (decisión del PM 30)"
+          },
+          "pantallas": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "IPTV: reproducciones a la vez (`contratos/nodo-iptv.md` §5)"
+          },
+          "equipos_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "IPTV: equipos a la vez; null = Nodo usa pantallas + 2"
+          },
+          "grupos": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "description": "IPTV: ids de grupos de canales de Nodo"
           }
         }
       },
@@ -173203,10 +177380,16 @@
             "type": "string"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "precio": {
             "$ref": "#/components/schemas/Dinero"
@@ -174965,6 +179148,10 @@
             "format": "date-time",
             "description": "Extensión: cuándo se reintenta (UTC) si el servicio externo está en pausa por la espera exponencial (p. ej. `horus_error`). `detail` lo dice en hora de Guatemala"
           },
+          "code": {
+            "type": "string",
+            "description": "Extensión: el código del problema (el final de `type`). Solo en las rutas `/iptv/*` que llama Nodo (`contratos/nodo-iptv.md` §3: Nodo muestra `code` y `detail`)"
+          },
           "traslape": {
             "type": "object",
             "required": [
@@ -174997,6 +179184,13 @@
                   "null"
                 ]
               },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nombre de la otra red; null sin nombre o fuera de tu alcance"
+              },
               "relacion": {
                 "type": "string",
                 "enum": [
@@ -175004,6 +179198,13 @@
                   "contiene",
                   "dentro"
                 ]
+              },
+              "siguiente_libre": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "La siguiente red libre del mismo tamaño (null si no queda)"
               },
               "fuera_de_alcance": {
                 "type": "boolean"
@@ -176678,6 +180879,42 @@
           }
         }
       },
+      "PruebaNodo": {
+        "type": "object",
+        "required": [
+          "ok",
+          "latencia_ms",
+          "error",
+          "grupos_canales",
+          "config"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grupos_canales": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConectorNodo"
+          }
+        }
+      },
       "PuertoPon": {
         "type": "object",
         "required": [
@@ -177996,6 +182233,15 @@
           "publica": {
             "type": "boolean",
             "description": "Red de IPs públicas (decisión del PM 30): solo la usan el adicional «IP pública» y los planes que la incluyen"
+          },
+          "uso": {
+            "type": "string",
+            "enum": [
+              "clientes",
+              "publica",
+              "gestion"
+            ],
+            "description": "Para qué es la red (decisión del PM, 17 dic): clientes (privadas que reciben los servicios), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes del direccionamiento). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
           },
           "ocupacion": {
             "$ref": "#/components/schemas/OcupacionPool"
@@ -187594,6 +191840,7 @@
               "empresa.ver",
               "empresas.cambiar_logo",
               "empresas.cambiar_pais",
+              "empresas.configurar_iptv",
               "empresas.crear",
               "empresas.desactivar",
               "empresas.editar",
@@ -187683,6 +191930,11 @@
               "inventario.verificar_operacion_iris",
               "ip.buscar_historial",
               "ip.resolver",
+              "iptv.reportar",
+              "iptv.restablecer_credenciales",
+              "iptv.solicitar",
+              "iptv.ver",
+              "iptv.ver_credenciales",
               "ipv6.crear",
               "ipv6.editar",
               "ipv6.migrar",
@@ -187723,6 +191975,12 @@
               "libros.ver",
               "limites_senal.cambiar",
               "limites_senal.restablecer",
+              "nodo.configurar",
+              "nodo.generar_token",
+              "nodo.probar",
+              "nodo.reintentar_envio",
+              "nodo.revocar_token",
+              "nodo.ver",
               "nodos_portal.administrar",
               "notificaciones.configurar",
               "notificaciones.editar",
@@ -187754,6 +192012,7 @@
               "planes.crear",
               "planes.editar",
               "planes.sincronizar",
+              "planes.sincronizar_nodo",
               "planes.ver",
               "plantillas.asignar_sin_plantilla",
               "plantillas.crear",
@@ -187798,6 +192057,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "reportes.aprobar_correo_externo",
@@ -188006,6 +192266,8 @@
               "incidentes_red.leer",
               "inventario.ver",
               "ip.resolver",
+              "iptv.restablecer_credenciales",
+              "iptv.ver_credenciales",
               "ipv6.ver",
               "lealtad.canjear",
               "lealtad.ver",
@@ -188111,6 +192373,7 @@
               "olts.editar",
               "olts.eliminar",
               "planes.sincronizar",
+              "planes.sincronizar_nodo",
               "planes.ver",
               "puntos_acceso.fijar_clave",
               "puntos_acceso.mover_router",
@@ -188124,6 +192387,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "routers.conexion_clave",
@@ -188420,11 +192684,13 @@
               "horus.ver",
               "incidentes_red.leer",
               "inventario.ver",
+              "iptv.ver",
               "ipv6.ver",
               "iris.ver",
               "lealtad.ver",
               "libro.ver",
               "libros.ver",
+              "nodo.ver",
               "notificaciones.ver",
               "notificaciones.ver_plantillas_iris",
               "pagos.ver",
@@ -188543,6 +192809,10 @@
               "codigo"
             ],
             "description": "Cómo identifica el portal al suspendido (contratos/corte-identificacion.md): ip (por la IP de origen, sin NAT ni proxy en medio) o codigo (el web proxy del router, puerto 3346, redirige su HTTP a /corte?c=<código>; necesita la API del router)"
+          },
+          "ipv6_desactivado": {
+            "type": "boolean",
+            "description": "«No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
           },
           "control_velocidad": {
             "type": "string",
@@ -189056,7 +193326,10 @@
             "description": "Empresa (NIT) que factura el servicio"
           },
           "router_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "Router del servicio; null solo en un servicio de cable (sin router)"
           },
@@ -189370,7 +193643,11 @@
             "description": "Tipo del plan del servicio (solo lectura; se cambia en el plan)"
           },
           "router_nombre": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null solo en un servicio de cable (sin router)"
           },
           "zona_nombre": {
             "type": [
@@ -189467,6 +193744,35 @@
               }
             },
             "description": "Id en el sistema del que se importó (`core.ids_externos`); null si se creó en Argos"
+          },
+          "iptv": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServicioIptvResumen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Acceso a la TV de un servicio con IPTV (`contratos/nodo-iptv.md` §7) o null; nunca la contraseña"
+          },
+          "adicionales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdicionalServicioResumen"
+            },
+            "description": "Adicionales activos del servicio, resumidos (sin la credencial); el detalle en `GET /servicios/:id/adicionales`"
+          },
+          "nodo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstadoNodoServicio"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV"
           },
           "version": {
             "type": "integer",
@@ -189621,6 +193927,51 @@
           },
           "motivo": {
             "type": "string"
+          }
+        }
+      },
+      "ServicioIptvResumen": {
+        "type": "object",
+        "required": [
+          "usuario",
+          "abonado_id",
+          "origen_contrasena",
+          "vinculado_en",
+          "primer_ingreso_en"
+        ],
+        "properties": {
+          "usuario": {
+            "type": "string",
+            "description": "Usuario de TV (único en el Nodo)"
+          },
+          "abonado_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id del abonado en Nodo (al ligarlo con `POST /iptv/vincular`)"
+          },
+          "origen_contrasena": {
+            "type": "string",
+            "enum": [
+              "argos",
+              "nodo"
+            ],
+            "description": "`argos`: Argos la conoce; `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)"
+          },
+          "vinculado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "primer_ingreso_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -195382,6 +199733,13 @@
             ],
             "description": "null si el router queda fuera de tu alcance"
           },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de la red con la que choca («Clientes fibra»); null si no tiene o si el router queda fuera de tu alcance. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+          },
           "relacion": {
             "type": "string",
             "enum": [
@@ -195390,6 +199748,13 @@
               "dentro"
             ],
             "description": "`igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada"
+          },
+          "siguiente_libre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La siguiente red libre del mismo tamaño, después de la revisada, que no choca con ninguna red de la instalación (para «Usar 10.20.12.0/24»); una red privada no sale de su rango (10/8, 172.16/12, 192.168/16, 100.64/10). null si no queda. La misma en todos los choques; también fuera de tu alcance. Opcional en el esquema hasta que las fixtures del panel la traigan"
           },
           "fuera_de_alcance": {
             "type": "boolean"

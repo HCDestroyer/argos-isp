@@ -16,10 +16,11 @@ import {
 } from '#shared/openapi/esquemas'
 import type { EsquemaJson } from '#shared/openapi/esquemas'
 import { CAMPOS_EXCEPCION, type CampoExcepcion } from '#billing/excepciones'
-import { ReglasPromesa } from '#billing/esquemas'
+import { EstadoFactura, ReglasPromesa } from '#billing/esquemas'
 import { Advertencia, PlanEfectivo } from '#network/esquemas'
 import { TIPOS_PLAN } from '#network/tipos_plan'
 import { COMPONENTES_SERVICIO, TIPOS_SERVICIO } from '#core/tipos_servicio'
+import { ENTREGAS_CREDENCIALES_IPTV } from '#core/iptv_ajustes'
 import { TIPOS_ACTOR } from '#shared/contexto'
 import { ESTADOS_SERVICIO } from '#shared/eventos'
 import { REGIMENES_ISR } from '#core/empresas'
@@ -476,11 +477,18 @@ export const Cliente = definirEsquema(
 /** `factura_exacta` de `GET /clientes`: el texto buscado es una sola factura. */
 export const FacturaExactaCliente = definirEsquema(
     'FacturaExactaCliente',
-    objeto({
-        id,
-        numero: { ...texto, description: 'Serie y número del DTE (`A 004512`) o `#9101` sin DTE' },
-        cliente_id: id,
-    }),
+    objeto(
+        {
+            id,
+            numero: { ...texto, description: 'Serie y número del DTE (`A 004512`) o `#9101` sin DTE' },
+            cliente_id: id,
+            cliente_nombre: { ...texto, description: 'Nombre del cliente dueño de la factura' },
+            periodo: { ...fecha, description: 'Primer día del periodo facturado' },
+            total: Dinero,
+            estado: EstadoFactura,
+        },
+        ['cliente_nombre', 'periodo', 'total', 'estado'],
+    ),
 )
 
 /** Página de `GET /clientes` (búsqueda avanzada). */
@@ -581,6 +589,67 @@ export const ExcepcionesServicio = definirEsquema('ExcepcionesServicio', {
 
 const textoPlanta: EsquemaJson = { type: 'string', maxLength: 100 }
 
+export const ServicioIptvResumen = definirEsquema(
+    'ServicioIptvResumen',
+    objeto({
+        usuario: { ...texto, description: 'Usuario de TV (único en el Nodo)' },
+        abonado_id: {
+            ...nulable(texto),
+            description: 'Id del abonado en Nodo (al ligarlo con `POST /iptv/vincular`)',
+        },
+        origen_contrasena: {
+            ...enumerado(['argos', 'nodo']),
+            description:
+                '`argos`: Argos la conoce; `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)',
+        },
+        vinculado_en: nulable(instante),
+        primer_ingreso_en: nulable(instante),
+    }),
+)
+
+export const AdicionalServicioResumen = definirEsquema(
+    'AdicionalServicioResumen',
+    objeto({
+        id: { ...id, description: 'Id de la asignación' },
+        adicional_id: id,
+        nombre: texto,
+        modalidad: enumerado(['cobrado', 'incluido', 'cortesia']),
+        estado: enumerado(['activo', 'baja']),
+        precio: { ...nulable(Dinero), description: 'Precio cobrado; null si es incluido o cortesía' },
+        bloqueo: nulable(enumerado(['vigente', 'bloqueado'])),
+    }),
+)
+
+export const EstadoNodoServicio = definirEsquema(
+    'EstadoNodoServicio',
+    objeto({
+        estado: {
+            ...enumerado([
+                'pendiente',
+                'enviado',
+                'rechazado',
+                'fallido',
+                'descartado',
+                'sin_conector',
+                'sin_envios',
+            ]),
+            description:
+                'Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y ' +
+                'configurado; `sin_envios`: con conector, todavía no se mandó nada',
+        },
+        envio_id: {
+            ...nulable(id),
+            description:
+                'Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`',
+        },
+        intentos: entero,
+        proximo_intento_en: { ...nulable(instante), description: 'Solo `pendiente`' },
+        code: { ...nulable(texto), description: '`code` del problem+json de Nodo' },
+        detail: nulable(texto),
+        actualizado_en: { ...nulable(instante), description: 'null en `sin_conector` y `sin_envios`' },
+    }),
+)
+
 export const Servicio = definirEsquema(
     'Servicio',
     objeto(
@@ -598,10 +667,9 @@ export const Servicio = definirEsquema(
             },
             cliente_id: id,
             empresa_id: { ...id, description: 'Empresa (NIT) que factura el servicio' },
-            // Un servicio de cable no tiene router (llega `null` desde T2): el esquema sigue en `id` mientras las
-            // fixtures del panel (`fixtures/servicios`) no lo admitan; se vuelve `nulable(id)` en T5
+            // un servicio de cable no tiene router (T2; pedido de A4 del 18 dic)
             router_id: {
-                ...id,
+                ...nulable(id),
                 description: 'Router del servicio; null solo en un servicio de cable (sin router)',
             },
             plan_id: id,
@@ -732,7 +800,10 @@ export const Servicio = definirEsquema(
                 ...enumerado(TIPOS_PLAN),
                 description: 'Tipo del plan del servicio (solo lectura; se cambia en el plan)',
             },
-            router_nombre: texto,
+            router_nombre: {
+                ...nulable(texto),
+                description: 'null solo en un servicio de cable (sin router)',
+            },
             zona_nombre: nulable(texto),
             excepciones: ExcepcionesServicio,
             plan_temporal: {
@@ -763,6 +834,21 @@ export const Servicio = definirEsquema(
                 description:
                     'Id en el sistema del que se importó (`core.ids_externos`); null si se creó en Argos',
             },
+            iptv: {
+                ...nulable(ServicioIptvResumen),
+                description:
+                    'Acceso a la TV de un servicio con IPTV (`contratos/nodo-iptv.md` §7) o null; nunca la contraseña',
+            },
+            adicionales: {
+                ...lista(AdicionalServicioResumen),
+                description:
+                    'Adicionales activos del servicio, resumidos (sin la credencial); el detalle en `GET /servicios/:id/adicionales`',
+            },
+            nodo: {
+                ...nulable(EstadoNodoServicio),
+                description:
+                    'Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV',
+            },
             ...auditable,
             warnings: {
                 ...lista(Advertencia),
@@ -791,6 +877,10 @@ export const Servicio = definirEsquema(
             'punto_acceso_id',
             'punto_acceso',
             'ip_publica_pendiente_desde',
+            // IPTV y adicionales (diseño «Servicios del cliente» ◆2, ◆3, ◆7): opcionales hasta las fixtures
+            'iptv',
+            'adicionales',
+            'nodo',
         ],
     ),
 )
@@ -1102,7 +1192,7 @@ export const IpResueltaHorus = definirEsquema(
             user_ppp: nulable(texto),
             plan: { type: 'string', description: 'Nombre del plan' },
             estado: enumerado([...ESTADOS_SERVICIO]),
-            router_id: id,
+            router_id: { ...nulable(id), description: 'null en un servicio de cable (sin router)' },
         }),
         empresa: objeto({
             id,
@@ -1302,6 +1392,22 @@ export const AaaServicio = definirEsquema(
 | Empresas (multiempresa)
 |--------------------------------------------------------------------------
 */
+
+/** `GET/PUT /empresas/:id/iptv` (diseño «Configuración de TV» ◆1). */
+export const AjustesIptvEmpresa = definirEsquema(
+    'AjustesIptvEmpresa',
+    objeto({
+        empresa_id: id,
+        entrega_credenciales: {
+            ...enumerado(ENTREGAS_CREDENCIALES_IPTV),
+            description:
+                'Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos',
+        },
+        version: { type: 'integer', minimum: 0, description: '0 = nunca se guardó (de fábrica)' },
+        actualizado_por: nulable(objeto({ id, nombre: texto })),
+        actualizado_en: nulable(instante),
+    }),
+)
 
 export const EmpresaGrupo = definirEsquema(
     'EmpresaGrupo',

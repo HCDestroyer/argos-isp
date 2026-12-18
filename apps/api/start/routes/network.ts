@@ -3,10 +3,12 @@
 | Rutas de red (A1; sesiones: A2): routers, IPAM IPv4/IPv6, planes, sesiones
 |--------------------------------------------------------------------------
 */
+import SincronizarPlanNodo from '#network/actions/sincronizar_plan_nodo'
+import { conEstadoNodoPlanes } from '#core/iptv'
 import { definirRuta, type Ruta } from '#shared/rutas'
 import redAcceso from '#start/routes/red_acceso'
 import puntosAcceso from '#start/routes/puntos_acceso'
-import { lista, pagina } from '#shared/openapi/esquemas'
+import { booleano, lista, objeto, pagina } from '#shared/openapi/esquemas'
 import * as v from '#network/validators'
 import { alcanceDePermiso, exigirAlcance, filtrarPorAlcance } from '#core/acl'
 import db from '@adonisjs/lucid/services/db'
@@ -23,6 +25,7 @@ import { listarRedesIpv4, listarRouters, verRouter } from '#network/consultas/ro
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import {
     Ipv6Bloque,
+    Ipv6BloqueCreado,
     Ipv6Pool,
     Plan,
     PlanEfectivo,
@@ -56,6 +59,7 @@ import EditarRedIpv4 from '#network/actions/editar_red_ipv4'
 import EditarBloqueIpv6 from '#network/actions/editar_bloque_ipv6'
 import EditarPoolIpv6 from '#network/actions/editar_pool_ipv6'
 import MigrarRedIpv4 from '#network/actions/migrar_red_ipv4'
+import EliminarRedIpv4 from '#network/actions/eliminar_red_ipv4'
 import MigrarBloqueIpv6 from '#network/actions/migrar_bloque_ipv6'
 import { listarBloques, listarPools, verBloque, verPool } from '#network/consultas/ipv6'
 import { verRedIpv4 } from '#network/consultas/routers'
@@ -114,6 +118,14 @@ import RotarConexion from '#network/conexion/actions/rotar_conexion'
 import RegistrarConexion from '#network/conexion/actions/registrar_conexion'
 import ConexionClave from '#network/conexion/actions/conexion_clave'
 import RegistrarEstadoWireguard from '#network/conexion/actions/registrar_estado_wireguard'
+
+/** `cuenta_ingreso` del formulario de planes: cambiarla exige `libro.asignar_cuentas` (403 en la acción). */
+async function puedeAsignarCuentas(ctx: HttpContext): Promise<boolean> {
+    const usuario = ctx.auth.user
+    return Boolean(
+        usuario && (await alcanceDePermiso(usuario.id, 'libro.asignar_cuentas', alcancesDelToken(ctx))),
+    )
+}
 
 /** 403 si el actor no tiene además `permiso` (la ruta ya exigió el suyo). */
 async function exigirPermisoExtra(ctx: HttpContext, permiso: Permiso, motivo: string) {
@@ -450,11 +462,17 @@ const routers: Ruta[] = [
         metodo: 'post',
         ruta: '/routers/:id/ipv6-bloques',
         operacion: 'ipv6BloquesCrear',
-        resumen: 'Agregar bloque IPv6 al router',
+        resumen: 'Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)',
+        descripcion:
+            'Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de ' +
+            '`tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma ' +
+            'transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda ' +
+            'nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 ' +
+            '`bloque_traslapado`.',
         etiqueta: 'ipam',
         permiso: 'ipv6.crear',
         cuerpo: v.crearBloqueIpv6Validator,
-        respuesta: { status: 201, descripcion: 'Bloque creado', esquema: Ipv6Bloque },
+        respuesta: { status: 201, descripcion: 'Bloque creado', esquema: Ipv6BloqueCreado },
         handler: (ctx, { cuerpo, params }) => {
             exigirAlcance(ctx.alcance, { router: [Number(params.id)] })
             return new CrearBloqueIpv6().execute(
@@ -586,6 +604,25 @@ const routers: Ruta[] = [
                 .catch((error: unknown) => {
                     throw traslapeSegunAlcance(error, ctx.alcance)
                 })
+        },
+    }),
+    definirRuta({
+        metodo: 'delete',
+        ruta: '/redes-ipv4/:id',
+        operacion: 'redesIpv4Eliminar',
+        resumen: 'Eliminar una red IPv4 sin IPs asignadas vigentes',
+        descripcion:
+            'Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en ' +
+            '`errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 ' +
+            '`red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite ' +
+            '`router.redes_cambiadas`.',
+        etiqueta: 'ipam',
+        permiso: 'redes.eliminar',
+        respuesta: { status: 204, descripcion: 'Red eliminada' },
+        handler: async (ctx, { params }) => {
+            const red = await verRedIpv4(Number(params.id))
+            exigirAlcance(ctx.alcance, { router: [red.router_id] })
+            await new EliminarRedIpv4().execute({ id: red.id }, ctx.contextoAccion())
         },
     }),
     definirRuta({
@@ -791,7 +828,13 @@ const planes: Ruta[] = [
         permiso: 'planes.ver',
         query: v.listarPlanesValidator,
         respuesta: { status: 200, descripcion: 'Página de planes', esquema: pagina(Plan) },
-        handler: (_ctx, { query }) => listarPlanes(query),
+        handler: async (ctx, { query }) => {
+            const resultado = await listarPlanes(query)
+            return {
+                ...resultado,
+                data: await conEstadoNodoPlanes(resultado.data, ctx.empresa?.activa ?? null),
+            }
+        },
     }),
     definirRuta({
         metodo: 'post',
@@ -802,7 +845,11 @@ const planes: Ruta[] = [
         permiso: 'planes.crear',
         cuerpo: v.crearPlanValidator,
         respuesta: { status: 201, descripcion: 'Plan creado', esquema: Plan },
-        handler: (ctx, { cuerpo }) => new CrearPlan().execute(cuerpo, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo }) =>
+            new CrearPlan().execute(
+                { ...cuerpo, puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'post',
@@ -835,7 +882,33 @@ const planes: Ruta[] = [
         etiqueta: 'planes',
         permiso: 'planes.ver',
         respuesta: { status: 200, descripcion: 'Plan', esquema: Plan },
-        handler: (_ctx, { params }) => verPlan(Number(params.id)),
+        handler: async (ctx, { params }) => {
+            const [plan] = await conEstadoNodoPlanes(
+                [await verPlan(Number(params.id))],
+                ctx.empresa?.activa ?? null,
+            )
+            return plan
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/planes/:id/sincronizar-nodo',
+        operacion: 'planesSincronizarNodo',
+        resumen: 'Volver a mandar a Nodo un plan con IPTV («Reintentar»)',
+        descripcion:
+            'Encola `PUT /integracion/paquetes/{plan_id}` con el plan tal como está y una `version` nueva, a cada Nodo ' +
+            'con un conector encendido (`contratos/nodo-iptv.md` §5). `encolado: false` si ninguno está encendido. ' +
+            'Plan sin IPTV: 422 `plan_sin_iptv`. El estado de la entrega se lee en `Plan.nodo`.',
+        etiqueta: 'planes',
+        permiso: 'planes.sincronizar_nodo',
+        idempotente: true,
+        respuesta: {
+            status: 200,
+            descripcion: 'Plan en la cola de Nodo',
+            esquema: objeto({ plan: Plan, encolado: booleano }),
+        },
+        handler: (ctx, { params }) =>
+            new SincronizarPlanNodo().execute({ id: Number(params.id) }, ctx.contextoAccion()),
     }),
     definirRuta({
         metodo: 'put',
@@ -847,8 +920,11 @@ const planes: Ruta[] = [
         cuerpo: v.editarPlanValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Plan actualizado', esquema: Plan },
-        handler: (ctx, { cuerpo, params }) =>
-            new EditarPlan().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo, params }) =>
+            new EditarPlan().execute(
+                { ...cuerpo, id: Number(params.id), puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'get',
