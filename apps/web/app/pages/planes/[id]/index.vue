@@ -98,7 +98,7 @@ const sincronizarAbierto = ref(false)
                                 />
                             </div>
                             <p class="text-meta text-muted">
-                                {{ formatearVelocidad(plan.bajada_kbps) }} / {{ formatearVelocidad(plan.subida_kbps) }} · {{ formatearQuetzales(plan.precio) }} al mes · última modificación {{ formatearFechaHora(plan.updated_at) }}
+                                {{ velocidadPlan(plan.bajada_kbps, plan.subida_kbps) }} · {{ formatearQuetzales(plan.precio) }} al mes · última modificación {{ formatearFechaHora(plan.updated_at) }}
                             </p>
                         </div>
                     </div>
@@ -134,11 +134,11 @@ const sincronizarAbierto = ref(false)
                         <dl>
                             <RedFila
                                 etiqueta="Bajada / subida"
-                                :valor="`${formatearVelocidad(plan.bajada_kbps)} / ${formatearVelocidad(plan.subida_kbps)}`"
+                                :valor="velocidadPlan(plan.bajada_kbps, plan.subida_kbps)"
                             />
                             <RedFila
                                 etiqueta="Limitado (mora)"
-                                :valor="`${formatearVelocidad(plan.bajada_limitada_kbps)} / ${formatearVelocidad(plan.subida_limitada_kbps)}`"
+                                :valor="velocidadPlan(plan.bajada_limitada_kbps, plan.subida_limitada_kbps)"
                             />
                         </dl>
                     </RedTarjeta>

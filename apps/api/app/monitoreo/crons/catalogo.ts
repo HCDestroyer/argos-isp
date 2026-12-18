@@ -700,6 +700,21 @@ export const CATALOGO_CRONS: readonly CronCatalogo[] = [
         accion: null,
     },
     {
+        clave: 'nodo.pendientes',
+        nombre: 'Llamadas pendientes a Nodo',
+        modulo: 'integraciones',
+        descripcion:
+            'Entrega a Nodo (IPTV) las llamadas pendientes con su reintento vencido y las que Redis perdió.',
+        // `NODO_PENDIENTES_CADA_MS` (30 s por defecto); job scheduler de la cola `nodo`
+        horario: () => ({ tipo: 'cada', ms: Number(process.env.NODO_PENDIENTES_CADA_MS ?? 30_000) }),
+        proceso: 'nodo:worker',
+        bullmq: { cola: 'nodo', job: 'pendientes' },
+        lock: { tipo: 'cola' },
+        manual: false,
+        permisos: [],
+        accion: null,
+    },
+    {
         clave: 'importacion.pendientes',
         nombre: 'Importaciones pendientes',
         modulo: 'sistema',

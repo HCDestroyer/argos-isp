@@ -34,23 +34,47 @@ import VerClaveEquipoCliente from '#integraciones/equipos/actions/ver_clave_equi
 
 const EquipoCliente = definirEsquema(
     'EquipoCliente',
-    objeto({
-        id,
-        servicio_id: id,
-        rol: enumerado(ROLES_EQUIPO),
-        marca: nulable(texto),
-        modelo: nulable(texto),
-        serie: nulable(texto),
-        mac: nulable(texto),
-        ip_gestion: nulable(texto),
-        puerto: nulable(entero),
-        usuario: nulable(texto),
-        tiene_clave: { ...booleano, description: 'Hay clave guardada; nunca se devuelve aquí' },
-        clave_cambiada_en: nulable(instante),
-        unidad_id: { ...nulable(id), description: 'Unidad en comodato (inventario)' },
-        version: entero,
-        actualizado_en: instante,
-    }),
+    objeto(
+        {
+            id,
+            servicio_id: id,
+            rol: enumerado(ROLES_EQUIPO),
+            marca: nulable(texto),
+            modelo: nulable(texto),
+            serie: nulable(texto),
+            mac: nulable(texto),
+            ip_gestion: nulable(texto),
+            puerto: nulable(entero),
+            usuario: nulable(texto),
+            tiene_clave: { ...booleano, description: 'Hay clave guardada; nunca se devuelve aquí' },
+            clave_cambiada_en: nulable(instante),
+            unidad_id: { ...nulable(id), description: 'Unidad en comodato (inventario)' },
+            nodo: {
+                ...nulable(
+                    objeto({
+                        equipo_id: {
+                            ...texto,
+                            description: '`equipo_id` de Nodo (la llave del decodificador)',
+                        },
+                        modo: nulable(enumerado(['stb', 'app'])),
+                        tipo: {
+                            ...nulable(texto),
+                            description: 'android_tv, fire_tv, webos, tizen, roku, ios, android_movil u otro',
+                        },
+                        estado: enumerado(['habilitado', 'configurado', 'revocado']),
+                        habilitado_en: nulable(instante),
+                        ultima_conexion: nulable(instante),
+                        revocado_en: nulable(instante),
+                    }),
+                ),
+                description:
+                    'Solo en un `decodificador` (decodificador o app de TV que reporta Nodo, `contratos/nodo-iptv.md` §4.2); null en los demás',
+            },
+            version: entero,
+            actualizado_en: instante,
+        },
+        ['nodo'],
+    ),
 )
 
 const ClaveEquipoCliente = definirEsquema(

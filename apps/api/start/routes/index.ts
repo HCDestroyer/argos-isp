@@ -29,6 +29,8 @@ import equiposIris from '#start/routes/equipos_iris'
 import equiposCliente from '#start/routes/equipos_cliente'
 import smartoltTraer from '#start/routes/smartolt_traer'
 import facturasIris from '#start/routes/facturas_iris'
+import nodo from '#start/routes/nodo'
+import iptv from '#start/routes/iptv'
 
 export const registroRutas: Ruta[] = [
     ...core,
@@ -48,6 +50,8 @@ export const registroRutas: Ruta[] = [
     ...equiposCliente,
     ...smartoltTraer,
     ...facturasIris,
+    ...nodo,
+    ...iptv,
     ...monitoreo,
     ...respaldos,
     ...exportaciones,

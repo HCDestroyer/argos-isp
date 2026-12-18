@@ -15,7 +15,11 @@ export function nombrePlan(servicio: ServicioConNombres): string {
     return servicio.plan_nombre || `Plan #${servicio.plan_id}`
 }
 
+/** «Sin router» en un servicio de solo cable (`router_id: null`, `contratos/tipos-servicio.md`). */
 export function nombreRouter(servicio: ServicioConNombres): string {
+    if (servicio.router_id === null) {
+        return 'Sin router'
+    }
     return servicio.router_nombre || `Router #${servicio.router_id}`
 }
 

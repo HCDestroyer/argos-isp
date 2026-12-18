@@ -111,9 +111,60 @@ export interface ServicioVista {
     plan_temporal: PlanTemporalResumen | null
     /** id en el sistema de origen (`core.ids_externos`, importador) o null */
     externo: IdExterno | null
+    /**
+     * Acceso a la TV de un servicio con IPTV (`contratos/nodo-iptv.md` §7) o null: el usuario de TV, el id
+     * del abonado en Nodo y de dónde es la contraseña. Nunca la contraseña.
+     */
+    iptv: ServicioIptvResumen | null
+    /** adicionales activos del servicio, resumidos (diseño «Servicios del cliente» ◆2); nunca la credencial */
+    adicionales: AdicionalServicioResumen[]
+    /**
+     * Estado de la cola hacia Nodo del servicio (◆3): solo en `GET /servicios`, `GET /servicios/:id` y
+     * `GET /clientes/:id/servicios`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos
+     */
+    nodo?: EstadoNodoServicio | null
     version: number
     created_at: string
     updated_at: string
+}
+
+export interface ServicioIptvResumen {
+    usuario: string
+    abonado_id: string | null
+    /** `argos`: la generó o la recibió Argos; `nodo`: se ligó un abonado de Nodo y la contraseña se puso allí */
+    origen_contrasena: 'argos' | 'nodo'
+    vinculado_en: string | null
+    primer_ingreso_en: string | null
+}
+
+export interface AdicionalServicioResumen {
+    /** id de la asignación (`/servicios/:id/adicionales/:asignacion_id`) */
+    id: number
+    adicional_id: number
+    nombre: string
+    modalidad: string
+    estado: string
+    /** precio cobrado (texto con 2 decimales) o null (incluido o cortesía) */
+    precio: string | null
+    bloqueo: string | null
+}
+
+export interface EstadoNodoServicio {
+    /**
+     * estado del último envío del servicio a Nodo (`pendiente`, `enviado`, `rechazado`, `fallido`,
+     * `descartado`), o `sin_conector` (la empresa no tiene el conector encendido y configurado) o
+     * `sin_envios` (todavía no se mandó nada)
+     */
+    estado: string
+    /** null en `sin_conector` y `sin_envios` */
+    envio_id: number | null
+    intentos: number
+    proximo_intento_en: string | null
+    /** `code` del problem+json de Nodo (rechazado) */
+    code: string | null
+    detail: string | null
+    /** null en `sin_conector` y `sin_envios` */
+    actualizado_en: string | null
 }
 
 export interface PlanTemporalResumen {
@@ -219,6 +270,12 @@ function columnas(cliente: QueryClientContract) {
             `(SELECT jsonb_build_object('id', pt.id, 'plan_id', pt.plan_id, 'plan_original_id', pt.plan_original_id, 'inicio', pt.inicio, 'fin', pt.fin, 'estado', pt.estado, 'origen', pt.origen, 'origen_id', pt.origen_id, 'version', pt.version) FROM core.servicios_planes_temporales pt WHERE pt.servicio_id = s.id AND pt.estado IN ('programado', 'activo') LIMIT 1) AS plan_temporal`,
         ),
         cliente.raw(sqlExterno('servicio', 's.id')),
+        cliente.raw(
+            `(SELECT jsonb_build_object('usuario', si.usuario, 'abonado_id', si.abonado_id, 'origen_contrasena', si.origen_contrasena, 'vinculado_en', si.vinculado_en, 'primer_ingreso_en', si.primer_ingreso_en) FROM core.servicios_iptv si WHERE si.servicio_id = s.id) AS iptv`,
+        ),
+        cliente.raw(
+            `(SELECT coalesce(jsonb_agg(jsonb_build_object('id', sa_r.id, 'adicional_id', sa_r.adicional_id, 'nombre', a_r.nombre, 'modalidad', sa_r.modalidad, 'estado', sa_r.estado, 'precio', sa_r.precio::text, 'bloqueo', sa_r.bloqueo) ORDER BY sa_r.id), '[]'::jsonb) FROM core.servicios_adicionales sa_r JOIN core.adicionales a_r ON a_r.id = sa_r.adicional_id WHERE sa_r.servicio_id = s.id AND sa_r.estado = 'activo') AS adicionales`,
+        ),
         's.version',
         's.created_at',
         's.updated_at',
@@ -254,6 +311,8 @@ export interface FiltrosServicios extends OpcionesPaginacion {
     plan_id?: number
     /** puerto PON o antena del servicio (`contratos/antenas.md`) */
     punto_acceso_id?: number
+    /** con una IPv4 vigente de esa red (Redes › «Ver sus servicios», decisión del PM 17 dic) */
+    red_ipv4_id?: number
     estado?: EstadoServicioConPendiente
     tipo_conexion?: TipoConexion
     /** zona del cliente del servicio */
@@ -292,6 +351,15 @@ export async function listarServicios(
     if (filtros.router_id) consulta.where('s.router_id', filtros.router_id)
     if (filtros.plan_id) consulta.where('s.plan_id', filtros.plan_id)
     if (filtros.punto_acceso_id) consulta.where('s.punto_acceso_id', filtros.punto_acceso_id)
+    if (filtros.red_ipv4_id) {
+        consulta.whereExists((a) =>
+            a
+                .from('network.ipv4_asignaciones as a_red')
+                .whereRaw('a_red.servicio_id = s.id')
+                .whereNull('a_red.fin')
+                .where('a_red.red_id', filtros.red_ipv4_id!),
+        )
+    }
     if (filtros.estado) consulta.where('s.estado', filtros.estado)
     if (filtros.excluir_retirados) consulta.whereNot('s.estado', 'retirado')
     if (filtros.ip_publica_pendiente === true) {

@@ -121,6 +121,7 @@ export class AlmacenPg implements Almacen {
             rate_limit: null,
             rate_limit_limitado: null,
             control_velocidad: control,
+            ...(fila.user_ppp ? {} : { sin_pppoe: true }),
         }
         // Solo activo y limitado llevan rate-limit por CoA; sin user_ppp no hay sesión PPPoE; en
         // `arbol_pcq` la velocidad no viaja por RADIUS (la ponen las listas del árbol).

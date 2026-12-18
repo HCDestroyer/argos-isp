@@ -226,7 +226,7 @@ function textoPila(p: Plan): string {
 const itemsPlan = computed<RadioGroupItem[]>(() => planesActivos.value.map(p => ({
     label: `${p.nombre} · ${formatearQuetzales(p.precio)}`,
     value: p.id,
-    description: `${formatearVelocidad(p.bajada_kbps)} ↓ / ${formatearVelocidad(p.subida_kbps)} ↑ · ${textoPila(p)}${p.global ? '' : ' · plan de este router'}`,
+    description: `${velocidadPlan(p.bajada_kbps, p.subida_kbps, { flechas: true })} · ${textoPila(p)}${p.global ? '' : ' · plan de este router'}`,
 })))
 
 /** IP del servicio (`ServicioIpAlta`): automática (de fábrica), de una red elegida o escrita a mano. */
@@ -1243,7 +1243,7 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                             />
                             <DatoFicha
                                 etiqueta="Plan"
-                                :valor="plan ? `${plan.nombre} · ${formatearVelocidad(plan.bajada_kbps)} / ${formatearVelocidad(plan.subida_kbps)}` : null"
+                                :valor="plan ? `${plan.nombre} · ${velocidadPlan(plan.bajada_kbps, plan.subida_kbps)}` : null"
                             />
                             <DatoFicha
                                 etiqueta="Tipo de conexión"
