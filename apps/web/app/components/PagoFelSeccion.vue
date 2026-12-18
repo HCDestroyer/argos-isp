@@ -23,6 +23,9 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ recargar: [] }>()
 const toast = useToast()
+const { puede } = usePermisos()
+/** `fel.certificar` o, para lo que su cobro dejó sin certificar, `pagos.elegir_certificacion` (la API decide cada factura). */
+const puedeCertificar = computed(() => puede('fel.certificar') || puede('pagos.elegir_certificacion'))
 
 const facturas = computed(() => (props.pago.fel_facturas ?? []).filter(f => !f.no_fiscal && f.fel_accion !== 'ninguna'))
 const certificadas = computed(() => facturas.value.filter(f => f.fel_estado === 'certificado').length)
@@ -82,7 +85,7 @@ watch(certificando, (valor) => {
 }, { immediate: true })
 
 async function certificar() {
-    if (enviando.value || !porCertificar.value.length) {
+    if (enviando.value || !porCertificar.value.length || !puedeCertificar.value) {
         return
     }
     enviando.value = true
@@ -160,7 +163,7 @@ onBeforeUnmount(() => {
                 {{ rechazadas.length ? 'La SAT rechazó la certificación. Corrige el dato (NIT o CUI) y reintenta.' : 'Se cobró sin certificar: el cliente tiene su recibo; la factura se le entrega cuando se certifique.' }}
             </p>
             <UButton
-                v-if="accionCertificar"
+                v-if="accionCertificar && puedeCertificar"
                 :label="rechazadas.length ? 'Reintentar' : 'Certificar ahora'"
                 :icon="rechazadas.length ? 'i-lucide-refresh-cw' : 'i-lucide-shield-check'"
                 :loading="enviando"

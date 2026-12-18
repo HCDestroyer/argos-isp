@@ -22,9 +22,12 @@ const enviando = ref(false)
 const problema = ref<Problem | null>(null)
 let clave = nuevaClaveIdempotencia()
 
+const { puede } = usePermisos()
 const reemplazar = computed(() => props.modo === 'reemplazar')
+/** Cada modo con el permiso de su acción; quien abre la ventana ya lo comprueba, aquí se repite por si acaso. */
+const permitido = computed(() => (reemplazar.value ? puede('pagos.reemplazar_comprobante') : puede('pagos.adjuntar_comprobante')))
 const motivoValido = computed(() => !reemplazar.value || (motivo.value.trim().length >= 5 && motivo.value.trim().length <= 500))
-const listo = computed(() => Boolean(adjunto.value) && !subiendo.value && motivoValido.value && !enviando.value)
+const listo = computed(() => permitido.value && Boolean(adjunto.value) && !subiendo.value && motivoValido.value && !enviando.value)
 
 const resumen = computed<ResumenConfirmacion[]>(() => [
     { etiqueta: 'Pago', valor: `${identidadPago(props.pago)} · ${props.pago.cliente_nombre ?? `Cliente #${props.pago.cliente_id}`} · ${formatearQuetzales(props.pago.monto)}` },
@@ -88,6 +91,13 @@ async function confirmar() {
         <template #body>
             <div class="flex flex-col gap-3">
                 <ConfirmacionResumen :filas="resumen" />
+                <UAlert
+                    v-if="!permitido"
+                    color="warning"
+                    variant="subtle"
+                    icon="i-lucide-lock"
+                    :description="reemplazar ? 'Para reemplazar el comprobante hace falta el permiso «Reemplazar el comprobante de un pago».' : 'Para agregar el comprobante hace falta el permiso «Agregar el comprobante a un pago».'"
+                />
                 <UFormField
                     label="Comprobante (foto o PDF)"
                     :hint="AYUDA_TIPOS_COMPROBANTE"

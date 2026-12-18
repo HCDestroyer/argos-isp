@@ -11,6 +11,9 @@ import type { Problem } from '@argosisp/contracts'
  * Tipo no permitido y más de 5 MB se avisan sin subir; un corte de red ofrece «Reintentar».
  *
  * En el teléfono: «Tomar foto» abre la cámara trasera y «Elegir archivo», la galería o los archivos.
+ *
+ * Subir pide `pagos.registrar` (el permiso de `POST /pagos/adjuntos`): sin él, el campo lo dice y no
+ * ofrece elegir archivo (el cobro y «Agregar comprobante» de los roles base ya lo traen).
  */
 withDefaults(defineProps<{
     /** Ayuda bajo el campo vacío (depende del método). */
@@ -38,6 +41,8 @@ const vistaPrevia = defineModel<string | null>('vistaPrevia', { default: null })
 const conError = defineModel<boolean>('conError', { default: false })
 
 const telefono = useTelefono()
+const { puede } = usePermisos()
+const puedeSubir = computed(() => puede('pagos.registrar'))
 
 type Estado = 'vacio' | 'subiendo' | 'listo' | 'error_red' | 'error_tipo' | 'error_tamano'
 const estado = ref<Estado>(adjunto.value ? 'listo' : 'vacio')
@@ -93,6 +98,9 @@ function limpiar() {
 
 async function tomar(original: File) {
     limpiar()
+    if (!puedeSubir.value) {
+        return
+    }
     const fallo = revisarArchivoComprobante({ type: original.type, size: 0 })
     if (fallo) {
         rechazado.value = { nombre: original.name, tamano: original.size }
@@ -171,8 +179,16 @@ defineExpose({ limpiar })
         data-prueba="campo-comprobante"
         :data-estado="estado"
     >
+        <UAlert
+            v-if="!puedeSubir"
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-lock"
+            description="Para subir el comprobante hace falta el permiso «Registrar pagos»."
+            data-prueba="comprobante-sin-permiso"
+        />
         <!-- Vacío o con error de tipo/tamaño: arrastrar o elegir (teléfono: cámara o archivo). -->
-        <template v-if="estado === 'vacio' || estado === 'error_tipo' || estado === 'error_tamano'">
+        <template v-else-if="estado === 'vacio' || estado === 'error_tipo' || estado === 'error_tamano'">
             <div
                 v-if="telefono"
                 class="grid grid-cols-2 gap-2"

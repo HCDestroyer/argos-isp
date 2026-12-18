@@ -246,7 +246,7 @@ const facturas = computed(() => (pago.value ? [...new Map(pago.value.aplicacione
         </template>
         <template #footer>
             <UButton
-                v-if="pagoId"
+                v-if="pagoId && puede('pagos.ver')"
                 :to="`/pagos/${pagoId}`"
                 label="Abrir el pago"
                 icon="i-lucide-external-link"

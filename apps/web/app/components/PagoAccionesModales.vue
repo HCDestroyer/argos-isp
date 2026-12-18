@@ -8,6 +8,10 @@
  * - Certificar ahora (nivel 1): pide la certificación de las facturas del pago sin certificar.
  * - Agregar y reemplazar comprobante (`PagoComprobanteModal`).
  * «Mover» va en su propia pantalla (`/pagos/:id/mover`).
+ *
+ * Cada ventana se monta solo con el permiso de su acción (`pagos.anular`, `pagos.cerrar_diferencia`;
+ * «Certificar ahora» con `fel.certificar` o `pagos.elegir_certificacion`, que la API acepta para las
+ * facturas que su cobro dejó sin certificar). Leer el pago usa el `pagos.ver` de las páginas de pagos.
  */
 const props = defineProps<{
     pago: Pago
@@ -16,6 +20,8 @@ const props = defineProps<{
 const accion = defineModel<AccionModalPago | null>('accion', { default: null })
 const emit = defineEmits<{ hecho: [accion: AccionModalPago, pago: Pago | null] }>()
 const toast = useToast()
+const { puede } = usePermisos()
+const puedeCertificar = computed(() => puede('fel.certificar') || puede('pagos.elegir_certificacion'))
 
 function abiertoDe(nombre: AccionModalPago) {
     return computed({
@@ -103,6 +109,7 @@ function alCertificar(cuantas: number) {
 
 <template>
     <AccionMotivoModal
+        v-if="puede('pagos.anular')"
         v-model:open="anularAbierto"
         :titulo="`¿Anular el pago ${identidadPago(pago)}?`"
         :descripcion="`${pago.cliente_nombre ?? `Cliente #${pago.cliente_id}`} · ${formatearQuetzales(pago.monto)}`"
@@ -114,6 +121,7 @@ function alCertificar(cuantas: number) {
         @hecho="alAnular"
     />
     <AccionMotivoModal
+        v-if="puede('pagos.cerrar_diferencia')"
         v-model:open="diferenciaAbierta"
         titulo="¿Cerrar la diferencia de este pago?"
         :descripcion="`${identidadPago(pago)} · ${pago.cliente_nombre ?? `Cliente #${pago.cliente_id}`}`"
@@ -126,6 +134,7 @@ function alCertificar(cuantas: number) {
         @hecho="alCerrarDiferencia"
     />
     <ConfirmacionModal
+        v-if="puedeCertificar"
         v-model:open="certificarAbierto"
         :titulo="`¿Certificar ahora las facturas de ${identidadPago(pago)}?`"
         :descripcion="`${pago.cliente_nombre ?? `Cliente #${pago.cliente_id}`} · ${formatearQuetzales(pago.monto)}`"

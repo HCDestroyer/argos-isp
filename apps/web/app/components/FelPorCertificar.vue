@@ -13,7 +13,7 @@ import Decimal from 'decimal.js'
  */
 const emit = defineEmits<{ cantidad: [cantidad: number | null] }>()
 
-const { puede } = usePermisos()
+const { puede, enlace } = usePermisos()
 const toast = useToast()
 
 type Agrupar = 'caja' | 'cajero' | 'factura'
@@ -304,7 +304,7 @@ function alternar(id: number, valor: boolean | 'indeterminate') {
                     <template #factura_id-cell="{ row }">
                         <div class="flex flex-col">
                             <ULink
-                                :to="`/facturas/${row.original.factura_id}`"
+                                :to="enlace(`/facturas/${row.original.factura_id}`)"
                                 class="font-semibold text-highlighted hover:text-primary"
                             >#{{ row.original.factura_id }} · {{ etiquetaPeriodo(row.original.periodo) }}</ULink>
                             <span class="text-xs text-muted">{{ row.original.certificacion === 'omitida' ? `No se certificó al cobrar${row.original.motivo ? ` · ${MOTIVOS[row.original.motivo]}` : ''}` : row.original.dte_estado === 'rechazado' ? `La SAT la rechazó${row.original.dte_error ? `: ${row.original.dte_error}` : ''}` : 'En cola' }}</span>
