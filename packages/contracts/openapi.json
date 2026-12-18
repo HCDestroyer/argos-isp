@@ -50411,6 +50411,197 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/nodo/conciliaciones": {
+      "get": {
+        "operationId": "nodoListarConciliaciones",
+        "summary": "Corridas de conciliación con Nodo de la empresa activa (las más nuevas primero)",
+        "description": "Cada corrida (cron nocturno o «Conciliar ahora») con sus contadores y hasta 20 ejemplos. Con `nodo.ver` o `nodo.conciliar`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de corridas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConciliacionNodo"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver ni nodo.conciliar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-permisos-alternos": [
+          "nodo.conciliar"
+        ],
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/conciliar": {
+      "post": {
+        "operationId": "nodoConciliar",
+        "summary": "Conciliar ahora los servicios con IPTV de la empresa activa con Nodo (§8)",
+        "description": "Por lotes (`NODO_CONCILIAR_LOTE`, 100): lee cada servicio con IPTV en Nodo (`GET /integracion/abonados/{servicio_id}`), lo compara con lo que Argos espera y, donde difiere, encola otra vez su estado completo. Un servicio que Nodo no tiene se da de alta con credenciales, salvo que la contraseña la haya puesto Nodo. Nunca borra nada en Nodo y no toca sus abonados propios. Responde la corrida. Conector apagado: `503 nodo_no_configurado`; otra corrida en curso: `409 conciliacion_en_curso`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Corrida de conciliación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConciliacionNodo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.conciliar",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/nodo/envios": {
       "get": {
         "operationId": "nodoListarEnvios",
@@ -108656,6 +108847,7 @@
                         "libros.ver",
                         "limites_senal.cambiar",
                         "limites_senal.restablecer",
+                        "nodo.conciliar",
                         "nodo.configurar",
                         "nodo.generar_token",
                         "nodo.probar",
@@ -109250,6 +109442,7 @@
                         "libros.ver",
                         "limites_senal.cambiar",
                         "limites_senal.restablecer",
+                        "nodo.conciliar",
                         "nodo.configurar",
                         "nodo.generar_token",
                         "nodo.probar",
@@ -129449,6 +129642,7 @@
                             "libros.ver",
                             "limites_senal.cambiar",
                             "limites_senal.restablecer",
+                            "nodo.conciliar",
                             "nodo.configurar",
                             "nodo.generar_token",
                             "nodo.probar",
@@ -144976,6 +145170,162 @@
             "items": {
               "$ref": "#/components/schemas/MovimientoConciliado"
             }
+          }
+        }
+      },
+      "ConciliacionNodo": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "origen",
+          "estado",
+          "revisados",
+          "iguales",
+          "reenviados",
+          "creados",
+          "en_cola",
+          "contrasena_en_nodo",
+          "fallidos",
+          "solo_en_nodo",
+          "ejemplos",
+          "lotes",
+          "error",
+          "usuario_id",
+          "iniciada_en",
+          "terminada_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "programado",
+              "manual"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_curso",
+              "completa",
+              "con_fallos",
+              "interrumpida"
+            ],
+            "description": "`en_curso` mientras recorre (los contadores suben lote a lote); `con_fallos`: Nodo no respondió o rechazó la lectura de algún servicio; `interrumpida`: se cortó a media corrida (los lotes hechos quedan hechos)"
+          },
+          "revisados": {
+            "type": "integer",
+            "description": "Servicios con IPTV revisados"
+          },
+          "iguales": {
+            "type": "integer",
+            "description": "Nodo tenía lo mismo que Argos"
+          },
+          "reenviados": {
+            "type": "integer",
+            "description": "Se encoló otra vez su estado completo (incluye los `creados`)"
+          },
+          "creados": {
+            "type": "integer",
+            "description": "Servicios con IPTV sin credenciales de TV: se generaron y se dio el alta"
+          },
+          "en_cola": {
+            "type": "integer",
+            "description": "Tenían una llamada pendiente a Nodo: la cola los pone al día"
+          },
+          "contrasena_en_nodo": {
+            "type": "integer",
+            "description": "Nodo no los tiene y la contraseña la puso Nodo: no se reenvían (hace falta «Restablecer»)"
+          },
+          "fallidos": {
+            "type": "integer",
+            "description": "Nodo no respondió o rechazó la lectura"
+          },
+          "solo_en_nodo": {
+            "type": "integer",
+            "description": "Eliminados en Argos que Nodo aún tiene: no se tocan"
+          },
+          "ejemplos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "servicio_id",
+                "resultado",
+                "diferencias",
+                "detalle"
+              ],
+              "properties": {
+                "servicio_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "resultado": {
+                  "type": "string",
+                  "enum": [
+                    "reenviado",
+                    "creado",
+                    "en_cola",
+                    "contrasena_en_nodo",
+                    "fallido",
+                    "solo_en_nodo"
+                  ]
+                },
+                "diferencias": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Campos distintos: `estado`, `aviso_mora`, `plan_id`, `nombre`, `contacto`, `zona` o `no_existe`"
+                },
+                "detalle": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "Hasta 20 servicios con algo que contar (nunca los iguales)"
+          },
+          "lotes": {
+            "type": "integer",
+            "description": "Lotes ya aplicados, cada uno en su propia transacción"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué se interrumpió (sin secretos)"
+          },
+          "usuario_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Quien pulsó «Conciliar ahora»; null en el cron"
+          },
+          "iniciada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "terminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null mientras está en curso"
           }
         }
       },
@@ -170461,6 +170811,7 @@
           "libros.ver",
           "limites_senal.cambiar",
           "limites_senal.restablecer",
+          "nodo.conciliar",
           "nodo.configurar",
           "nodo.generar_token",
           "nodo.probar",
@@ -170947,6 +171298,7 @@
           "Ver los libros legales (vista previa) y sus habilitaciones",
           "Cambiar los límites de la señal del equipo del cliente (fibra o inalámbrico) en la empresa; solo admin",
           "Volver a los límites de fábrica (el estándar) de la señal del equipo en la empresa; solo admin",
+          "Conciliar ahora los servicios con IPTV con Nodo: compara cada abonado y reenvía el estado donde difiere",
           "Configurar el conector con Nodo (IPTV) de la empresa: URL, token, secretos de las firmas y encendido; solo admin",
           "Generar el token atk_ del usuario de integración de Nodo (IPTV); solo admin",
           "Probar la conexión con Nodo (IPTV) con la configuración guardada de la empresa",
@@ -193897,6 +194249,7 @@
               "libros.ver",
               "limites_senal.cambiar",
               "limites_senal.restablecer",
+              "nodo.conciliar",
               "nodo.configurar",
               "nodo.generar_token",
               "nodo.probar",
@@ -194194,6 +194547,7 @@
               "ipv6.ver",
               "lealtad.canjear",
               "lealtad.ver",
+              "nodo.conciliar",
               "notificaciones.registrar_consentimiento",
               "notificaciones.ver",
               "notificaciones.ver_plantillas_iris",

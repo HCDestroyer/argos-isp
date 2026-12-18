@@ -41,3 +41,5 @@ export const listarEnviosNodoValidator = vine.compile(
         plan_id: idEntidad().optional(),
     }),
 )
+
+export const listarConciliacionesNodoValidator = vine.compile(vine.object({ ...reglasPaginacion }))
