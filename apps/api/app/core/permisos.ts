@@ -172,6 +172,8 @@ export const PERMISOS = {
     'planes.editar': 'Editar planes e implementaciones por router',
     'planes.sincronizar':
         'Sincronizar un plan: reescribir RADIUS, CoA de velocidad a las sesiones vivas y reconciliar sus routers',
+    'planes.sincronizar_nodo':
+        'Volver a mandar a Nodo (IPTV) un plan con IPTV («Reintentar» en la pantalla del plan)',
     'qos.ver': 'Ver los perfiles y clases de QoS (prioridad por protocolo en el árbol)',
     'qos.gestionar':
         'Crear perfiles de QoS, crear, editar, activar y desactivar sus clases y elegir el perfil de un router',
@@ -431,6 +433,24 @@ export const PERMISOS = {
     'acs.configurar':
         'Configurar el ACS (GenieACS) de la empresa (URL, usuario, clave, certificado, PPPoE por ACS)',
     'acs.probar': 'Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada',
+    // Nodo (plataforma IPTV), un conector por empresa (`contratos/nodo-iptv.md` §3, N-A1)
+    'nodo.ver':
+        'Ver el conector con Nodo (IPTV) de la empresa (sin secretos), sus llamadas a Nodo y el catálogo de grupos de canales',
+    'nodo.configurar':
+        'Configurar el conector con Nodo (IPTV) de la empresa: URL, token, secretos de las firmas y encendido; solo admin',
+    'nodo.probar': 'Probar la conexión con Nodo (IPTV) con la configuración guardada de la empresa',
+    'nodo.reintentar_envio': 'Volver a mandar a Nodo (IPTV) una llamada rechazada o fallida',
+    'nodo.generar_token': 'Generar el token atk_ del usuario de integración de Nodo (IPTV); solo admin',
+    'nodo.revocar_token': 'Revocar un token del usuario de integración de Nodo (IPTV)',
+    // IPTV con Nodo, lado de A1 (`contratos/nodo-iptv.md` §4.2 y §7, N-A2 y N-A4). Los tres primeros son los
+    // del usuario de integración de Nodo (`#core/integraciones_nodo`)
+    'iptv.ver': 'Nodo (IPTV): leer los servicios con IPTV para conciliar (usuario de integración de Nodo)',
+    'iptv.reportar': 'Nodo (IPTV): avisar equipos habilitados, configurados o revocados y el primer ingreso',
+    'iptv.solicitar':
+        'Nodo (IPTV): pedir un restablecimiento de credenciales o ligar un abonado de Nodo a un servicio',
+    'iptv.ver_credenciales': 'Ver la contraseña de TV (IPTV) de un servicio (queda auditado)',
+    'iptv.restablecer_credenciales':
+        'Restablecer la contraseña de TV (IPTV) de un servicio y mandarla a Nodo',
 
     'iris.ver': 'Ver el conector con Iris (sin secretos) y los tokens de su usuario técnico (sin el valor)',
     'iris.configurar':
@@ -876,6 +896,9 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.desconectar',
             'servicios.sincronizar_router',
             'servicios.ver_credenciales',
+            // IPTV (`contratos/nodo-iptv.md` §7; diseño «Servicios del cliente», pregunta 8)
+            'iptv.ver_credenciales',
+            'iptv.restablecer_credenciales',
             'servicios.agregar_adicional',
             'servicios.editar_adicional',
             'servicios.quitar_adicional',
@@ -1002,6 +1025,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'ipv6.migrar',
             'planes.ver',
             'planes.sincronizar',
+            'planes.sincronizar_nodo',
             'qos.ver',
             'qos.gestionar',
             'sesiones.ver',

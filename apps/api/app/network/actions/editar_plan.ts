@@ -16,6 +16,7 @@ import { CAMPOS_VELOCIDAD } from '#network/velocidad'
 import { refrescarAaaAlConfirmar } from '#core/aaa'
 import type { CampoCatalogoCambiado } from '#shared/eventos'
 import { capacidadesDe } from '#core/tipos_servicio'
+import { camposIptvPlan, sincronizarPaqueteNodo } from '#network/paquete_nodo'
 
 export interface EntradaEditarPlan extends DatosPlan {
     id: number
@@ -144,10 +145,16 @@ export default class EditarPlan extends DomainAction<EntradaEditarPlan, PlanConA
                 )
             }
         }
+        const iptv = camposIptvPlan(tipoPlan, {
+            pantallas: datos.pantallas !== undefined ? datos.pantallas : antes.pantallas,
+            equipos_max: datos.equipos_max !== undefined ? datos.equipos_max : antes.equipos_max,
+            grupos: datos.grupos !== undefined ? datos.grupos : antes.grupos,
+        })
         await actualizarConVersion(t.trx, 'network.planes', id, version, {
             ...columnasPlan(datos),
             tipo_servicio: tipoPlan.tipo_servicio,
             componentes: tipoPlan.componentes,
+            ...iptv,
         })
         const despues = await verPlan(id, t.trx)
         const campos = camposVelocidadCambiados(antes as never, despues as never)
@@ -206,6 +213,8 @@ export default class EditarPlan extends DomainAction<EntradaEditarPlan, PlanConA
                 puedeAsignar: puedeAsignar !== false,
             })
         }
+        // IPTV: si cambió algo que Nodo usa, el paquete va a Nodo en esta misma transacción (§5)
+        await sincronizarPaqueteNodo(t, antes, despues)
         refrescarAaaAlConfirmar(t, { planId: id })
         return { ...despues, warnings: advertenciasPlan(despues) }
     }

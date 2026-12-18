@@ -125,6 +125,10 @@ export function paraAuditoriaServicio<T extends { excepciones?: Record<string, u
     delete plano.moneda
     // calculado del plan (`contratos/tipos-servicio.md` §2): el diff ya trae tipo_servicio y plan_id
     delete plano.componentes
+    // resúmenes de otras tablas (credenciales de TV y adicionales): se auditan en sus propias acciones
+    delete plano.iptv
+    delete plano.adicionales
+    delete plano.nodo
     for (const [campo, valor] of Object.entries(excepciones ?? {})) {
         plano[`excepcion_${campo}`] = valor
     }

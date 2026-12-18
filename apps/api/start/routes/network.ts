@@ -3,10 +3,12 @@
 | Rutas de red (A1; sesiones: A2): routers, IPAM IPv4/IPv6, planes, sesiones
 |--------------------------------------------------------------------------
 */
+import SincronizarPlanNodo from '#network/actions/sincronizar_plan_nodo'
+import { conEstadoNodoPlanes } from '#core/iptv'
 import { definirRuta, type Ruta } from '#shared/rutas'
 import redAcceso from '#start/routes/red_acceso'
 import puntosAcceso from '#start/routes/puntos_acceso'
-import { lista, pagina } from '#shared/openapi/esquemas'
+import { booleano, lista, objeto, pagina } from '#shared/openapi/esquemas'
 import * as v from '#network/validators'
 import { alcanceDePermiso, exigirAlcance, filtrarPorAlcance } from '#core/acl'
 import db from '@adonisjs/lucid/services/db'
@@ -819,7 +821,13 @@ const planes: Ruta[] = [
         permiso: 'planes.ver',
         query: v.listarPlanesValidator,
         respuesta: { status: 200, descripcion: 'Página de planes', esquema: pagina(Plan) },
-        handler: (_ctx, { query }) => listarPlanes(query),
+        handler: async (ctx, { query }) => {
+            const resultado = await listarPlanes(query)
+            return {
+                ...resultado,
+                data: await conEstadoNodoPlanes(resultado.data, ctx.empresa?.activa ?? null),
+            }
+        },
     }),
     definirRuta({
         metodo: 'post',
@@ -867,7 +875,33 @@ const planes: Ruta[] = [
         etiqueta: 'planes',
         permiso: 'planes.ver',
         respuesta: { status: 200, descripcion: 'Plan', esquema: Plan },
-        handler: (_ctx, { params }) => verPlan(Number(params.id)),
+        handler: async (ctx, { params }) => {
+            const [plan] = await conEstadoNodoPlanes(
+                [await verPlan(Number(params.id))],
+                ctx.empresa?.activa ?? null,
+            )
+            return plan
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/planes/:id/sincronizar-nodo',
+        operacion: 'planesSincronizarNodo',
+        resumen: 'Volver a mandar a Nodo un plan con IPTV («Reintentar»)',
+        descripcion:
+            'Encola `PUT /integracion/paquetes/{plan_id}` con el plan tal como está y una `version` nueva, a cada Nodo ' +
+            'con un conector encendido (`contratos/nodo-iptv.md` §5). `encolado: false` si ninguno está encendido. ' +
+            'Plan sin IPTV: 422 `plan_sin_iptv`. El estado de la entrega se lee en `Plan.nodo`.',
+        etiqueta: 'planes',
+        permiso: 'planes.sincronizar_nodo',
+        idempotente: true,
+        respuesta: {
+            status: 200,
+            descripcion: 'Plan en la cola de Nodo',
+            esquema: objeto({ plan: Plan, encolado: booleano }),
+        },
+        handler: (ctx, { params }) =>
+            new SincronizarPlanNodo().execute({ id: Number(params.id) }, ctx.contextoAccion()),
     }),
     definirRuta({
         metodo: 'put',

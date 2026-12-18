@@ -1,0 +1,236 @@
+/*
+|--------------------------------------------------------------------------
+| Conector Nodo (plataforma IPTV) por empresa (A6, N-A1)
+|--------------------------------------------------------------------------
+|
+| `contratos/nodo-iptv.md` §3 y §4.1. La configuración es de la empresa activa (`X-Empresa-Id`). Las
+| rutas `/iptv/*` que llama Nodo son de A1 (N-A4) y declaran `firmaNodo: true`.
+|
+*/
+import db from '@adonisjs/lucid/services/db'
+import { definirRuta, type Ruta } from '#shared/rutas'
+import {
+    booleano,
+    definirEsquema,
+    entero,
+    enumerado,
+    id as idEsquema,
+    instante,
+    jsonLibre,
+    lista,
+    nulable,
+    objeto,
+    pagina,
+    texto,
+} from '#shared/openapi/esquemas'
+import { paginar } from '#shared/paginacion'
+import { exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
+import * as v from '#integraciones/nodo/validators'
+import ConfigurarNodo from '#integraciones/nodo/actions/configurar_nodo'
+import ProbarNodo from '#integraciones/nodo/actions/probar_nodo'
+import ReintentarEnvioNodo from '#integraciones/nodo/actions/reintentar_envio_nodo'
+import { vistaConectorNodo } from '#integraciones/nodo/panel'
+import { TABLA_ENVIOS_NODO, vistaEnvio, type FilaEnvioNodo } from '#integraciones/nodo/envios'
+import { leerGruposCanalesNodo } from '#integraciones/nodo/cliente'
+
+const mascara = nulable(enumerado(['***']))
+
+const propiedadesConector = {
+    empresa_id: idEsquema,
+    activo: booleano,
+    url_base: nulable(texto),
+    token: mascara,
+    secreto_salida: { ...mascara, description: 'Secreto de Nodo con el que Argos firma (`***` o null)' },
+    secreto_entrada: {
+        ...mascara,
+        description: 'Secreto de Argos con el que valida las firmas de Nodo (`***` o null)',
+    },
+    operativo: { ...booleano, description: 'Encendido, con URL, token y secreto, y la última prueba en ok' },
+    probado_en: nulable(instante),
+    prueba_ok: nulable(booleano),
+    prueba_error: nulable(texto),
+    prueba_latencia_ms: nulable(entero),
+    comparten: {
+        ...lista(objeto({ empresa_id: idEsquema, nombre: texto })),
+        description: 'Otras empresas que apuntan al mismo Nodo (misma URL) y el usuario puede ver',
+    },
+    comparten_total: { ...entero, description: 'Cuántas otras empresas comparten este Nodo (todas)' },
+    envios: objeto({ pendientes: entero, rechazados: entero, fallidos: entero }),
+    version: { ...entero, description: '0 = nunca guardado' },
+}
+
+const ConectorNodo = definirEsquema('ConectorNodo', objeto(propiedadesConector))
+
+const ConectorNodoGuardado = definirEsquema(
+    'ConectorNodoGuardado',
+    objeto({
+        ...propiedadesConector,
+        secreto_entrada_nuevo: {
+            ...nulable(texto),
+            description:
+                'Secreto para validar las firmas de Nodo, en claro solo cuando se acaba de generar (se copia a Nodo); después `***`',
+        },
+    }),
+)
+
+const PruebaNodo = definirEsquema(
+    'PruebaNodo',
+    objeto({
+        ok: booleano,
+        latencia_ms: nulable(entero),
+        error: nulable(texto),
+        grupos_canales: nulable(entero),
+        config: ConectorNodo,
+    }),
+)
+
+const EnvioNodo = definirEsquema(
+    'EnvioNodo',
+    objeto({
+        id: idEsquema,
+        empresa_id: idEsquema,
+        operacion: enumerado([
+            'abonado_guardar',
+            'abonado_estado',
+            'abonado_credenciales',
+            'abonado_eliminar',
+            'paquete_guardar',
+        ]),
+        metodo: texto,
+        ruta: texto,
+        servicio_id: nulable(idEsquema),
+        plan_id: nulable(idEsquema),
+        version: nulable(entero),
+        webhook_id: { ...texto, description: '`X-Webhook-Id` = `Idempotency-Key` de la llamada' },
+        cuerpo: { ...nulable(jsonLibre), description: 'Lo que se manda, con la contraseña de TV como `***`' },
+        estado: enumerado(v.ESTADOS_ENVIO_NODO),
+        intentos: entero,
+        proximo_intento_en: nulable(instante),
+        ultimo_status: nulable(entero),
+        ultimo_codigo: { ...nulable(texto), description: '`code` del problem+json de Nodo' },
+        ultimo_error: nulable(texto),
+        enviado_en: nulable(instante),
+        reintentos_manuales: entero,
+        reintentable: { ...booleano, description: 'Rechazada o fallida: se ofrece «Reintentar»' },
+        created_at: instante,
+    }),
+)
+
+const GrupoCanalesNodo = definirEsquema('GrupoCanalesNodo', {
+    ...objeto({ id: { type: ['string', 'integer'] }, nombre: texto }),
+    additionalProperties: true,
+})
+
+const rutas: Ruta[] = [
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/nodo',
+        operacion: 'nodoVer',
+        resumen: 'Conector con Nodo (IPTV) de la empresa activa, sin secretos',
+        descripcion:
+            'Uno por empresa. Token y secretos como `***` (o null). `comparten`: otras empresas con la misma URL ' +
+            '(comparten el espacio del usuario de TV). `envios`: llamadas pendientes, rechazadas y fallidas. `version` 0 = ' +
+            'nunca guardado.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.ver',
+        respuesta: { status: 200, descripcion: 'Conector', esquema: ConectorNodo },
+        handler: async (ctx) => {
+            const contexto = ctx.contextoAccion()
+            return vistaConectorNodo(exigirEmpresaActivaDelContexto(contexto), contexto)
+        },
+    }),
+    definirRuta({
+        metodo: 'put',
+        ruta: '/integraciones/nodo',
+        operacion: 'nodoConfigurar',
+        resumen: 'Guardar el conector con Nodo (IPTV) de la empresa activa',
+        descripcion:
+            'Token y secreto de salida: omitido = se conserva, null = se borra, texto = se reemplaza; se guardan cifrados y ' +
+            'nunca vuelven. El secreto de entrada lo genera Argos al primer guardado o con `regenerar_secreto_entrada` y ' +
+            'vuelve una sola vez en `secreto_entrada_nuevo`. Cambiar URL, token o secreto de salida borra la última prueba. ' +
+            '`activo: true` exige URL, token y secreto de salida (422). `version` 0 la primera vez; desactualizada: 409. ' +
+            'Emite `nodo.config_cambiada`.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.configurar',
+        cuerpo: v.configurarNodoValidator,
+        versionada: true,
+        respuesta: { status: 200, descripcion: 'Conector guardado', esquema: ConectorNodoGuardado },
+        handler: async (ctx, { cuerpo }) => new ConfigurarNodo().execute(cuerpo, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/nodo/probar',
+        operacion: 'nodoProbar',
+        resumen: 'Probar la conexión con Nodo (configuración guardada de la empresa activa)',
+        descripcion:
+            '`GET /integracion/grupos-canales` en Nodo con el token y la firma de Argos, aunque el conector esté apagado. ' +
+            'Guarda el resultado y no falla si Nodo no responde: devuelve su error.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.probar',
+        respuesta: { status: 200, descripcion: 'Resultado de la prueba', esquema: PruebaNodo },
+        handler: async (ctx) => new ProbarNodo().execute({}, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/nodo/envios',
+        operacion: 'nodoListarEnvios',
+        resumen: 'Llamadas de Argos a Nodo de la empresa activa (las más nuevas primero)',
+        descripcion:
+            'Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), ' +
+            '`rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al ' +
+            'entregar). Las rechazadas y fallidas llevan `reintentable: true`. Nunca la contraseña de TV.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.ver',
+        query: v.listarEnviosNodoValidator,
+        respuesta: { status: 200, descripcion: 'Página de llamadas', esquema: pagina(EnvioNodo) },
+        handler: async (ctx, { query }) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const consulta = db
+                .from(TABLA_ENVIOS_NODO)
+                .where('empresa_id', empresaId)
+                .if(query.estado, (q) => q.where('estado', query.estado!))
+                .if(query.servicio_id, (q) => q.where('servicio_id', query.servicio_id!))
+                .if(query.plan_id, (q) => q.where('plan_id', query.plan_id!))
+                .select('*')
+            const r = await paginar<FilaEnvioNodo>(consulta, query)
+            return { data: r.data.map(vistaEnvio), nextCursor: r.nextCursor }
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/nodo/envios/:id/reintentar',
+        operacion: 'nodoReintentarEnvio',
+        resumen: 'Volver a mandar una llamada a Nodo rechazada o fallida',
+        descripcion:
+            'Vuelve a la cola desde cero con un `X-Webhook-Id` nuevo, el mismo cuerpo y la misma `version` (si ya llegó ' +
+            'otra más nueva, Nodo la descarta sin cambiar nada). Pendiente, enviada o descartada: `422 envio_no_reintentable`.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.reintentar_envio',
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Llamada otra vez en la cola', esquema: EnvioNodo },
+        handler: async (ctx, { params }) =>
+            new ReintentarEnvioNodo().execute({ id: Number(params.id) }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/nodo/grupos-canales',
+        operacion: 'nodoGruposCanales',
+        resumen: 'Catálogo de grupos de canales de Nodo (para armar un plan de IPTV, §5)',
+        descripcion:
+            'Lo lee en el momento de `GET /integracion/grupos-canales` del Nodo de la empresa activa. Conector apagado: ' +
+            '`503 nodo_no_configurado`; Nodo sin respuesta, 5xx, 408 o 429: `502 nodo_no_disponible`; otro 4xx: ' +
+            '`502 nodo_rechazo`.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.ver',
+        respuesta: {
+            status: 200,
+            descripcion: 'Grupos de canales',
+            esquema: objeto({ data: lista(GrupoCanalesNodo) }),
+        },
+        handler: async (ctx) => ({
+            data: await leerGruposCanalesNodo(exigirEmpresaActivaDelContexto(ctx.contextoAccion())),
+        }),
+    }),
+]
+
+export default rutas

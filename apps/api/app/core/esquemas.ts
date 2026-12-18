@@ -588,6 +588,53 @@ export const ExcepcionesServicio = definirEsquema('ExcepcionesServicio', {
 
 const textoPlanta: EsquemaJson = { type: 'string', maxLength: 100 }
 
+export const ServicioIptvResumen = definirEsquema(
+    'ServicioIptvResumen',
+    objeto({
+        usuario: { ...texto, description: 'Usuario de TV (único en el Nodo)' },
+        abonado_id: {
+            ...nulable(texto),
+            description: 'Id del abonado en Nodo (al ligarlo con `POST /iptv/vincular`)',
+        },
+        origen_contrasena: {
+            ...enumerado(['argos', 'nodo']),
+            description:
+                '`argos`: Argos la conoce; `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)',
+        },
+        vinculado_en: nulable(instante),
+        primer_ingreso_en: nulable(instante),
+    }),
+)
+
+export const AdicionalServicioResumen = definirEsquema(
+    'AdicionalServicioResumen',
+    objeto({
+        id: { ...id, description: 'Id de la asignación' },
+        adicional_id: id,
+        nombre: texto,
+        modalidad: enumerado(['cobrado', 'incluido', 'cortesia']),
+        estado: enumerado(['activo', 'baja']),
+        precio: { ...nulable(Dinero), description: 'Precio cobrado; null si es incluido o cortesía' },
+        bloqueo: nulable(enumerado(['vigente', 'bloqueado'])),
+    }),
+)
+
+export const EstadoNodoServicio = definirEsquema(
+    'EstadoNodoServicio',
+    objeto({
+        estado: enumerado(['pendiente', 'enviado', 'rechazado', 'fallido', 'descartado']),
+        envio_id: {
+            ...id,
+            description: 'Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`',
+        },
+        intentos: entero,
+        proximo_intento_en: { ...nulable(instante), description: 'Solo `pendiente`' },
+        code: { ...nulable(texto), description: '`code` del problem+json de Nodo' },
+        detail: nulable(texto),
+        actualizado_en: instante,
+    }),
+)
+
 export const Servicio = definirEsquema(
     'Servicio',
     objeto(
@@ -770,6 +817,21 @@ export const Servicio = definirEsquema(
                 description:
                     'Id en el sistema del que se importó (`core.ids_externos`); null si se creó en Argos',
             },
+            iptv: {
+                ...nulable(ServicioIptvResumen),
+                description:
+                    'Acceso a la TV de un servicio con IPTV (`contratos/nodo-iptv.md` §7) o null; nunca la contraseña',
+            },
+            adicionales: {
+                ...lista(AdicionalServicioResumen),
+                description:
+                    'Adicionales activos del servicio, resumidos (sin la credencial); el detalle en `GET /servicios/:id/adicionales`',
+            },
+            nodo: {
+                ...nulable(EstadoNodoServicio),
+                description:
+                    'Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos',
+            },
             ...auditable,
             warnings: {
                 ...lista(Advertencia),
@@ -798,6 +860,10 @@ export const Servicio = definirEsquema(
             'punto_acceso_id',
             'punto_acceso',
             'ip_publica_pendiente_desde',
+            // IPTV y adicionales (diseño «Servicios del cliente» ◆2, ◆3, ◆7): opcionales hasta las fixtures
+            'iptv',
+            'adicionales',
+            'nodo',
         ],
     ),
 )

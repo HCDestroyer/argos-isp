@@ -20,6 +20,8 @@ export interface ProblemaJson {
     status: number
     detail?: string
     errors?: ErrorCampo[]
+    /** extensión `code` (el final de `type`): solo en las rutas que llama Nodo (`contratos/nodo-iptv.md` §3) */
+    code?: string
 }
 
 /** URI estable del tipo de problema; los frontends pueden decidir por `type`. */
