@@ -4004,7 +4004,7 @@ export interface paths {
         };
         /**
          * PDF del recibo de un cobro de caja (panel)
-         * @description El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Responde application/pdf.
+         * @description El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Con `reimpresion_id` (una reimpresión registrada de este cobro) estampa «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua; 422 en `reimpresion_id` si no existe o es de otro cobro. Responde application/pdf.
          */
         get: operations["documentosReciboCobroPdf"];
         put?: never;
@@ -52259,6 +52259,8 @@ export interface operations {
             query?: {
                 /** @description Plantilla activa del tipo con la que se imprime; sin ella, la predeterminada */
                 plantilla_id?: number;
+                /** @description Id de la reimpresión registrada (`POST /pagos/:id/recibo/reimpresion`): estampa la marca «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua. 422 si no es de este cobro */
+                reimpresion_id?: number;
             };
             header?: never;
             path: {

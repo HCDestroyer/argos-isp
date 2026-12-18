@@ -173,6 +173,21 @@ export const imprimirDocumentoValidator = vine.compile(
     }),
 )
 
+export const imprimirReciboCobroValidator = vine.compile(
+    vine.object({
+        plantilla_id: idEntidad().optional().meta({
+            description: 'Plantilla activa del tipo con la que se imprime; sin ella, la predeterminada',
+        }),
+        reimpresion_id: idEntidad()
+            .optional()
+            .meta({
+                description:
+                    'Id de la reimpresión registrada (`POST /pagos/:id/recibo/reimpresion`): estampa la marca ' +
+                    '«REIMPRESIÓN · fecha · usuario» arriba y como marca de agua. 422 si no es de este cobro',
+            }),
+    }),
+)
+
 export const editarContactoValidator = vine.compile(
     vine.object({
         version: versionEsperada(),
