@@ -128,3 +128,4 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 > 18 dic, 03:05: #463 (conector y cola de Nodo, con el contrato 0.4.4) integrada.
 > 18 dic, 04:50: #464 (API de Redes) integrada. #470 chocó con main tras #463; resuelto por el líder (634c0e990) y de nuevo en la cola. Iris 0.17.0: ajustes por sus 8 dudas hechos en #480 (c443486ba) y mandados a Iris.
 > 18 dic, 06:10: iris#422 (espejo 0.17.0 con sus ajustes) fusionada; #480 entra a la cola detrás de #468 (para resolver juntos 0.16.2 y 0.17.0 en iris.md). Orden: #470 → #478 → #477 → #472 → #465 → #466 → #469 → #471 → #467 → #468 → #480 → #474 → #473 → #476 → #479.
+> 18 dic, 07:00: #470 (Nodo N-A2…N-A5) integrada tras dos arreglos del líder (decodificador en el panel y manejador de errores). #478 chocó con main; resuelto (b4fe52293), 50 pruebas clave y typecheck del panel en verde; de nuevo en la cola.
