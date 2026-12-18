@@ -150,6 +150,12 @@ async function exigirRedDelRouter(trx: TransactionClientContract, redId: number,
  * router (o una de `redId`), la conserva. Lanza 422 si no hay IPs, si la IP no es de una red del
  * router (o de `redId`) o si `redId` no es del router, y 409 si la IP está ocupada por otro servicio.
  */
+/** 422 `red_de_gestion`: una red de gestión no se entrega a servicios (decisión del PM, 17 dic). */
+function redDeGestion(campo: string) {
+    const mensaje = 'La red es de gestión (equipos propios): no se asigna a servicios de clientes'
+    return new ValidacionFallida([{ field: campo, message: mensaje, rule: 'red_de_gestion' }], mensaje)
+}
+
 export async function asignarIpv4(
     trx: TransactionClientContract,
     entrada: {
@@ -180,10 +186,12 @@ export async function asignarIpv4(
         const red = (await trx
             .from('network.redes_ipv4')
             .where('id', entrada.redId)
-            .select('punto_acceso_id')
+            .select('punto_acceso_id', 'gestion')
             .first()) as {
             punto_acceso_id: number | null
+            gestion: boolean
         }
+        if (red.gestion) throw redDeGestion('red_ipv4_id')
         exigirRedDelPunto(
             red.punto_acceso_id === null ? null : Number(red.punto_acceso_id),
             punto,
@@ -201,7 +209,7 @@ export async function asignarIpv4(
                     r.rango_inicio IS NOT NULL
                         AND NOT (?::inet BETWEEN r.rango_inicio AND r.rango_fin) AS fuera_de_rango,
                     host(r.rango_inicio) AS rango_inicio, host(r.rango_fin) AS rango_fin,
-                    r.punto_acceso_id
+                    r.punto_acceso_id, r.gestion
                FROM network.redes_ipv4 r
               WHERE r.router_id = ? AND r.cidr >>= ?::inet`,
             [entrada.ip, entrada.ip, entrada.ip, entrada.ip, entrada.ip, entrada.routerId, entrada.ip],
@@ -216,6 +224,7 @@ export async function asignarIpv4(
                 rango_inicio: string | null
                 rango_fin: string | null
                 punto_acceso_id: number | null
+                gestion: boolean
             }>
         }
         const red = rows[0]
@@ -237,6 +246,7 @@ export async function asignarIpv4(
                 'La IP no pertenece a la red IPv4 elegida',
             )
         }
+        if (red.gestion) throw redDeGestion('ipv4')
         // la primera IP utilizable de una red sin gateway es el local-address (`contratos/red-acceso.md`
         // §2): no se entrega, salvo al servicio que ya la tenía de antes
         const yaLaTiene = actual !== null && actual.ip === entrada.ip
@@ -336,6 +346,7 @@ export async function asignarIpv4(
           WHERE r.router_id = ?
             AND (?::bigint = 0 OR r.id = ?::bigint)
             AND (?::bigint <> 0 OR ?::boolean OR r.publica = ?::boolean)
+            AND NOT r.gestion
             AND ${filtroPunto}
             AND k.base + g.n <> ${sqlGatewayEfectivo('r')}
             AND NOT EXISTS (

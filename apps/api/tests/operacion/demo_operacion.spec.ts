@@ -125,6 +125,45 @@ test.group('operacion · demo:operacion', (group) => {
                 .first()
             assert.isAbove(Number(turnos.n), 10)
 
+            // la caja decide la certificación (FEL opcional): «El cajero elige» con el interruptor
+            // apagado; el cajero certifica a quien da NIT o CUI y deja sin certificar a CF
+            const cajas = (await db
+                .from('ledger.cajas')
+                .where({ empresa_id: empresaId, tipo: 'cobros' })
+                .select('certificacion', 'certificar_por_defecto')) as Array<{
+                certificacion: string
+                certificar_por_defecto: boolean | null
+            }>
+            assert.isNotEmpty(cajas)
+            for (const c of cajas) {
+                assert.deepEqual(c, { certificacion: 'elige_operador', certificar_por_defecto: false })
+            }
+            const decisiones = (await db
+                .from('billing.pagos_certificacion')
+                .where('empresa_id', empresaId)
+                .groupBy('certificacion', 'eligio_operador')
+                .select('certificacion', 'eligio_operador', db.raw('count(*)::int as n'))) as Array<{
+                certificacion: string
+                eligio_operador: boolean
+                n: number
+            }>
+            const decidio = (c: string) =>
+                decisiones.find((x) => x.certificacion === c && x.eligio_operador)?.n ?? 0
+            assert.isAbove(decidio('omitida'), 0, 'el cajero deja sin certificar a consumidor final')
+            assert.isAbove(decidio('solicitada'), 0, 'el cajero certifica a quien da NIT o CUI')
+            const conCertificacion = await db
+                .from('audit.outbox')
+                .where('evento', 'pago.registrado')
+                .whereRaw(`(payload->>'empresa_id')::bigint = ?`, [empresaId])
+                .whereRaw(`payload->>'certificacion' = 'omitida'`)
+                .count('* as n')
+                .first()
+            assert.isAbove(Number(conCertificacion.n), 0)
+            // transferencias y depósitos los registra el cajero con su caja: ninguno falla
+            for (const metodo of ['caja', 'transferencia', 'deposito']) {
+                assert.equal(resumen.errores.por_accion[`pagos.registrar (${metodo})`] ?? 0, 0, metodo)
+            }
+
             // auditoría de las acciones de la demo
             const auditadas = (await db
                 .from('audit.acciones')

@@ -603,11 +603,16 @@ export class Historia {
                     monto: aTexto(monto),
                     caja_id: caja.id,
                     empresa_id: empresaId,
+                    ...decisionFactura(c),
                 }
                 ctx = ctxUsuario(caja.cajeroId, empresaId)
                 break
             }
-            case 'transferencia':
+            // transferencias y depósitos los registra el cajero en el cobro rápido de su caja: la caja
+            // decide la certificación igual que en efectivo
+            case 'transferencia': {
+                const caja = this.cajaDe(c)
+                ctx = ctxUsuario(caja.cajeroId, empresaId)
                 entrada = {
                     cliente_id: clienteId,
                     metodo: 'transferencia',
@@ -616,9 +621,14 @@ export class Historia {
                     banco_origen_id: this.az(`banco:${sufijo}`).entero(1, 6),
                     referencia: `TRF-${sufijo}`,
                     empresa_id: empresaId,
+                    caja_id: caja.id,
+                    ...decisionFactura(c),
                 }
                 break
-            case 'deposito':
+            }
+            case 'deposito': {
+                const caja = this.cajaDe(c)
+                ctx = ctxUsuario(caja.cajeroId, empresaId)
                 entrada = {
                     cliente_id: clienteId,
                     metodo: 'deposito',
@@ -626,10 +636,14 @@ export class Historia {
                     cuenta_bancaria_id: cuenta[cuenta.length > 1 ? 1 : 0]!,
                     referencia: `BOL-${sufijo}`,
                     empresa_id: empresaId,
+                    caja_id: caja.id,
+                    ...decisionFactura(c),
                 }
                 break
+            }
             default: {
-                // pasarela: 3.5 % + Q2.00 de comisión
+                // pasarela: 3.5 % + Q2.00 de comisión. Sin caja: el cobro en línea certifica como
+                // siempre (`automatica`)
                 const comision = monto.times('0.035').plus(2).toDecimalPlaces(2)
                 entrada = {
                     cliente_id: clienteId,
@@ -785,3 +799,16 @@ const MOTIVOS_NOTA = [
 ] as const
 
 export type { ClaveEmpresa }
+
+/**
+ * Lo que decide el cajero con el interruptor «Certificar factura (FEL)» (`contratos/certificacion-en-caja.md`
+ * §2): lo enciende si el cliente da su NIT o CUI; a consumidor final (CF) lo deja apagado («No la
+ * pidió»). Solo cuenta en una caja `elige_operador` con FEL opcional; en otra caja se ignora.
+ */
+function decisionFactura(
+    c: ClienteDemo,
+): Pick<Parameters<RegistrarPago['execute']>[0], 'certificar' | 'motivo_no_certificar'> {
+    return c.nit_cui === 'CF'
+        ? { certificar: false, motivo_no_certificar: 'no_la_pidio' }
+        : { certificar: true, motivo_no_certificar: null }
+}

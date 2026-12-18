@@ -1,7 +1,7 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { NoEncontrado } from '#shared/errores'
 import { redParaAuditoria, verRedIpv4, type RedIpv4Vista } from '#network/consultas/routers'
-import { exigirRedSinTraslape, validarRedIpv4 } from '#network/reglas_pools'
+import { columnasUsoRed, exigirRedSinTraslape, validarRedIpv4 } from '#network/reglas_pools'
 import { emitirRedesCambiadas } from '#network/conexion/tunel_corte'
 
 export interface EntradaCrearRedIpv4 {
@@ -15,6 +15,8 @@ export interface EntradaCrearRedIpv4 {
     dns_primario?: string | null
     dns_secundario?: string | null
     publica?: boolean
+    /** `clientes` (por defecto), `publica` o `gestion` (decisión del PM, 17 dic) */
+    uso?: 'clientes' | 'publica' | 'gestion'
 }
 
 /**
@@ -22,7 +24,7 @@ export interface EntradaCrearRedIpv4 {
  * (Framed-IP-Address). `pool`: rango del pool del router; también admite asignaciones, pero la
  * asignación automática prefiere las redes `estatico`. Dos redes no pueden traslaparse (409).
  * Con `rango_inicio`/`rango_fin` solo se entregan IPs de ese rango; el resto queda reservado
- * (`contratos/pools.md` §1).
+ * (`contratos/pools.md` §1). `uso: gestion` (equipos propios) nunca se asigna a servicios.
  */
 export default class CrearRedIpv4 extends DomainAction<EntradaCrearRedIpv4, RedIpv4Vista> {
     readonly nombre = 'redes.crear'
@@ -38,6 +40,7 @@ export default class CrearRedIpv4 extends DomainAction<EntradaCrearRedIpv4, RedI
             rango_fin: input.rango_fin ?? null,
         })
         await exigirRedSinTraslape(t.trx, cidr)
+        const uso = columnasUsoRed(input)
 
         const [fila] = (await t.trx
             .insertQuery()
@@ -52,7 +55,8 @@ export default class CrearRedIpv4 extends DomainAction<EntradaCrearRedIpv4, RedI
                 rango_fin: input.rango_fin ?? null,
                 dns_primario: input.dns_primario ?? null,
                 dns_secundario: input.dns_secundario ?? null,
-                publica: input.publica ?? false,
+                publica: uso.publica ?? false,
+                gestion: uso.gestion ?? false,
             })
             .returning('id')) as Array<{ id: number }>
         t.fijarEntidad('red_ipv4', fila!.id)

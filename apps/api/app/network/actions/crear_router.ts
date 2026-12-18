@@ -60,6 +60,8 @@ export interface DatosRouter {
     tipo_conexion?: 'pppoe' | 'ip_estatica' | 'dhcp_fija'
     /** `ip` (por defecto) o `codigo` (exige la API; `contratos/corte-identificacion.md`) */
     corte_identificacion?: 'ip' | 'codigo'
+    /** «No usar IPv6 en este router» (decisión del PM, 17 dic): apaga los avisos de IPv6 del direccionamiento */
+    ipv6_desactivado?: boolean
     capacidad_bajada_kbps?: number | null
     capacidad_subida_kbps?: number | null
     api_url?: string | null
