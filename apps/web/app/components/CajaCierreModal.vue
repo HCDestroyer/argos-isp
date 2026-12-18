@@ -526,11 +526,82 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                     </div>
                 </div>
 
-                <!--
-                    Facturas del turno (certificadas y sin certificar, tablero CertCajaCierre): va
-                    aquí, entre los métodos y el motivo. La construye la tarea de certificación al
-                    cobrar (rama agente/a4-cobro-combinado) con `resumen.facturas`.
-                -->
+                <!-- Certificación opcional al cobrar (C3, tablero `CertCajaCierre`): no detiene el cierre. -->
+                <div
+                    v-if="resumen?.facturas"
+                    class="overflow-hidden rounded-2xl border border-(--ax-borde)"
+                    data-prueba="cierre-facturas"
+                >
+                    <div class="flex justify-between bg-(--ax-cabecera-tabla) px-4 py-2 text-mini font-semibold tracking-wider text-muted uppercase">
+                        <span>Facturas de este turno</span>
+                        <span>Total</span>
+                    </div>
+                    <ul
+                        class="divide-y divide-(--ax-borde)"
+                        aria-label="Facturas de este turno"
+                    >
+                        <li class="flex items-center gap-3 px-4 py-3">
+                            <span class="pastilla-icono size-9 shrink-0 bg-success/10 text-success">
+                                <UIcon
+                                    name="i-lucide-shield-check"
+                                    class="size-4"
+                                />
+                            </span>
+                            <span class="flex min-w-0 flex-1 flex-col">
+                                <span class="font-semibold text-highlighted">Certificadas</span>
+                                <span class="text-xs text-muted">{{ resumen.facturas.certificadas.cantidad }} {{ resumen.facturas.certificadas.cantidad === 1 ? 'factura' : 'facturas' }} · el cliente ya tiene su factura</span>
+                            </span>
+                            <UBadge
+                                label="En la SAT"
+                                icon="i-lucide-check"
+                                color="success"
+                                variant="subtle"
+                                size="sm"
+                                class="rounded-full"
+                            />
+                            <span class="w-28 text-end font-bold tabular-nums text-highlighted">{{ formatearQuetzales(resumen.facturas.certificadas.monto) }}</span>
+                        </li>
+                        <li
+                            class="flex items-center gap-3 px-4 py-3"
+                            data-prueba="cierre-sin-certificar"
+                        >
+                            <span class="pastilla-icono size-9 shrink-0 bg-warning/15 text-warning">
+                                <UIcon
+                                    name="i-lucide-clock"
+                                    class="size-4"
+                                />
+                            </span>
+                            <span class="flex min-w-0 flex-1 flex-col">
+                                <span class="font-semibold text-highlighted">Sin certificar</span>
+                                <span class="text-xs text-muted">{{ resumen.facturas.sin_certificar.cantidad }} {{ resumen.facturas.sin_certificar.cantidad === 1 ? 'factura' : 'facturas' }}</span>
+                            </span>
+                            <UBadge
+                                v-if="resumen.facturas.sin_certificar.cantidad"
+                                label="Quedan pendientes"
+                                icon="i-lucide-clock"
+                                color="warning"
+                                variant="subtle"
+                                size="sm"
+                                class="rounded-full"
+                            />
+                            <span class="w-28 text-end font-bold tabular-nums text-highlighted">{{ formatearQuetzales(resumen.facturas.sin_certificar.monto) }}</span>
+                        </li>
+                    </ul>
+                    <div class="flex items-center gap-2 border-t border-(--ax-borde) px-4 py-3">
+                        <span class="font-bold text-highlighted">Total facturado y cobrado</span>
+                        <span class="flex-1 text-end text-xs text-muted">{{ resumen.facturas.certificadas.cantidad + resumen.facturas.sin_certificar.cantidad }} facturas</span>
+                        <span class="w-28 text-end text-lg font-bold tabular-nums text-highlighted">{{ formatearQuetzales(new Decimal(resumen.facturas.certificadas.monto).plus(resumen.facturas.sin_certificar.monto)) }}</span>
+                    </div>
+                </div>
+                <UAlert
+                    v-if="resumen?.facturas?.sin_certificar.cantidad"
+                    color="info"
+                    variant="subtle"
+                    icon="i-lucide-info"
+                    title="No detienen el cierre."
+                    :description="`${resumen.facturas.sin_certificar.cantidad === 1 ? 'La factura sigue' : `Las ${resumen.facturas.sin_certificar.cantidad} siguen`} en Fiscal › Por certificar para que contabilidad las certifique.`"
+                    data-prueba="cierre-por-certificar"
+                />
 
                 <CajaMotivoDiferencia
                     v-if="hayDiferencia && diferencia"
