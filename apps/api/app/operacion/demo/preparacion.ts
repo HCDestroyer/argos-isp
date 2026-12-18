@@ -2,6 +2,8 @@ import db from '@adonisjs/lucid/services/db'
 import EditarEmpresa from '#core/actions/editar_empresa'
 import CrearEmpresa from '#core/actions/crear_empresa'
 import CrearUsuario from '#core/actions/crear_usuario'
+import EditarUsuario from '#core/actions/editar_usuario'
+import CrearRol from '#core/actions/crear_rol'
 import CrearZona from '#core/actions/crear_zona'
 import CrearAdicional from '#core/actions/crear_adicional'
 import ConfigurarFel from '#fiscal/actions/configurar_fel'
@@ -9,6 +11,7 @@ import GuardarCredencialesFel from '#fiscal/actions/guardar_credenciales_fel'
 import { configuracionFel } from '#fiscal/fel/configuracion'
 import { exigirFelDeLaboratorio } from '#operacion/demo/integraciones_reales'
 import CrearCaja from '#ledger/actions/crear_caja'
+import EditarCaja from '#ledger/actions/editar_caja'
 import CrearProveedor from '#ledger/actions/crear_proveedor'
 import RegistrarCompra from '#ledger/actions/registrar_compra'
 import CrearCuentaBancaria from '#billing/actions/crear_cuenta_bancaria'
@@ -183,25 +186,113 @@ const CAJAS: ReadonlyArray<{ empresa: ClaveEmpresa; nombre: string; cajero: stri
     },
 ]
 
-async function usuario(e: EstadoDemo, nombre: string, email: string, rol: string): Promise<number> {
-    const existente = (await db.from('core.usuarios').where('email', email).select('id').first()) as {
+/**
+ * Rol propio de la demo con `pagos.elegir_certificacion`: con él los cajeros ven el interruptor
+ * «Certificar factura (FEL)» y deciden en cada cobro (`contratos/certificacion-en-caja.md` §1). Sin
+ * él, la caja `elige_operador` aplicaría siempre su valor por defecto.
+ */
+const ROL_ELIGE_FACTURA = 'cajero_elige_factura'
+
+async function rolEligeFactura(): Promise<number> {
+    const existente = (await db
+        .from('core.roles')
+        .where('nombre', ROL_ELIGE_FACTURA)
+        .select('id')
+        .first()) as {
         id: number
     } | null
     if (existente) return Number(existente.id)
+    const creado = await new CrearRol().execute(
+        {
+            nombre: ROL_ELIGE_FACTURA,
+            descripcion: 'Demo: el cajero decide al cobrar si certifica la factura (FEL opcional)',
+            permisos: ['pagos.elegir_certificacion'],
+        },
+        ctxSistema(),
+    )
+    return Number(creado.id)
+}
+
+async function usuario(
+    e: EstadoDemo,
+    nombre: string,
+    email: string,
+    rol: string,
+    extras: number[] = [],
+): Promise<number> {
+    const existente = (await db
+        .from('core.usuarios')
+        .where('email', email)
+        .select('id', 'version')
+        .first()) as {
+        id: number
+        version: number
+    } | null
+    if (existente) {
+        // corridas anteriores: suma los roles que falten (sin quitar los que ya tenga)
+        const actuales = (await db
+            .from('core.usuarios_roles')
+            .where('usuario_id', existente.id)
+            .select('role_id', 'alcance_tipo', 'alcance_id')) as Array<{
+            role_id: number
+            alcance_tipo: 'router' | 'zona' | 'caja' | null
+            alcance_id: number | null
+        }>
+        const faltan = extras.filter((id) => !actuales.some((a) => Number(a.role_id) === id))
+        if (faltan.length > 0) {
+            await new EditarUsuario().execute(
+                {
+                    id: Number(existente.id),
+                    version: Number(existente.version),
+                    roles: [
+                        ...actuales.map((a) => ({
+                            role_id: Number(a.role_id),
+                            alcance_tipo: a.alcance_tipo,
+                            alcance_id: a.alcance_id === null ? null : Number(a.alcance_id),
+                        })),
+                        ...faltan.map((role_id) => ({ role_id })),
+                    ],
+                },
+                ctxSistema(),
+            )
+        }
+        return Number(existente.id)
+    }
     const rolFila = (await db.from('core.roles').where('nombre', rol).select('id').firstOrFail()) as {
         id: number
     }
     const roleId = rolFila.id
     const creado = await new CrearUsuario().execute(
-        { nombre, email, password: 'demo-operacion-2026', roles: [{ role_id: Number(roleId) }] },
+        {
+            nombre,
+            email,
+            password: 'demo-operacion-2026',
+            roles: [{ role_id: Number(roleId) }, ...extras.map((role_id) => ({ role_id }))],
+        },
         ctxSistema(),
     )
     e.contar('usuarios')
     return Number(creado.id)
 }
 
+/**
+ * Certificación de las cajas de la demo (`contratos/certificacion-en-caja.md`): con la FEL
+ * `opcional` de la empresa, «El cajero elige» con el interruptor apagado; el cajero lo enciende
+ * cuando el cliente da su NIT o CUI (`HistoriaDemo.pagar`). Así la demo no manda a certificar todo:
+ * lo que la caja deja sin certificar queda en «Por certificar». Con la FEL obligatoria o
+ * desactivada la caja queda `automatica` (la única que esas empresas permiten).
+ */
+async function certificacionDeCaja(empresaId: number) {
+    const fel = await configuracionFel(empresaId)
+    return fel.modo === 'opcional'
+        ? { certificacion: 'elige_operador' as const, certificar_por_defecto: false }
+        : null
+}
+
 export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
+    const eligeFactura = await rolEligeFactura()
     for (const [clave, empresaId] of e.empresas) {
+        const certificacion = await certificacionDeCaja(empresaId)
         e.tesoreros.set(
             clave,
             await usuario(
@@ -222,12 +313,18 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                 c.cajero,
                 `${slug}${etiquetaCorreo(e)}@demo.ejemplo.gt`,
                 'cajero',
+                [eligeFactura],
             )
             const existente = (await db
                 .from('ledger.cajas')
                 .where({ empresa_id: empresaId, nombre: `${c.nombre}${e.mundo.sufijo}` })
-                .select('id')
-                .first()) as { id: number } | null
+                .select('id', 'version', 'certificacion', 'certificar_por_defecto')
+                .first()) as {
+                id: number
+                version: number
+                certificacion: string
+                certificar_por_defecto: boolean | null
+            } | null
             const id = existente
                 ? Number(existente.id)
                 : Number(
@@ -239,12 +336,26 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                                   empresa_id: empresaId,
                                   fondo_fijo: '500.00',
                                   usuarios: [cajeroId],
+                                  ...certificacion,
                               },
                               ctxSistema(empresaId),
                           ),
                       ),
                   )
             if (!existente) e.contar('cajas')
+            // corridas anteriores: la caja pasa a decidir la certificación
+            if (
+                existente &&
+                certificacion &&
+                (existente.certificacion !== certificacion.certificacion ||
+                    existente.certificar_por_defecto !== certificacion.certificar_por_defecto)
+            ) {
+                await new EditarCaja().execute(
+                    { caja_id: id, version: Number(existente.version), ...certificacion },
+                    ctxSistema(empresaId),
+                )
+                e.contar('cajas_certificacion')
+            }
             e.cajas.push({ id, empresa: clave, nombre: c.nombre, cajeroId, zonas: c.zonas })
         }
         // cuentas bancarias propias: la primera recibe transferencias y depósitos de los clientes
@@ -316,7 +427,7 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
         e.plantillas.set(p.clave, id)
     }
     log(
-        `tesorería: ${e.cajas.length} cajas, ${[...e.cuentas.values()].flat().length} cuentas bancarias, ${e.plantillas.size} plantillas`,
+        `tesorería: ${e.cajas.length} cajas, ${[...e.cuentas.values()].flat().length} cuentas bancarias, ${e.plantillas.size} plantillas (las cajas con FEL opcional: «El cajero elige», interruptor apagado)`,
     )
 }
 

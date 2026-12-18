@@ -5,7 +5,8 @@ import type { Problem } from '@argosisp/contracts'
  * «Equipos en casa del cliente» dentro de la tarjeta Equipo (tableros `Pend1203EquiposCliente` y su
  * versión de teléfono, pendientes de aprobación, 4 dic 2026; §10.15). Inalámbrico: antena y router
  * del cliente; fibra: la ONU y el router propio. Cada equipo con marca, modelo, la línea del comodato,
- * serie, MAC, IP de gestión con «Abrir», usuario y la clave `••••••` (`ClaveGuardada`).
+ * serie, MAC, IP de gestión con «Abrir», usuario y la clave `••••••` (`ClaveGuardada`). Los
+ * decodificadores que reporta Nodo no se anotan a mano: van en el bloque de TV del servicio.
  */
 const props = defineProps<{
     servicioId: number
@@ -26,7 +27,7 @@ async function cargar() {
     cargando.value = true
     const r = await useEquiposCliente().listar(props.servicioId)
     cargando.value = false
-    equipos.value = r.ok ? [...r.data.data].sort((a, b) => ordenRolEquipo(a.rol) - ordenRolEquipo(b.rol)) : null
+    equipos.value = r.ok ? r.data.data.filter(esEquipoManual).sort((a, b) => ordenRolEquipo(a.rol) - ordenRolEquipo(b.rol)) : null
     problema.value = r.ok ? null : r.problema
 }
 onMounted(cargar)
@@ -73,7 +74,7 @@ async function alGuardarClave() {
     toast.add({ title: 'Clave anotada', description: 'Quedó en la bitácora sin el valor.', icon: 'i-lucide-check', color: 'success' })
 }
 
-const que = (e: EquipoCliente) => `${e.rol === 'router_cliente' || e.rol === 'decodificador' ? 'el' : 'la'} ${e.rol === 'onu' ? 'ONU' : nombreRolEquipo(e.rol, props.tecnologia).toLocaleLowerCase('es-GT')} de ${props.cliente}`
+const que = (e: EquipoCliente) => `${e.rol === 'router_cliente' ? 'el' : 'la'} ${e.rol === 'onu' ? 'ONU' : nombreRolEquipo(e.rol, props.tecnologia).toLocaleLowerCase('es-GT')} de ${props.cliente}`
 const cambio = (e: EquipoCliente) => (e.clave_cambiada_en ? `Clave anotada el ${formatearFechaHora(e.clave_cambiada_en)}` : null)
 </script>
 
@@ -242,7 +243,7 @@ const cambio = (e: EquipoCliente) => (e.clave_cambiada_en ? `Clave anotada el ${
         <EquipoClaveModal
             v-if="puede('equipos_cliente.fijar_clave')"
             v-model:open="claveAbierta"
-            :titulo="claveDe ? `Cambiar la clave ${claveDe.rol === 'router_cliente' || claveDe.rol === 'decodificador' ? 'del' : 'de la'} ${claveDe.rol === 'onu' ? 'ONU' : nombreRolEquipo(claveDe.rol, tecnologia).toLocaleLowerCase('es-GT')}` : 'Cambiar la clave'"
+            :titulo="claveDe ? `Cambiar la clave ${claveDe.rol === 'router_cliente' ? 'del' : 'de la'} ${claveDe.rol === 'onu' ? 'ONU' : nombreRolEquipo(claveDe.rol, tecnologia).toLocaleLowerCase('es-GT')}` : 'Cambiar la clave'"
             :resumen="claveDe ? [{ etiqueta: 'Servicio', valor: codigo }, { etiqueta: 'Equipo', valor: [modeloEquipoCliente(claveDe), claveDe.serie].filter(Boolean).join(' · ') }] : []"
             :usuario-inicial="claveDe?.usuario ?? null"
             :guardar="guardarClave"
