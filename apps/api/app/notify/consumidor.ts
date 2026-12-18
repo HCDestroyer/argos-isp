@@ -7,7 +7,7 @@ import { EVENTOS_LEALTAD_CLIENTE } from '#notify/lealtad'
 import { EVENTOS_AVISO_TITULAR } from '#notify/contactos'
 import { EVENTOS_SOPORTE } from '#notify/soporte'
 import ProgramarDatosTv from '#notify/actions/programar_datos_tv'
-import { entregaPorArgos, esCambioCredencialesTv, leerEntregaIptv } from '#notify/datos_tv'
+import { entregaPuedeAvisar, esCambioCredencialesTv, leerEntregaIptv } from '#notify/datos_tv'
 import db from '@adonisjs/lucid/services/db'
 
 // La interfaz del bus vive en `app/shared/eventos_bus.ts` (A1, tarea 10); se reexporta aquí
@@ -96,7 +96,7 @@ export class ConsumidorNotify implements ConsumidorEventos {
         if (!Number.isInteger(servicioId) || servicioId <= 0) return
         if (
             !Number.isInteger(empresaId) ||
-            !entregaPorArgos(await leerEntregaIptv(empresaId, db.connection()))
+            !entregaPuedeAvisar(await leerEntregaIptv(empresaId, db.connection()))
         ) {
             return
         }

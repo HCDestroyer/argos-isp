@@ -12,7 +12,8 @@ import {
     CANALES_DATOS_TV,
     EVENTO_DATOS_TV,
     contrasenaTv,
-    entregaPorArgos,
+    debeAvisarDatosTv,
+    origenContrasenaTv,
     leerEntregaIptv,
     type PlantillaDatosTv,
 } from '#notify/datos_tv'
@@ -34,8 +35,9 @@ export interface ResultadoProgramarDatosTv {
  * `notificaciones.programar_datos_tv` (diseño «Configuración de TV», ◆1): programa el aviso «Datos de
  * tu TV» al titular del servicio cuando su empresa entrega la clave por Argos (`datos_tv.ts`).
  *
- * - Relee el ajuste de la empresa del servicio (`entregaPorArgos`): si ya no es `argos`, no programa.
- * - Solo con contraseña de Argos (`origen_contrasena = argos`); la puesta en Nodo no está en Argos.
+ * - Relee el ajuste de la empresa del servicio (`debeAvisarDatosTv`): `argos` programa; `iris` programa
+ *   salvo que la contraseña la haya escrito el técnico en Iris (`origen_contrasena = iris`); otro, no.
+ * - Solo si Argos tiene la contraseña (no la puesta en Nodo).
  * - Un envío por canal de `CANALES_DATOS_TV` (correo) con su plantilla activa; sin correo del cliente,
  *   un envío `fallido` con destino `-` y `notificacion.enviada` (como los demás avisos).
  * - El envío guarda el texto con la contraseña como `***` y la plantilla sin renderizar en
@@ -62,7 +64,10 @@ export default class ProgramarDatosTv extends DomainAction<
         const empresaId = Number(servicio.empresa_id)
         t.fijarEmpresa(empresaId)
         if (servicio.estado === 'retirado') return nada('servicio_retirado')
-        if (!entregaPorArgos(await leerEntregaIptv(empresaId, t.trx))) return nada('entrega_no_argos')
+        const ajuste = await leerEntregaIptv(empresaId, t.trx)
+        if (!debeAvisarDatosTv(ajuste, await origenContrasenaTv(t.trx, input.servicio_id))) {
+            return nada(ajuste === 'iris' ? 'contrasena_en_iris' : 'entrega_no_argos')
+        }
         const credenciales = await contrasenaTv(t.trx, input.servicio_id)
         if (!credenciales) return nada('sin_contrasena')
 

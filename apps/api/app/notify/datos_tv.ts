@@ -13,7 +13,8 @@ import type { Variables } from '#notify/variables'
  *
  * - **El ajuste es de A1** (`core.iptv_ajustes`, `GET|PUT /empresas/:id/iptv`). Se lee con
  *   `LECTOR_AJUSTE_NUCLEO` (adaptador de `entregaCredencialesIptv`), conectado de fábrica en todos los
- *   procesos; sin fila vale `ninguno` y **no sale nada**. La decisión es `entregaPorArgos(ajuste)`.
+ *   procesos; sin fila vale `ninguno` y **no sale nada**. La decisión es `debeAvisarDatosTv(ajuste, origen)`: `argos` siempre; `iris` si la contraseña no
+ *   la escribió el técnico en Iris (`origen_contrasena` ≠ `iris`).
  * - **La contraseña nunca se guarda**: el envío (`notify.envios`) guarda el texto con `***` y, en
  *   `variables.datos_tv`, la plantilla sin renderizar; `EnviarNotificacion` descifra la contraseña de
  *   `core.servicios_iptv` al entregar y renderiza en memoria (`cuerpoDatosTv`). La auditoría de las
@@ -61,6 +62,42 @@ export function entregaPorArgos(ajuste: unknown): boolean {
     return ajuste === 'argos'
 }
 
+/**
+ * ¿Con este ajuste puede salir el aviso? `argos` siempre; `iris` solo si la contraseña no la escribió el
+ * técnico en Iris (lo decide `debeAvisarDatosTv` con el origen). Filtro barato antes de leer el servicio.
+ */
+export function entregaPuedeAvisar(ajuste: unknown): boolean {
+    return ajuste === 'argos' || ajuste === 'iris'
+}
+
+/**
+ * Decisión del aviso (pedido de Iris, 18 dic): con `argos`, se manda; con `iris`, se manda salvo que la
+ * contraseña la haya escrito el técnico en Iris (`origen_contrasena = iris`): si la generó Argos, Iris no
+ * la tiene y el cliente se quedaría sin ella. Con `ninguno` (o sin ajuste), no.
+ */
+export function debeAvisarDatosTv(ajuste: unknown, origenContrasena: string | null): boolean {
+    if (ajuste === 'argos') return true
+    if (ajuste === 'iris') return origenContrasena !== 'iris'
+    return false
+}
+
+/**
+ * `origen_contrasena` del servicio, leído directo de `core.servicios_iptv` (tolerante: cualquier valor o
+ * null). Adaptador mientras llega `origenContrasenaIptv` de A1 (#480, que suma el origen `iris`); antes
+ * de #480 nunca vale `iris`, así que con el ajuste `iris` Argos manda el aviso.
+ */
+export async function origenContrasenaTv(
+    cliente: QueryClientContract,
+    servicioId: number,
+): Promise<string | null> {
+    const fila = (await cliente
+        .from('core.servicios_iptv')
+        .where('servicio_id', servicioId)
+        .select('origen_contrasena')
+        .first()) as { origen_contrasena: unknown } | null
+    return typeof fila?.origen_contrasena === 'string' ? fila.origen_contrasena : null
+}
+
 /** El evento cambió el usuario o la contraseña de TV. */
 export function esCambioCredencialesTv(evento: string, payload: Record<string, unknown>): boolean {
     return (
@@ -77,13 +114,13 @@ export interface PlantillaDatosTv {
     cuerpo: string
 }
 
-/** La contraseña de TV vigente del servicio si es de Argos (null: no hay o la puso Nodo). */
+/** La contraseña de TV vigente del servicio si Argos la tiene (null: no hay o la puso Nodo). */
 export async function contrasenaTv(
     cliente: QueryClientContract,
     servicioId: number,
 ): Promise<{ usuario: string; contrasena: string } | null> {
     const fila = await filaIptv(servicioId, cliente)
-    if (!fila || fila.origen_contrasena !== 'argos' || !fila.contrasena_cifrada) return null
+    if (!fila || (fila.origen_contrasena as string) === 'nodo' || !fila.contrasena_cifrada) return null
     return { usuario: fila.usuario, contrasena: descifrar(fila.contrasena_cifrada) }
 }
 

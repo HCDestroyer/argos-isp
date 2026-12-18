@@ -5,7 +5,7 @@ import { contextoSistema } from '#shared/contexto'
 import EnviarNotificacion from '#notify/actions/enviar_notificacion'
 import { ConsumidorNotify } from '#notify/consumidor'
 import { registrarCanal, reiniciarCanales } from '#notify/canales/registro'
-import { EVENTO_DATOS_TV, entregaPorArgos, fijarLectorEntregaIptv } from '#notify/datos_tv'
+import { EVENTO_DATOS_TV, debeAvisarDatosTv, entregaPorArgos, fijarLectorEntregaIptv } from '#notify/datos_tv'
 import { estado, unico, usuarioConRoles } from '#tests/ayudas'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import { CanalFalso, ColaFalsa, crearCliente, crearServicio, eventoOutbox } from '#tests/notify/ayudas_notify'
@@ -65,17 +65,13 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         for (const v of ['ninguno', 'iris', null, undefined, 'ARGOS', '']) assert.isFalse(entregaPorArgos(v))
     })
 
-    test('de fábrica (sin el ajuste) y con ninguno o iris: no avisa ni deja auditoría', async ({
-        assert,
-    }) => {
+    test('de fábrica (sin el ajuste) y con ninguno: no avisa ni deja auditoría', async ({ assert }) => {
         const { servicioId } = await servicioConTv()
         const sinAjuste = await cambioCredenciales(servicioId)
         assert.lengthOf(sinAjuste.envios, 0)
-        for (const valor of ['ninguno', 'iris'] as const) {
-            fijarLectorEntregaIptv(async () => valor)
-            const r = await cambioCredenciales(servicioId)
-            assert.lengthOf(r.envios, 0)
-        }
+        fijarLectorEntregaIptv(async () => 'ninguno')
+        const conNinguno = await cambioCredenciales(servicioId)
+        assert.lengthOf(conNinguno.envios, 0)
         const auditoria = await db
             .from('audit.acciones')
             .where('accion', 'notificaciones.programar_datos_tv')
@@ -214,5 +210,65 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         await ajustar(1, 'ninguno')
         const conNinguno = await cambioCredenciales(servicioId, ['credenciales_iptv'], empresa)
         assert.lengthOf(conNinguno.envios, 0)
+    })
+
+    test('debeAvisarDatosTv: argos siempre; iris salvo contraseña escrita en Iris; ninguno nunca', ({
+        assert,
+    }) => {
+        assert.isTrue(debeAvisarDatosTv('argos', 'argos'))
+        assert.isTrue(debeAvisarDatosTv('argos', 'iris'))
+        assert.isTrue(debeAvisarDatosTv('iris', 'argos'))
+        assert.isTrue(debeAvisarDatosTv('iris', null))
+        assert.isTrue(debeAvisarDatosTv('iris', 'otro'))
+        assert.isFalse(debeAvisarDatosTv('iris', 'iris'))
+        for (const ajuste of ['ninguno', null, undefined, 'IRIS']) {
+            assert.isFalse(debeAvisarDatosTv(ajuste, 'argos'))
+        }
+    })
+
+    test('ajuste iris: se manda si Argos generó la contraseña; no si la escribió el técnico en Iris', async ({
+        client,
+        assert,
+    }) => {
+        const { token } = await usuarioConRoles(['admin'])
+        const empresa = await crearEmpresaFila()
+        await estado(
+            client
+                .put(`/api/v1/empresas/${empresa}/iptv`)
+                .bearerToken(token)
+                .header('Idempotency-Key', unico('iptv'))
+                .json({ version: 0, entrega_credenciales: 'iris' }),
+            200,
+        )
+        // contraseña de Argos (origen distinto de iris): Iris no la tiene, Argos manda el aviso
+        const deArgos = await servicioConTv({ empresaId: empresa })
+        const conArgos = await cambioCredenciales(deArgos.servicioId, ['credenciales_iptv'], empresa)
+        assert.lengthOf(conArgos.envios, 1)
+        assert.include(conArgos.envios[0].cuerpo, 'Contraseña: ***')
+        assert.notInclude(JSON.stringify(conArgos.envios), CLAVE)
+
+        // contraseña escrita en Iris (origen `iris`, que trae #480 de A1): no se manda. Mientras #480 no
+        // está, la prueba abre la restricción de la columna solo para esta fila y la deja como estaba.
+        const deIris = await servicioConTv({ empresaId: empresa })
+        await db.rawQuery(`
+            ALTER TABLE core.servicios_iptv DROP CONSTRAINT IF EXISTS servicios_iptv_origen_contrasena_check;
+            ALTER TABLE core.servicios_iptv DROP CONSTRAINT IF EXISTS servicios_iptv_check;
+        `)
+        try {
+            await db
+                .from('core.servicios_iptv')
+                .where('servicio_id', deIris.servicioId)
+                .update({ origen_contrasena: 'iris' })
+            const conIris = await cambioCredenciales(deIris.servicioId, ['credenciales_iptv'], empresa)
+            assert.lengthOf(conIris.envios, 0)
+        } finally {
+            await db.from('core.servicios_iptv').where('origen_contrasena', 'iris').delete()
+            await db.rawQuery(`
+                ALTER TABLE core.servicios_iptv ADD CONSTRAINT servicios_iptv_origen_contrasena_check
+                    CHECK (origen_contrasena IN ('argos', 'nodo'));
+                ALTER TABLE core.servicios_iptv ADD CONSTRAINT servicios_iptv_check
+                    CHECK ((origen_contrasena = 'argos') = (contrasena_cifrada IS NOT NULL));
+            `)
+        }
     })
 })
