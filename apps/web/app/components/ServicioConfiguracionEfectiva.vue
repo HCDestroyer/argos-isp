@@ -67,7 +67,7 @@ function conExcepcion(...campos: string[]): boolean {
                 />
                 <DatoFicha
                     etiqueta="Velocidad"
-                    :valor="`${formatearVelocidad(configuracion.plan.bajada_kbps)} / ${formatearVelocidad(configuracion.plan.subida_kbps)}`"
+                    :valor="velocidadPlan(configuracion.plan.bajada_kbps, configuracion.plan.subida_kbps)"
                 />
                 <DatoFicha
                     etiqueta="Rate-limit activo"

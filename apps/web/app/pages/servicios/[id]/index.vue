@@ -965,7 +965,7 @@ onMounted(cargar)
                                     <RedFila
                                         v-if="plan"
                                         etiqueta="Velocidad del plan"
-                                        :valor="`${formatearVelocidad(plan.bajada_kbps)} / ${formatearVelocidad(plan.subida_kbps)}`"
+                                        :valor="velocidadPlan(plan.bajada_kbps, plan.subida_kbps)"
                                     />
                                     <RedFila
                                         etiqueta="Descargó / subió"
@@ -1104,7 +1104,7 @@ onMounted(cargar)
                                     <span
                                         v-if="plan"
                                         class="ms-1 text-xs text-muted"
-                                    >{{ formatearVelocidad(plan.bajada_kbps) }} ↓ / {{ formatearVelocidad(plan.subida_kbps) }} ↑</span>
+                                    >{{ velocidadPlan(plan.bajada_kbps, plan.subida_kbps, { flechas: true }) }}</span>
                                 </span>
                                 <span
                                     v-if="precio"

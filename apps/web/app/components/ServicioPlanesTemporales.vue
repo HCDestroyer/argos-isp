@@ -70,7 +70,7 @@ async function abrirProgramar() {
     }
     const resultado = await useRouters().planes(routerId)
     planes.value = resultado.ok
-        ? resultado.data.filter(p => p.activo && p.id !== props.servicio.plan_id).map(p => ({ label: p.nombre, description: `${formatearVelocidad(p.bajada_kbps)} / ${formatearVelocidad(p.subida_kbps)}`, value: p.id }))
+        ? resultado.data.filter(p => p.activo && p.id !== props.servicio.plan_id).map(p => ({ label: p.nombre, description: velocidadPlan(p.bajada_kbps, p.subida_kbps), value: p.id }))
         : []
     problemaPlanes.value = resultado.ok ? null : resultado.problema
 }
