@@ -442,6 +442,13 @@ export interface CatalogoEventos {
             | 'credenciales_iptv'
         >
         empresa_anterior_id?: number
+        /**
+         * Router que tenía el servicio, cuando `campos` trae `router` (cambio de router o pasar a cable;
+         * null si no tenía, al salir de cable). `routeros` lo limpia también, aunque no tenga en `audit.red`
+         * objetos con el `servicio_id` (padres y perfiles del plan). No va con `motivo: 'union_routers'`
+         * (el anterior es el mismo equipo). `coa` lo ignora
+         */
+        router_anterior_id?: number | null
         motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad' | 'clave_importada'
         plan_temporal_id?: number
         /** con `motivo: 'promocion_velocidad'` (decisión del PM 34): la promoción y su tramo */

@@ -568,6 +568,8 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
                 servicio_id: id,
                 empresa_id: despues.empresa_id,
                 campos,
+                // el router anterior también se limpia (padres y perfiles del plan); no con `routers.unir`
+                ...(campos.includes('router') && !mismoEquipo ? { router_anterior_id: antes.router_id } : {}),
                 ...(mismoEquipo ? { motivo: 'union_routers' as const } : {}),
                 ...(origen ? { origen_tipo: origen.origen_tipo, origen_id: origen.origen_id } : {}),
             })
@@ -777,6 +779,7 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
                 servicio_id: id,
                 empresa_id: despues.empresa_id,
                 campos,
+                ...(pasaACable ? { router_anterior_id: antes.router_id } : {}),
                 ...(origen ? { origen_tipo: origen.origen_tipo, origen_id: origen.origen_id } : {}),
             })
         }

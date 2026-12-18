@@ -587,6 +587,7 @@ test.group('Servicios · pasar a cable y volver (T2)', () => {
             'tipo_servicio',
             'tipo_conexion',
         ])
+        assert.equal(config.payload.router_anterior_id, servicio.router_id)
         const asignacion = salida.find((e) => e.evento === 'asignacion.cambiada')!
         assert.containsSubset(asignacion.payload, {
             servicio_id: servicio.id,
@@ -643,5 +644,7 @@ test.group('Servicios · pasar a cable y volver (T2)', () => {
         const config = salida.find((e) => e.evento === 'servicio.config_cambiada')!
         assert.includeMembers(config.payload.campos, ['plan', 'router', 'ips', 'tipo_servicio'])
         assert.isDefined(salida.find((e) => e.evento === 'asignacion.cambiada'))
+        // venía de cable: no tenía router
+        assert.isNull(config.payload.router_anterior_id)
     })
 })
