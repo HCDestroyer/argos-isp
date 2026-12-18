@@ -69,6 +69,28 @@ function avisoContabilidad(evento: string, asunto: string, cuerpo: string): Plan
     ]
 }
 
+/**
+ * Caja que abre con diferencia (`caja.abierta`, diseño «Abrir y cerrar caja» del 16 dic 2026): al
+ * chat del equipo y por correo a la supervisión (contabilidad, quien recibió la entrega anterior y
+ * los admin de la empresa). Nunca la nota del cajero.
+ */
+function avisoAperturaCaja(asunto: string, cuerpo: string): PlantillaBase[] {
+    return [
+        {
+            evento: 'alerta.caja.apertura_diferencia',
+            canal: 'telegram',
+            asunto: null,
+            cuerpo: `AVISO · ${asunto}\n\n${cuerpo}`,
+        },
+        {
+            evento: 'alerta.caja.apertura_diferencia',
+            canal: 'correo',
+            asunto,
+            cuerpo: `Supervisión de cajas:\n\n${cuerpo}\n\nAviso automático de ArgosIsp para {{empresa.nombre}}.`,
+        },
+    ]
+}
+
 /** Alerta de sorteos al chat del equipo de la empresa (Telegram). */
 function alertaSorteo(fase: string, cuerpo: string): PlantillaBase {
     return {
@@ -150,6 +172,15 @@ export const PLANTILLAS_ALERTA: PlantillaBase[] = [
             '\nCaja: {{alerta.caja_id}}{{#alerta.cajero_id}} · cajero {{alerta.cajero_id}}{{/alerta.cajero_id}}' +
             '\nEsperado: {{alerta.esperado_q}}\nContado: {{alerta.contado_q}}\nDiferencia: {{alerta.diferencia_q}}',
     },
+    ...avisoAperturaCaja(
+        'Caja abierta con {{#alerta.faltante}}faltante{{/alerta.faltante}}{{^alerta.faltante}}sobrante{{/alerta.faltante}} · {{alerta.caja}}',
+        '{{alerta.caja}} abrió el turno #{{alerta.turno_id}} con una diferencia de {{alerta.diferencia_q}}.' +
+            '\nCajero: {{alerta.cajero}}' +
+            '\nDebía haber: {{alerta.esperado_q}}\nContó: {{alerta.contado_q}}\nDiferencia: {{alerta.diferencia_q}}' +
+            '\nMotivo: {{alerta.motivo}}' +
+            '{{#alerta.recibe}}\nRecibió la entrega del turno anterior: {{alerta.recibe}}{{/alerta.recibe}}' +
+            '\nNo se carga a nadie. Ver el turno en Cajas y efectivo.',
+    ),
     {
         evento: 'alerta.cron.atrasado',
         canal: 'telegram',

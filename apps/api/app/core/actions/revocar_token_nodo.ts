@@ -6,11 +6,14 @@ import { usuarioNodo } from '#core/integraciones_nodo'
 
 export interface EntradaRevocarTokenNodo {
     id: number
+    /** por qué se revoca (5 a 500 caracteres; diseño «Configuración de TV» ◆4); queda en la auditoría */
+    motivo: string
 }
 
 /**
  * Revoca un token de la integración Nodo. 404 si el token no es del usuario técnico Nodo (los
- * demás tokens se revocan con `tokens.revocar`). Repetirla no cambia la fecha de revocación.
+ * demás tokens se revocan con `tokens.revocar`). Repetirla no cambia la fecha de revocación. El `motivo`
+ * queda en `audit.acciones.entrada` de esta acción.
  */
 export default class RevocarTokenNodo extends DomainAction<EntradaRevocarTokenNodo, TokenApiVista> {
     readonly nombre = 'nodo.revocar_token'

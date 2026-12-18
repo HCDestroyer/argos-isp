@@ -628,6 +628,44 @@ const camposTipoServicioPlan = () => ({
         }),
 })
 
+/**
+ * `cuenta_ingreso` del formulario de planes (`contratos/cuentas-ingreso.md`): se guarda en la misma
+ * transacción. Cambiar la cuenta exige `libro.asignar_cuentas` (403); igual a la guardada no hace nada.
+ */
+const cuentaIngresoPlan = () =>
+    vine
+        .object({
+            empresa_id: idEntidad().optional().meta({
+                description: 'Empresa de la asignación (los planes son compartidos); por defecto la activa',
+            }),
+            cuenta_id: idEntidad()
+                .nullable()
+                .optional()
+                .meta({
+                    description:
+                        'Cuenta del componente principal (internet si lo trae; si no, su único componente). ' +
+                        'null = la de siempre; ausente = sin cambio',
+                }),
+            componentes: vine
+                .array(
+                    vine.object({
+                        componente: vine.enum(COMPONENTES_SERVICIO),
+                        cuenta_id: idEntidad().nullable().meta({ description: 'null = la de siempre' }),
+                    }),
+                )
+                .maxLength(3)
+                .optional()
+                .meta({
+                    description: 'En combos, una por componente (422 si el plan no trae ese componente)',
+                }),
+        })
+        .optional()
+        .meta({
+            description:
+                'Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la ' +
+                'misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada',
+        })
+
 const camposPlan = {
     nombre: vine.string().trim().minLength(2).maxLength(100),
     precio: dinero(),
@@ -658,6 +696,7 @@ const camposPlan = {
         }),
     global: vine.boolean().optional(),
     activo: vine.boolean().optional(),
+    cuenta_ingreso: cuentaIngresoPlan(),
 }
 
 const MENSAJES_PLAN = {
@@ -717,6 +756,7 @@ export const editarPlanValidator = conMensajes(
             incluye_ip_publica: vine.boolean().optional(),
             global: vine.boolean().optional(),
             activo: vine.boolean().optional(),
+            cuenta_ingreso: cuentaIngresoPlan(),
         }),
     ),
     { ...MENSAJES_PLAN, ...MENSAJE_VERSION },

@@ -204,6 +204,22 @@ const capacidades = {
                     additionalProperties: false,
                 },
             },
+            iptv: {
+                type: 'array',
+                description:
+                    'Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste ' +
+                    '`iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las ' +
+                    'credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos',
+                items: {
+                    type: 'object',
+                    properties: {
+                        empresa_id: { type: 'integer', minimum: 1 },
+                        entrega_credenciales: { type: 'string', enum: ['ninguno', 'iris', 'argos'] },
+                    },
+                    required: ['empresa_id', 'entrega_credenciales'],
+                    additionalProperties: false,
+                },
+            },
         },
         required: ['aprovisionamiento', 'equipos'],
         additionalProperties: false,

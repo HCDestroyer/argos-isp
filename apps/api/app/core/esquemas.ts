@@ -16,10 +16,11 @@ import {
 } from '#shared/openapi/esquemas'
 import type { EsquemaJson } from '#shared/openapi/esquemas'
 import { CAMPOS_EXCEPCION, type CampoExcepcion } from '#billing/excepciones'
-import { ReglasPromesa } from '#billing/esquemas'
+import { EstadoFactura, ReglasPromesa } from '#billing/esquemas'
 import { Advertencia, PlanEfectivo } from '#network/esquemas'
 import { TIPOS_PLAN } from '#network/tipos_plan'
 import { COMPONENTES_SERVICIO, TIPOS_SERVICIO } from '#core/tipos_servicio'
+import { ENTREGAS_CREDENCIALES_IPTV } from '#core/iptv_ajustes'
 import { TIPOS_ACTOR } from '#shared/contexto'
 import { ESTADOS_SERVICIO } from '#shared/eventos'
 import { REGIMENES_ISR } from '#core/empresas'
@@ -476,11 +477,18 @@ export const Cliente = definirEsquema(
 /** `factura_exacta` de `GET /clientes`: el texto buscado es una sola factura. */
 export const FacturaExactaCliente = definirEsquema(
     'FacturaExactaCliente',
-    objeto({
-        id,
-        numero: { ...texto, description: 'Serie y número del DTE (`A 004512`) o `#9101` sin DTE' },
-        cliente_id: id,
-    }),
+    objeto(
+        {
+            id,
+            numero: { ...texto, description: 'Serie y número del DTE (`A 004512`) o `#9101` sin DTE' },
+            cliente_id: id,
+            cliente_nombre: { ...texto, description: 'Nombre del cliente dueño de la factura' },
+            periodo: { ...fecha, description: 'Primer día del periodo facturado' },
+            total: Dinero,
+            estado: EstadoFactura,
+        },
+        ['cliente_nombre', 'periodo', 'total', 'estado'],
+    ),
 )
 
 /** Página de `GET /clientes` (búsqueda avanzada). */
@@ -615,16 +623,30 @@ export const AdicionalServicioResumen = definirEsquema(
 export const EstadoNodoServicio = definirEsquema(
     'EstadoNodoServicio',
     objeto({
-        estado: enumerado(['pendiente', 'enviado', 'rechazado', 'fallido', 'descartado']),
+        estado: {
+            ...enumerado([
+                'pendiente',
+                'enviado',
+                'rechazado',
+                'fallido',
+                'descartado',
+                'sin_conector',
+                'sin_envios',
+            ]),
+            description:
+                'Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y ' +
+                'configurado; `sin_envios`: con conector, todavía no se mandó nada',
+        },
         envio_id: {
-            ...id,
-            description: 'Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`',
+            ...nulable(id),
+            description:
+                'Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`',
         },
         intentos: entero,
         proximo_intento_en: { ...nulable(instante), description: 'Solo `pendiente`' },
         code: { ...nulable(texto), description: '`code` del problem+json de Nodo' },
         detail: nulable(texto),
-        actualizado_en: instante,
+        actualizado_en: { ...nulable(instante), description: 'null en `sin_conector` y `sin_envios`' },
     }),
 )
 
@@ -645,10 +667,9 @@ export const Servicio = definirEsquema(
             },
             cliente_id: id,
             empresa_id: { ...id, description: 'Empresa (NIT) que factura el servicio' },
-            // Un servicio de cable no tiene router (llega `null` desde T2): el esquema sigue en `id` mientras las
-            // fixtures del panel (`fixtures/servicios`) no lo admitan; se vuelve `nulable(id)` en T5
+            // un servicio de cable no tiene router (T2; pedido de A4 del 18 dic)
             router_id: {
-                ...id,
+                ...nulable(id),
                 description: 'Router del servicio; null solo en un servicio de cable (sin router)',
             },
             plan_id: id,
@@ -823,7 +844,7 @@ export const Servicio = definirEsquema(
             nodo: {
                 ...nulable(EstadoNodoServicio),
                 description:
-                    'Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos',
+                    'Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV',
             },
             ...auditable,
             warnings: {
@@ -1168,7 +1189,7 @@ export const IpResueltaHorus = definirEsquema(
             user_ppp: nulable(texto),
             plan: { type: 'string', description: 'Nombre del plan' },
             estado: enumerado([...ESTADOS_SERVICIO]),
-            router_id: id,
+            router_id: { ...nulable(id), description: 'null en un servicio de cable (sin router)' },
         }),
         empresa: objeto({
             id,
@@ -1368,6 +1389,22 @@ export const AaaServicio = definirEsquema(
 | Empresas (multiempresa)
 |--------------------------------------------------------------------------
 */
+
+/** `GET/PUT /empresas/:id/iptv` (diseño «Configuración de TV» ◆1). */
+export const AjustesIptvEmpresa = definirEsquema(
+    'AjustesIptvEmpresa',
+    objeto({
+        empresa_id: id,
+        entrega_credenciales: {
+            ...enumerado(ENTREGAS_CREDENCIALES_IPTV),
+            description:
+                'Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos',
+        },
+        version: { type: 'integer', minimum: 0, description: '0 = nunca se guardó (de fábrica)' },
+        actualizado_por: nulable(objeto({ id, nombre: texto })),
+        actualizado_en: nulable(instante),
+    }),
+)
 
 export const EmpresaGrupo = definirEsquema(
     'EmpresaGrupo',

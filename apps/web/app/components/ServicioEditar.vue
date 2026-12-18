@@ -62,11 +62,13 @@ watch(abierto, async (valor) => {
     Object.assign(estado, entradaEdicionDesde(props.servicio))
     problema.value = null
     claveVisible.value = false
+    // Un servicio de solo cable no tiene router: no hay planes por router, servidores ni redes que leer.
+    const routerId = props.servicio.router_id
     const [resultadoPlanes, resultadoRouter, resultadoServidores, resultadoRedes] = await Promise.all([
-        puede('planes.ver') ? useRouters().planes(props.servicio.router_id) : null,
-        puede('routers.ver') ? useRouters().ver(props.servicio.router_id) : null,
-        puede('red_acceso.ver') ? useRedAcceso().servidores(props.servicio.router_id) : null,
-        puede('redes.ver') ? useRouters().redesIpv4(props.servicio.router_id) : null,
+        routerId !== null && puede('planes.ver') ? useRouters().planes(routerId) : null,
+        routerId !== null && puede('routers.ver') ? useRouters().ver(routerId) : null,
+        routerId !== null && puede('red_acceso.ver') ? useRedAcceso().servidores(routerId) : null,
+        routerId !== null && puede('redes.ver') ? useRouters().redesIpv4(routerId) : null,
     ])
     planes.value = resultadoPlanes?.ok ? resultadoPlanes.data : []
     routerServicio.value = resultadoRouter?.ok ? resultadoRouter.data : null

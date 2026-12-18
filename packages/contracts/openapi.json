@@ -1036,6 +1036,22 @@
                       "ip_publica"
                     ],
                     "description": "`ip_publica` (decisión del PM 30): asignarlo da al servicio una IP de una red pública del router. Por defecto `general`. No se cambia después"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -1238,6 +1254,22 @@
                     "examples": [
                       "150.00"
                     ]
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -35483,6 +35515,212 @@
         "x-implementado": true
       }
     },
+    "/api/v1/empresas/{id}/iptv": {
+      "get": {
+        "operationId": "empresasIptvVer",
+        "summary": "Ajustes de la TV de la empresa (cómo se entrega la clave de TV)",
+        "description": "Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "empresasIptvConfigurar",
+        "summary": "Elegir cómo recibe el cliente su clave de TV en la empresa",
+        "description": "Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite `iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409"
+                  },
+                  "entrega_credenciales": {
+                    "type": "string",
+                    "enum": [
+                      "ninguno",
+                      "iris",
+                      "argos"
+                    ],
+                    "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)"
+                  }
+                },
+                "required": [
+                  "version",
+                  "entrega_credenciales"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.configurar_iptv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.configurar_iptv",
+        "x-implementado": true
+      }
+    },
     "/api/v1/empresas/{id}/logo": {
       "get": {
         "operationId": "empresasLogo",
@@ -50876,6 +51114,7 @@
       "post": {
         "operationId": "nodoRevocarToken",
         "summary": "Revocar un token del usuario de integración de Nodo",
+        "description": "`motivo` obligatorio (5 a 500 caracteres; 422 si falta), guardado en la auditoría de `nodo.revocar_token` (diseño «Configuración de TV» ◆4).",
         "tags": [
           "integraciones"
         ],
@@ -50898,6 +51137,28 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Por qué se revoca (5 a 500 caracteres); queda en la auditoría de nodo.revocar_token"
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Token revocado",
@@ -50931,6 +51192,16 @@
           },
           "404": {
             "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -85274,6 +85545,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -85655,6 +85977,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -102782,6 +103155,70 @@
         },
         "x-permiso": "redes.editar",
         "x-implementado": true
+      },
+      "delete": {
+        "operationId": "redesIpv4Eliminar",
+        "summary": "Eliminar una red IPv4 sin IPs asignadas vigentes",
+        "description": "Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en `errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 `red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite `router.redes_cambiadas`.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Red eliminada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso redes.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "redes.eliminar",
+        "x-implementado": true
       }
     },
     "/api/v1/redes-ipv4/{id}/mapa": {
@@ -108099,6 +108536,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -108316,6 +108754,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -108692,6 +109131,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -108909,6 +109349,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -115642,7 +116083,7 @@
       "put": {
         "operationId": "serviciosEditar",
         "summary": "Editar servicio (plan, router, IPs, datos)",
-        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`.",
+        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`. Cable (`contratos/tipos-servicio.md`): con un plan de cable y `tipo_servicio: cable` el servicio deja el router (libera IPs y PPPoE; `router_ignorado_cable` si llega router); los campos de red con valor dan 422 `tipo_sin_router`. Volver de cable pide `router_id`.",
         "tags": [
           "servicios"
         ],
@@ -128806,6 +129247,7 @@
                             "empresa.ver",
                             "empresas.cambiar_logo",
                             "empresas.cambiar_pais",
+                            "empresas.configurar_iptv",
                             "empresas.crear",
                             "empresas.desactivar",
                             "empresas.editar",
@@ -129023,6 +129465,7 @@
                             "red_acceso.ver",
                             "redes.crear",
                             "redes.editar",
+                            "redes.eliminar",
                             "redes.migrar",
                             "redes.ver",
                             "reportes.aprobar_correo_externo",
@@ -132902,6 +133345,62 @@
               }
             },
             "description": "Usuarios activos con bancos.aprobar_diferencia y acceso a la empresa"
+          }
+        }
+      },
+      "AjustesIptvEmpresa": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "entrega_credenciales",
+          "version",
+          "actualizado_por",
+          "actualizado_en"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entrega_credenciales": {
+            "type": "string",
+            "enum": [
+              "ninguno",
+              "iris",
+              "argos"
+            ],
+            "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 = nunca se guardó (de fábrica)"
+          },
+          "actualizado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -140320,6 +140819,32 @@
                     "wifi",
                     "bienvenida",
                     "cobro_equipo"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
                   ],
                   "additionalProperties": false
                 }
@@ -158567,6 +159092,32 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -158875,13 +159426,19 @@
               "enviado",
               "rechazado",
               "fallido",
-              "descartado"
-            ]
+              "descartado",
+              "sin_conector",
+              "sin_envios"
+            ],
+            "description": "Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y configurado; `sin_envios`: con conector, todavía no se mandó nada"
           },
           "envio_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
-            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`"
+            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`"
           },
           "intentos": {
             "type": "integer"
@@ -158908,8 +159465,12 @@
             ]
           },
           "actualizado_en": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null en `sin_conector` y `sin_envios`"
           }
         }
       },
@@ -161636,6 +162197,21 @@
           "cliente_id": {
             "type": "integer",
             "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": "string",
+            "description": "Nombre del cliente dueño de la factura"
+          },
+          "periodo": {
+            "type": "string",
+            "format": "date",
+            "description": "Primer día del periodo facturado"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoFactura"
           }
         }
       },
@@ -165765,8 +166341,12 @@
                 ]
               },
               "router_id": {
-                "type": "integer",
-                "minimum": 1
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "null en un servicio de cable (sin router)"
               }
             }
           },
@@ -169655,6 +170235,7 @@
           "empresa.ver",
           "empresas.cambiar_logo",
           "empresas.cambiar_pais",
+          "empresas.configurar_iptv",
           "empresas.crear",
           "empresas.desactivar",
           "empresas.editar",
@@ -169872,6 +170453,7 @@
           "red_acceso.ver",
           "redes.crear",
           "redes.editar",
+          "redes.eliminar",
           "redes.migrar",
           "redes.ver",
           "reportes.aprobar_correo_externo",
@@ -170140,6 +170722,7 @@
           "Ver la configuración de la empresa (contacto e instrucciones de pago)",
           "Subir o quitar el logo de una empresa",
           "Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin",
+          "Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)",
           "Crear empresas (NIT)",
           "Desactivar una empresa (no se borra)",
           "Editar los datos fiscales y de contacto de una empresa",
@@ -170357,6 +170940,7 @@
           "Ver la red de acceso: OLT, puertos PON, VLAN y servidores PPPoE",
           "Crear redes IPv4",
           "Editar redes IPv4: nombre, red, gateway, rango y DNS",
+          "Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)",
           "Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)",
           "Ver redes IPv4",
           "Aprobar un correo externo (contador, socio) para recibir reportes contables programados; solo admin",
@@ -192927,6 +193511,7 @@
               "empresa.ver",
               "empresas.cambiar_logo",
               "empresas.cambiar_pais",
+              "empresas.configurar_iptv",
               "empresas.crear",
               "empresas.desactivar",
               "empresas.editar",
@@ -193144,6 +193729,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "reportes.aprobar_correo_externo",
@@ -193475,6 +194061,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "routers.conexion_clave",
@@ -194409,7 +194996,10 @@
             "description": "Empresa (NIT) que factura el servicio"
           },
           "router_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "Router del servicio; null solo en un servicio de cable (sin router)"
           },
@@ -194848,7 +195438,7 @@
                 "type": "null"
               }
             ],
-            "description": "Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos"
+            "description": "Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV"
           },
           "version": {
             "type": "integer",

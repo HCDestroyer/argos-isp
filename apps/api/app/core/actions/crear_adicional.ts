@@ -3,6 +3,7 @@ import { Conflicto } from '#shared/errores'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { exigirEmpresaActiva, resolverEmpresaActiva } from '#core/empresas'
 import { verAdicional, type AdicionalVista } from '#core/adicionales'
+import { aplicarCuentaIngreso, type CuentaIngresoFormulario } from '#core/cuenta_ingreso_formulario'
 
 export interface EntradaCrearAdicional {
     /** sin ella, la empresa activa (o la única activa) */
@@ -13,6 +14,10 @@ export interface EntradaCrearAdicional {
     precio_sugerido?: string | null
     /** `ip_publica` (decisión del PM 30); por defecto `general` */
     tipo?: 'general' | 'ip_publica'
+    /** cuenta de ingreso propia en la misma transacción (`aplicarCuentaIngreso`); ausente = la de siempre */
+    cuenta_ingreso?: CuentaIngresoFormulario
+    /** la ruta lo fija con `libro.asignar_cuentas`: sin él, elegir una cuenta propia responde 403 */
+    puede_asignar_cuenta?: boolean
 }
 
 /** 409 `adicional_duplicado` si el código ya existe en la empresa (también entre los inactivos). */
@@ -59,6 +64,16 @@ export default class CrearAdicional extends DomainAction<EntradaCrearAdicional, 
         t.fijarEntidad('adicional', id)
         const adicional = await verAdicional(id, t.trx)
         await t.registrarCambios({ tipo: 'adicional', id }, null, adicional)
+        if (input.cuenta_ingreso) {
+            await aplicarCuentaIngreso(t, {
+                ambito: 'adicional',
+                referenciaId: id,
+                empresaId,
+                componentes: [],
+                entrada: input.cuenta_ingreso,
+                puedeAsignar: input.puede_asignar_cuenta !== false,
+            })
+        }
         return adicional
     }
 }
