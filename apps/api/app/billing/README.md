@@ -470,6 +470,18 @@ Contrato `Pasarela { capacidades, probar, crearCobro, verificarWebhook, consulta
 - Pago de terceros: en el estado de cuenta del dueño, la descripción nombra solo sus facturas y termina en "· pagado por <pagador>".
 - `?servicio_id=` (contrato Iris 0.10.0 §2.1; 404 si no es del cliente): solo las facturas de ese servicio y, de cada asiento, la parte del servicio (factura y mora enteras; nota de crédito y diferencia de cobro si su factura es del servicio; de un pago, lo aplicado a facturas del servicio en esa misma transacción, y en su reverso todo lo aplicado), con la descripción que nombra solo sus facturas. Ajustes y saldos a favor son del cliente: no salen. `saldo` = suma de esos movimientos; `saldo_a_favor` = `0.00`; `servicio_id` en la respuesta.
 
+### Estado de cuenta para la TV (Nodo IPTV, `estado_cuenta_nodo.ts`; `contratos/nodo-iptv.md` §4.2, 0.4.3)
+
+`GET /iptv/abonados/:servicio_id/estado-cuenta` (permiso `iptv.ver`, `firmaNodo: true`, sin `Idempotency-Key`; ruta en `start/routes/iptv_estado_cuenta.ts`). La empresa es la de `X-Empresa-Id`. Es una consulta: no audita cada lectura ni emite eventos.
+
+- Errores de §4.2 con `servicioDeNodo` de `#core/iptv`: `404 servicio_desconocido`, `410 servicio_retirado`, `422 servicio_sin_iptv` y `422 servicio_no_coincide` (`?cliente_id=` o `?empresa_id=` que no son los del servicio).
+- `estado` y `aviso_mora`: los de §6 (`calcularAbonado` de A1).
+- `saldo` (`Dinero`): auxiliar CxC del cliente en esa empresa con `decimal.js`; con saldo a favor, `"0.00"` (nunca negativo; los anticipos no se muestran ni se restan). `moneda`: `GTQ`.
+- `facturas_vencidas[]`: las `vencida` del servicio, la más antigua primero, con `numero` (serie-número del DTE o el id, como el portal), `total` y `vencimiento` (fecha).
+- `referencia_pago`: `core.clientes.codigo`. `enlace_pago`: `<PORTAL_URL_PUBLICA>/cuenta` solo si es `https://` y la empresa tiene pasarela (`pagoEnLineaDeEmpresa`); si no, null. Nunca crea un cobro. `telefono_soporte`: `core.empresas.telefono` o null.
+- Límite en Redis (ventana fija de 60 s, válido con varias instancias): 1200 por token (`IPTV_ESTADO_CUENTA_LIMITE_TOKEN`) y 30 por servicio (`IPTV_ESTADO_CUENTA_LIMITE_SERVICIO`); `429 demasiadas_consultas` con `Retry-After`. Claves `<COLAS_PREFIJO>:limite:iptv_estado_cuenta:*`.
+- Pruebas: `tests/billing/iptv_estado_cuenta.spec.ts`.
+
 ## Reportes y dashboard (semana 2, `reportes/`)
 
 `GET /api/v1/reportes/<nombre>` con permiso `reportes.ver`, filtros por query y `formato=json|csv|xlsx|pdf`. Cada reporte declara sus columnas tipadas (`definicion.ts`): de ahí salen el schema del OpenAPI (`Reporte*`), el CSV y el XLSX. Respuesta `{ reporte, titulo, filtros, columnas, filas, totales, generado_en }`; los totales suman dinero (decimal.js) y enteros.
@@ -571,6 +583,7 @@ Contrato `contratos/certificacion-en-caja.md` (§6 con lo construido). Tres nive
 | POST     | `/api/v1/comprobantes/:id/aprobar`                                | `comprobantes.aprobar`                                                                           |
 | POST     | `/api/v1/comprobantes/:id/rechazar`                               | `comprobantes.rechazar`                                                                          |
 | GET      | `/api/v1/clientes/:id/estado-cuenta`                              | `clientes.estado_cuenta`                                                                         |
+| GET      | `/api/v1/iptv/abonados/:id/estado-cuenta` (Nodo, firmada v1)      | `iptv.ver`                                                                                       |
 | POST     | `/api/v1/pasarela/cobros`                                         | `pagos.registrar`                                                                                |
 | GET      | `/api/v1/pasarela/cobros`, `/:id`                                 | `pagos.ver`                                                                                      |
 | POST     | `/api/v1/pasarela/webhook/:proveedor`                             | público (firma HMAC)                                                                             |
