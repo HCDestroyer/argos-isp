@@ -250,6 +250,13 @@ test.group('Búsqueda de clientes · factura y recibo', (group) => {
     }) => {
         const { token } = await usuarioConRoles(['soporte'])
         const { clienteId, facturaId, numero, uuid } = await clienteConFacturas('FAC-A')
+        const factura = (await db
+            .from('billing.facturas as f')
+            .join('core.clientes as c', 'c.id', 'f.cliente_id')
+            .where('f.id', facturaId)
+            .select('c.nombre', 'f.total', 'f.estado', db.raw(`to_char(f.periodo, 'YYYY-MM-DD') AS periodo`))
+            .firstOrFail()) as { nombre: string; total: string; estado: string; periodo: string }
+        assert.match(factura.periodo, /^2026-\d{2}-01$/)
         for (const q of [numero, `A-${numero}`, `FAC-A 00${numero}`, uuid.toLowerCase()]) {
             const r = await listar(client, token, { q })
             const filas = r.body().data as Fila[]
@@ -269,7 +276,12 @@ test.group('Búsqueda de clientes · factura y recibo', (group) => {
                 id: facturaId,
                 numero: `FAC-A 00${numero}`,
                 cliente_id: clienteId,
+                cliente_nombre: factura.nombre,
+                periodo: factura.periodo,
+                total: factura.total,
+                estado: factura.estado,
             })
+            assert.match(r.body().factura_exacta.total, /^\d+\.\d{2}$/)
         }
         // serie que no termina así: no coincide
         assert.lengthOf(await filasDe(client, token, { q: `B-${numero}` }), 0)

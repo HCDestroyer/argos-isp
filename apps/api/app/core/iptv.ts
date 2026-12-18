@@ -767,8 +767,9 @@ export function exigirServicioConIptv(fila: FilaIptv | null, servicioId: number)
 // ---------------------------------------------------------------------------------------------------
 
 /**
- * Último envío a Nodo de cada servicio con IPTV (de la cola de A6), solo si su empresa tiene conector.
- * Sin envíos o sin conector, el servicio no aparece (→ `nodo: null`).
+ * Estado hacia Nodo de cada servicio con IPTV (pedido de A4 del 18 dic): el último envío de la cola de
+ * A6; `sin_conector` si su empresa no tiene el conector encendido y con URL (aunque haya envíos viejos);
+ * `sin_envios` si tiene conector y todavía no se mandó nada. Un servicio sin IPTV no aparece (→ null).
  */
 export async function estadoNodoServicios(
     servicios: Array<{ id: number; empresa_id: number; iptv: unknown }>,
@@ -777,16 +778,36 @@ export async function estadoNodoServicios(
     const mapa = new Map<number, EstadoNodoServicio>()
     const ids = servicios.filter((s) => s.iptv !== null && s.iptv !== undefined).map((s) => Number(s.id))
     if (ids.length === 0) return mapa
+    const empresas = [...new Set(servicios.map((s) => Number(s.empresa_id)))]
+    const conectadas = new Set(
+        (
+            (await cliente
+                .from('integraciones.nodo_conectores')
+                .whereIn('empresa_id', empresas)
+                .where('activo', true)
+                .whereNotNull('url_base')
+                .select('empresa_id')) as Array<{ empresa_id: number }>
+        ).map((c) => Number(c.empresa_id)),
+    )
+    for (const s of servicios) {
+        if (s.iptv === null || s.iptv === undefined) continue
+        mapa.set(Number(s.id), {
+            estado: conectadas.has(Number(s.empresa_id)) ? 'sin_envios' : 'sin_conector',
+            envio_id: null,
+            intentos: 0,
+            proximo_intento_en: null,
+            code: null,
+            detail: null,
+            actualizado_en: null,
+        })
+    }
+    const conConector = servicios
+        .filter((s) => s.iptv !== null && s.iptv !== undefined && conectadas.has(Number(s.empresa_id)))
+        .map((s) => Number(s.id))
+    if (conConector.length === 0) return mapa
     const filas = (await cliente
         .from(`${TABLA_ENVIOS_NODO} as e`)
-        .join('core.servicios as s', 's.id', 'e.servicio_id')
-        .whereIn('e.servicio_id', ids)
-        .whereExists((q) =>
-            q
-                .from('integraciones.nodo_conectores as nc')
-                .whereRaw('nc.empresa_id = s.empresa_id')
-                .whereNotNull('nc.url_base'),
-        )
+        .whereIn('e.servicio_id', conConector)
         .select(
             cliente.raw(
                 'DISTINCT ON (e.servicio_id) e.servicio_id, e.id, e.estado, e.intentos, e.proximo_intento_en, e.ultimo_codigo, e.ultimo_error, e.updated_at',

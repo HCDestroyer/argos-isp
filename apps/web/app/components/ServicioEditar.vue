@@ -62,11 +62,13 @@ watch(abierto, async (valor) => {
     Object.assign(estado, entradaEdicionDesde(props.servicio))
     problema.value = null
     claveVisible.value = false
+    // Un servicio de solo cable no tiene router: no hay planes por router, servidores ni redes que leer.
+    const routerId = props.servicio.router_id
     const [resultadoPlanes, resultadoRouter, resultadoServidores, resultadoRedes] = await Promise.all([
-        puede('planes.ver') ? useRouters().planes(props.servicio.router_id) : null,
-        puede('routers.ver') ? useRouters().ver(props.servicio.router_id) : null,
-        puede('red_acceso.ver') ? useRedAcceso().servidores(props.servicio.router_id) : null,
-        puede('redes.ver') ? useRouters().redesIpv4(props.servicio.router_id) : null,
+        routerId !== null && puede('planes.ver') ? useRouters().planes(routerId) : null,
+        routerId !== null && puede('routers.ver') ? useRouters().ver(routerId) : null,
+        routerId !== null && puede('red_acceso.ver') ? useRedAcceso().servidores(routerId) : null,
+        routerId !== null && puede('redes.ver') ? useRouters().redesIpv4(routerId) : null,
     ])
     planes.value = resultadoPlanes?.ok ? resultadoPlanes.data : []
     routerServicio.value = resultadoRouter?.ok ? resultadoRouter.data : null
@@ -99,7 +101,7 @@ const itemsPlan = computed<SelectItem[]>(() => {
     if (!lista.some(p => p.id === props.servicio.plan_id)) {
         return [{ label: nombrePlan(props.servicio), value: props.servicio.plan_id }, ...lista.map(p => ({ label: p.nombre, value: p.id }))]
     }
-    return lista.map(p => ({ label: `${p.nombre} · ${formatearVelocidad(p.bajada_kbps)} / ${formatearVelocidad(p.subida_kbps)}`, value: p.id }))
+    return lista.map(p => ({ label: `${p.nombre} · ${velocidadPlan(p.bajada_kbps, p.subida_kbps)}`, value: p.id }))
 })
 
 const itemsIpv6 = computed<SelectItem[]>(() => [
