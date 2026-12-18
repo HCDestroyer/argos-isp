@@ -311,6 +311,8 @@ export interface FiltrosServicios extends OpcionesPaginacion {
     plan_id?: number
     /** puerto PON o antena del servicio (`contratos/antenas.md`) */
     punto_acceso_id?: number
+    /** con una IPv4 vigente de esa red (Redes › «Ver sus servicios», decisión del PM 17 dic) */
+    red_ipv4_id?: number
     estado?: EstadoServicioConPendiente
     tipo_conexion?: TipoConexion
     /** zona del cliente del servicio */
@@ -349,6 +351,15 @@ export async function listarServicios(
     if (filtros.router_id) consulta.where('s.router_id', filtros.router_id)
     if (filtros.plan_id) consulta.where('s.plan_id', filtros.plan_id)
     if (filtros.punto_acceso_id) consulta.where('s.punto_acceso_id', filtros.punto_acceso_id)
+    if (filtros.red_ipv4_id) {
+        consulta.whereExists((a) =>
+            a
+                .from('network.ipv4_asignaciones as a_red')
+                .whereRaw('a_red.servicio_id = s.id')
+                .whereNull('a_red.fin')
+                .where('a_red.red_id', filtros.red_ipv4_id!),
+        )
+    }
     if (filtros.estado) consulta.where('s.estado', filtros.estado)
     if (filtros.excluir_retirados) consulta.whereNot('s.estado', 'retirado')
     if (filtros.ip_publica_pendiente === true) {
