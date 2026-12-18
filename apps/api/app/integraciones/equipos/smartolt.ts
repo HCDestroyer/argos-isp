@@ -1085,3 +1085,105 @@ export async function cambiarSerie(
     })
     return { mensaje: typeof d.response === 'string' ? d.response : null }
 }
+
+// ── CATV de la ONU (lote T3b, `contratos/tipos-servicio.md` §5) ───────────────────────────────
+//
+// Especificación oficial (leída el 17 dic 2026): `POST /api/onu/disable_catv/{id}` y `enable_catv`
+// (200 «CATV disabled»/«CATV enabled»; con `async=1` o con acciones ya en cola de la ONU, `queued: true`:
+// aceptado, no hecho; 409 `onu_busy`; 400 sin ONU, «CATV not supported by ONU-Type» o la OLT no pudo).
+// Lotes `bulk_disable_catv` / `bulk_enable_catv` (`onus_external_ids` por coma; hasta 10 000 con
+// `async=1`; 400 si ya hay otra llamada al mismo método en curso; `response` = texto por ONU).
+// `check_bulk_task_status` (la tarea más reciente por ONU) y `get_onus_catv_statuses`
+// (`catv_status`: `Enabled`, `Disabled`, `CATV not supported by ONU-Type`). Nunca se repite el corte de
+// la misma ONU varias veces por semana: Argos solo corta al pasar a `suspendido`.
+
+export type AccionCatv = 'cortar' | 'reconectar'
+
+const RUTA_CATV: Record<AccionCatv, string> = { cortar: 'disable_catv', reconectar: 'enable_catv' }
+
+/** Tamaño de cada lote asíncrono (la especificación admite 10 000; Argos manda menos por llamada). */
+export const LOTE_CATV = 1000
+
+export interface ResultadoCatvOnu {
+    /** `queued: true`: aceptado, aún no hecho (se confirma con `check_bulk_task_status`) */
+    encolada: boolean
+    mensaje: string | null
+}
+
+/** Corta o reconecta el CATV de una ONU en el acto (sin `async`). */
+export async function cambiarCatv(
+    config: ConfigSmartOlt,
+    externo: string,
+    accion: AccionCatv,
+    servicioId: number,
+): Promise<ResultadoCatvOnu> {
+    const d = await pedir(config, 'POST', `/api/onu/${RUTA_CATV[accion]}/${encodeURIComponent(externo)}`, {
+        form: {},
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 60_000,
+    })
+    return { encolada: d.queued === true, mensaje: typeof d.response === 'string' ? d.response : null }
+}
+
+/** `bulk_*_catv` con `async=1`: el texto que SmartOLT devolvió por cada id externo. */
+export async function cambiarCatvLote(
+    config: ConfigSmartOlt,
+    externos: string[],
+    accion: AccionCatv,
+): Promise<Map<string, string>> {
+    const d = await pedir(config, 'POST', `/api/onu/bulk_${RUTA_CATV[accion]}`, {
+        form: { onus_external_ids: externos.join(','), async: '1' },
+        reintentos: 0,
+        timeoutMs: 60_000,
+    })
+    const salida = new Map<string, string>()
+    const r = d.response
+    if (r && typeof r === 'object' && !Array.isArray(r)) {
+        for (const [k, v] of Object.entries(r as Record<string, unknown>)) salida.set(k, String(v ?? ''))
+    }
+    return salida
+}
+
+export interface TareaLoteOnu {
+    /** `queued`, `in_progress`, `retrying`, `failed`, `succeeded`, `no_task`, `onu_not_found` */
+    status: string
+    action: string | null
+    error_message: string | null
+}
+
+/** `check_bulk_task_status`: la tarea más reciente de cada ONU. */
+export async function estadoTareasLote(
+    config: ConfigSmartOlt,
+    externos: string[],
+): Promise<Map<string, TareaLoteOnu>> {
+    const d = await pedir(config, 'POST', '/api/onu/check_bulk_task_status', {
+        form: { onus_external_ids: externos.join(',') },
+        reintentos: 1,
+    })
+    const salida = new Map<string, TareaLoteOnu>()
+    const r = d.response
+    if (r && typeof r === 'object' && !Array.isArray(r)) {
+        for (const [k, v] of Object.entries(r as Record<string, unknown>)) {
+            const t = (v ?? {}) as Record<string, unknown>
+            salida.set(k, {
+                status: String(t.status ?? ''),
+                action: typeof t.action === 'string' ? t.action : null,
+                error_message: typeof t.error_message === 'string' ? t.error_message : null,
+            })
+        }
+    }
+    return salida
+}
+
+/** `get_onus_catv_statuses` (todas las OLT de la cuenta): `catv_status` por id externo. */
+export async function estadosCatv(config: ConfigSmartOlt): Promise<Map<string, string>> {
+    const d = await pedir(config, 'GET', '/api/onu/get_onus_catv_statuses', { reintentos: 1 })
+    const salida = new Map<string, string>()
+    for (const o of listaDe(d.response)) {
+        if (typeof o.unique_external_id === 'string' && o.unique_external_id) {
+            salida.set(o.unique_external_id, String(o.catv_status ?? ''))
+        }
+    }
+    return salida
+}
