@@ -118,7 +118,8 @@ const puedeCambiarEmpresa = computed(() => variasEmpresas.value && puede('servic
 const cambiarEmpresaAbierto = ref(false)
 
 /** «Sincronizar con el router» (A1): aplica ya en el MikroTik lo que el servicio debe tener. */
-const puedeSincronizarRouter = computed(() => puede('servicios.sincronizar_router') && servicio.value !== null && servicio.value.estado !== 'retirado')
+// Un servicio de solo cable no tiene router con el que sincronizar.
+const puedeSincronizarRouter = computed(() => puede('servicios.sincronizar_router') && servicio.value !== null && servicio.value.router_id !== null && servicio.value.estado !== 'retirado')
 const sincronizarRouterAbierto = ref(false)
 
 function alCambiarEmpresa(actualizado: Servicio) {

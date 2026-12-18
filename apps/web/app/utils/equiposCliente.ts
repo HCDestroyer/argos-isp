@@ -9,10 +9,23 @@ import { z } from 'zod'
  */
 type Equipo = Schema<'EquipoCliente'>
 type Rol = Equipo['rol']
+/** Los roles que se agregan a mano: el `decodificador` lo reporta Nodo (N-A5) y no pasa por el formulario. */
+type RolManual = Exclude<Rol, 'decodificador'>
 type Comodato = Schema<'EquipoServicio'>
 
 /** Orden en la tarjeta: en un inalámbrico la antena y el router; en fibra la ONU y el router propio. */
-export const ROLES_EQUIPO_CLIENTE: Rol[] = ['antena_cliente', 'onu', 'router_cliente']
+export const ROLES_EQUIPO_CLIENTE: RolManual[] = ['antena_cliente', 'onu', 'router_cliente']
+
+/** Posición del rol en la tarjeta (los que no se anotan a mano, al final). */
+export function ordenRolEquipo(rol: Rol): number {
+    const i = ROLES_EQUIPO_CLIENTE.findIndex(r => r === rol)
+    return i === -1 ? ROLES_EQUIPO_CLIENTE.length : i
+}
+
+/** Un equipo que se anota a mano. Los decodificadores van en el bloque de TV del servicio, no aquí. */
+export function esEquipoManual<T extends Pick<Equipo, 'rol'>>(e: T): e is T & { rol: RolManual } {
+    return e.rol !== 'decodificador'
+}
 
 export function nombreRolEquipo(rol: Rol, tecnologia: 'inalambrico' | 'fibra' = 'inalambrico'): string {
     switch (rol) {
@@ -20,17 +33,19 @@ export function nombreRolEquipo(rol: Rol, tecnologia: 'inalambrico' | 'fibra' = 
             return 'Antena del cliente'
         case 'onu':
             return 'ONU'
+        case 'decodificador':
+            return 'Decodificador'
         default:
             return tecnologia === 'fibra' ? 'Router propio del cliente' : 'Router del cliente'
     }
 }
 
 export function iconoRolEquipo(rol: Rol): string {
-    return rol === 'antena_cliente' ? 'i-lucide-radio-tower' : rol === 'onu' ? 'i-lucide-router' : 'i-lucide-wifi'
+    return rol === 'antena_cliente' ? 'i-lucide-radio-tower' : rol === 'onu' ? 'i-lucide-router' : rol === 'decodificador' ? 'i-lucide-tv' : 'i-lucide-wifi'
 }
 
 /** Los roles que faltan por agregar en el servicio (uno por rol). */
-export function rolesLibres(equipos: Pick<Equipo, 'rol'>[]): Rol[] {
+export function rolesLibres(equipos: Pick<Equipo, 'rol'>[]): RolManual[] {
     return ROLES_EQUIPO_CLIENTE.filter(r => !equipos.some(e => e.rol === r))
 }
 
@@ -89,9 +104,9 @@ export const esquemaEquipoCliente = z.object({
 export type EntradaEquipoCliente = z.input<typeof esquemaEquipoCliente>
 export type SalidaEquipoCliente = z.output<typeof esquemaEquipoCliente>
 
-export function estadoEquipoCliente(e: Equipo | null, rol: Rol): EntradaEquipoCliente {
+export function estadoEquipoCliente(e: Equipo | null, rol: RolManual): EntradaEquipoCliente {
     return {
-        rol: e?.rol ?? rol,
+        rol: e && esEquipoManual(e) ? e.rol : rol,
         marca: e?.marca ?? '',
         modelo: e?.modelo ?? '',
         serie: e?.serie ?? '',

@@ -5,7 +5,8 @@ import type { Problem } from '@argosisp/contracts'
  * «Equipos en casa del cliente» dentro de la tarjeta Equipo (tableros `Pend1203EquiposCliente` y su
  * versión de teléfono, pendientes de aprobación, 4 dic 2026; §10.15). Inalámbrico: antena y router
  * del cliente; fibra: la ONU y el router propio. Cada equipo con marca, modelo, la línea del comodato,
- * serie, MAC, IP de gestión con «Abrir», usuario y la clave `••••••` (`ClaveGuardada`).
+ * serie, MAC, IP de gestión con «Abrir», usuario y la clave `••••••` (`ClaveGuardada`). Los
+ * decodificadores que reporta Nodo no se anotan a mano: van en el bloque de TV del servicio.
  */
 const props = defineProps<{
     servicioId: number
@@ -26,7 +27,7 @@ async function cargar() {
     cargando.value = true
     const r = await useEquiposCliente().listar(props.servicioId)
     cargando.value = false
-    equipos.value = r.ok ? [...r.data.data].sort((a, b) => ROLES_EQUIPO_CLIENTE.indexOf(a.rol) - ROLES_EQUIPO_CLIENTE.indexOf(b.rol)) : null
+    equipos.value = r.ok ? r.data.data.filter(esEquipoManual).sort((a, b) => ordenRolEquipo(a.rol) - ordenRolEquipo(b.rol)) : null
     problema.value = r.ok ? null : r.problema
 }
 onMounted(cargar)
@@ -51,7 +52,7 @@ function cambiarClave(e: EquipoCliente) {
 }
 function reemplazar(e: EquipoCliente, texto: string) {
     const lista = equipos.value ?? []
-    equipos.value = lista.some(x => x.id === e.id) ? lista.map(x => (x.id === e.id ? e : x)) : [...lista, e].sort((a, b) => ROLES_EQUIPO_CLIENTE.indexOf(a.rol) - ROLES_EQUIPO_CLIENTE.indexOf(b.rol))
+    equipos.value = lista.some(x => x.id === e.id) ? lista.map(x => (x.id === e.id ? e : x)) : [...lista, e].sort((a, b) => ordenRolEquipo(a.rol) - ordenRolEquipo(b.rol))
     toast.add({ title: texto, icon: 'i-lucide-check', color: 'success' })
 }
 
