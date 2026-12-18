@@ -49,6 +49,13 @@ export interface ResumenTurno {
     motivo_apertura: string | null
     nota_apertura: string | null
     denominaciones_apertura: Array<{ valor: string; cantidad: number }> | null
+    /**
+     * De dónde salió `fondo_esperado` (pedido de A4, 17 dic): lo que dejó el turno anterior de la caja o,
+     * en su primer turno, el fondo fijo (la regla de `fondoParaAbrir`). null sin `fondo_esperado`.
+     */
+    origen_apertura: 'turno_anterior' | 'fondo_fijo' | null
+    /** el turno cerrado que dejó ese fondo (null con `fondo_fijo` o sin `fondo_esperado`) */
+    turno_anterior_id: number | null
     /** todos los cobros vigentes del turno (efectivo y otros medios), por método */
     cobros: Conteo & { por_metodo: CobroPorMetodo[] }
     /** cobros en efectivo: `monto − retenido` */
@@ -127,6 +134,11 @@ export async function resumenDeTurno(
             't.motivo_apertura',
             't.nota_apertura',
             't.denominaciones_apertura',
+            // el turno que dejó el fondo: el último cerrado de la caja antes de este (uno abierto a la vez)
+            cliente.raw(
+                `(SELECT a.id FROM ledger.cajas_turnos a WHERE a.caja_id = t.caja_id AND a.id < t.id
+                    AND a.cerrado_en IS NOT NULL ORDER BY a.id DESC LIMIT 1) AS turno_anterior_id`,
+            ),
         )
         .first()) as {
         id: number
@@ -142,6 +154,7 @@ export async function resumenDeTurno(
         motivo_apertura: string | null
         nota_apertura: string | null
         denominaciones_apertura: Array<{ valor: string; cantidad: number }> | null
+        turno_anterior_id: number | string | null
     } | null
     if (!turno) throw new Problema(404, 'no_encontrado', 'No encontrado', `El turno ${turnoId} no existe`)
 
@@ -232,6 +245,16 @@ export async function resumenDeTurno(
         motivo_apertura: turno.motivo_apertura,
         nota_apertura: turno.nota_apertura,
         denominaciones_apertura: turno.denominaciones_apertura,
+        origen_apertura:
+            turno.fondo_esperado === null
+                ? null
+                : turno.turno_anterior_id === null
+                  ? 'fondo_fijo'
+                  : 'turno_anterior',
+        turno_anterior_id:
+            turno.fondo_esperado === null || turno.turno_anterior_id === null
+                ? null
+                : Number(turno.turno_anterior_id),
         cobros: { ...sumarConteos(efectivoCobrado, otrosMedios), por_metodo: porMetodo },
         efectivo_cobrado: efectivoCobrado,
         otros_medios: otrosMedios,

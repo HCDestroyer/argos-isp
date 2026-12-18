@@ -74,6 +74,7 @@ import { rutasImportacion } from './importacion/rutas'
 import { rutasSmartoltTraer } from './smartoltTraer/rutas'
 import { rutasPromocionesVelocidad } from './promociones/rutas'
 import { rutasPortalContrasena } from './portalContrasena/rutas'
+import { rutasCuentasIngreso } from './cuentasIngreso/rutas'
 import { rutasContactos } from './contactos/rutas'
 import { rutasTitularesEmpresa } from './titularesEmpresa/rutas'
 import { rutasCamposPersonalizados } from './camposPersonalizados/rutas'
@@ -632,6 +633,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasWhatsapp,
     ...rutasZonas,
     ...rutasPortalContrasena,
+    ...rutasCuentasIngreso,
     ...rutasContactos,
     ...rutasTitularesEmpresa,
     ...rutasBusquedas,

@@ -13,6 +13,21 @@ describe('equipos del cliente · textos y reglas', () => {
         expect(modeloEquipoCliente({ marca: null, modelo: null })).toBe('Sin marca ni modelo')
     })
 
+    it('el decodificador de Nodo tiene nombre e ícono, va al final y no se anota a mano', () => {
+        expect(nombreRolEquipo('decodificador')).toBe('Decodificador')
+        expect(iconoRolEquipo('decodificador')).toBe('i-lucide-tv')
+        expect(ordenRolEquipo('decodificador')).toBe(ROLES_EQUIPO_CLIENTE.length)
+        expect(esEquipoManual({ rol: 'decodificador' })).toBe(false)
+        expect(esEquipoManual({ rol: 'onu' })).toBe(true)
+        expect(rolesLibres([{ rol: 'decodificador' }])).toEqual(ROLES_EQUIPO_CLIENTE)
+    })
+
+    it('un servicio de solo cable (sin router) se nombra «Sin router»', () => {
+        const base = { cliente_id: 1, cliente_nombre: 'Ana', plan_id: 2, plan_nombre: 'Cable', zona_nombre: null }
+        expect(nombreRouter({ ...base, router_id: null, router_nombre: '' })).toBe('Sin router')
+        expect(nombreRouter({ ...base, router_id: 3, router_nombre: '' })).toBe('Router #3')
+    })
+
     it('la línea del comodato y el enlace de gestión', () => {
         expect(comodatoEquipoCliente({ unidad_id: null }, [])).toMatchObject({ label: 'Del cliente · sin comodato', color: 'neutral' })
         expect(comodatoEquipoCliente({ unidad_id: 9 }, null)).toMatchObject({ label: 'En comodato', color: 'success' })
@@ -30,5 +45,14 @@ describe('equipos del cliente · textos y reglas', () => {
         expect(cuerpoEquipoCliente(esquemaEquipoCliente.parse({ ...base, puerto: '80', usuario: ' admin ' }))).toMatchObject({ puerto: 80, usuario: 'admin', marca: null })
         expect(esquemaClaveEquipo.safeParse({ usuario: '', clave: '' }).success).toBe(false)
         expect(SEGUNDOS_CLAVE_VISIBLE).toBe(30)
+    })
+})
+
+describe('plan de cable sin velocidad', () => {
+    it('velocidadPlan dice «Sin velocidad (cable)» si falta la bajada o la subida', () => {
+        expect(velocidadPlan(null, null)).toBe('Sin velocidad (cable)')
+        expect(velocidadPlan(20_000, 10_000)).toBe('20 Mbps / 10 Mbps')
+        expect(velocidadPlan(20_000, 10_000, { flechas: true })).toBe('20 Mbps ↓ / 10 Mbps ↑')
+        expect(velocidadPlan(512, 256, { separador: '/' })).toBe('512 kbps/256 kbps')
     })
 })

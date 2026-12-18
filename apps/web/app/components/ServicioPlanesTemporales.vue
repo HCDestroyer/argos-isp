@@ -64,9 +64,13 @@ async function abrirProgramar() {
         problemaPlanes.value = problemaSinPermiso('planes.ver')
         return
     }
-    const resultado = await useRouters().planes(props.servicio.router_id)
+    const routerId = props.servicio.router_id
+    if (routerId === null) {
+        return
+    }
+    const resultado = await useRouters().planes(routerId)
     planes.value = resultado.ok
-        ? resultado.data.filter(p => p.activo && p.id !== props.servicio.plan_id).map(p => ({ label: p.nombre, description: `${formatearVelocidad(p.bajada_kbps)} / ${formatearVelocidad(p.subida_kbps)}`, value: p.id }))
+        ? resultado.data.filter(p => p.activo && p.id !== props.servicio.plan_id).map(p => ({ label: p.nombre, description: velocidadPlan(p.bajada_kbps, p.subida_kbps), value: p.id }))
         : []
     problemaPlanes.value = resultado.ok ? null : resultado.problema
 }
@@ -121,7 +125,8 @@ function alCancelar(plan: PlanTemporal) {
 }
 
 /** Retirado o pendiente de instalación: la API rechaza programar (422). */
-const puedeProgramar = computed(() => puede('servicios.programar_plan_temporal') && props.servicio.estado !== 'retirado' && props.servicio.estado !== 'pendiente_instalacion')
+/** Un servicio de solo cable no tiene router ni velocidad que mejorar: no se ofrece. */
+const puedeProgramar = computed(() => puede('servicios.programar_plan_temporal') && props.servicio.router_id !== null && props.servicio.estado !== 'retirado' && props.servicio.estado !== 'pendiente_instalacion')
 </script>
 
 <template>

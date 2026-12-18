@@ -361,8 +361,8 @@ function alCrearCaja(caja: Caja) {
     void cargarCajas()
 }
 
-function alAbrirTurno(turno: TurnoCaja) {
-    toast.add({ title: 'Caja abierta', description: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}`, icon: 'i-lucide-lock-open', color: 'success' })
+/** El aviso de la esquina lo da la ventana de abrir (diseño «Abrir y cerrar caja», 16 dic). */
+function alAbrirTurno() {
     void miCaja.refrescar()
     void cargarCajas()
 }

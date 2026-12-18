@@ -41,8 +41,10 @@ import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import { listarNotasCredito, verNotaCredito } from '#billing/notas_credito'
 import { dimensionesDePago, listarPagos, verPago, versionEsperada } from '#billing/pagos'
 import { accionesDePago } from '#billing/pago_acciones'
+import { certificacionDePago } from '#billing/certificacion_caja'
 import { historialDePago } from '#billing/pago_historial'
 import ReimprimirRecibo from '#billing/actions/reimprimir_recibo'
+import { reimpresionDePeticion } from '#billing/reimpresiones'
 import { listarRecibos, reciboDePago, verRecibo } from '#billing/recibos'
 import { existeCaja } from '#ledger/cajas'
 import { dimensionesDeCliente } from '#core/consultas/clientes'
@@ -890,7 +892,7 @@ const pagos: Ruta[] = [
         etiqueta: 'pagos',
         permiso: 'pagos.ver',
         descripcion:
-            'Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.',
+            'Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). certificacion_cobro: qué decidió el cobro con la factura (automatica, solicitada u omitida), el motivo y quién lo eligió (null en pagos sin esa decisión: cuentan como automatica). diferencia: el saldo pequeño que el pago dejó en sus facturas y el tope (null si no dejó saldo). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.',
         respuesta: { status: 200, descripcion: 'Pago', esquema: PagoDetalle },
         handler: async (ctx, { params }) => {
             const id = Number(params.id)
@@ -899,7 +901,11 @@ const pagos: Ruta[] = [
             const permisos = new Set(
                 ctx.auth.user ? await permisosDeUsuario(ctx.auth.user.id, alcancesDelToken(ctx)) : [],
             )
-            return { ...pago, ...(await accionesDePago(db.connection(), pago, permisos)) }
+            return {
+                ...pago,
+                ...(await accionesDePago(db.connection(), pago, permisos)),
+                certificacion_cobro: await certificacionDePago(id),
+            }
         },
     }),
     definirRuta({
@@ -927,17 +933,21 @@ const pagos: Ruta[] = [
         permiso: 'pagos.ver',
         cuerpo: v.reimprimirReciboValidator,
         descripcion:
-            'Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.',
+            'Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario» y reimpresion.id (la fila del historial, para pedir el PDF marcado: GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). No emite evento.',
         respuesta: { status: 200, descripcion: 'Documento a reimprimir', esquema: ReimpresionRecibo },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
+            const contexto = ctx.contextoAccion()
             const r = await new ReimprimirRecibo().execute(
                 { pago_id: id, formato: cuerpo.formato ?? null },
-                ctx.contextoAccion(),
+                contexto,
             )
+            // id de la reimpresión que quedó en el historial: el PDF del cobro la estampa (?reimpresion_id=)
+            const registrada = await reimpresionDePeticion(contexto.requestId, id)
             return {
                 ...r,
+                reimpresion: { ...r.reimpresion, id: registrada?.id ?? null },
                 recibo: r.documento === 'recibo' ? await reciboDePago(id) : null,
                 cobro:
                     r.documento === 'comprobante_cobro' && r.cobro_id !== null

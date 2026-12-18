@@ -289,7 +289,10 @@ test.group('Planes · tipo de servicio', () => {
         assert.containsSubset(editado.body(), { tipo_servicio: 'iptv', componentes: ['iptv'] })
 
         const filas = await db.from('audit.outbox').where('request_id', requestId).orderBy('id')
-        const configs = filas.filter((f) => f.evento === 'servicio.config_cambiada')
+        // pasar a IPTV además les da credenciales de TV (`credenciales_iptv`, contratos/nodo-iptv.md §7)
+        const configs = filas.filter(
+            (f) => f.evento === 'servicio.config_cambiada' && !f.payload.campos.includes('credenciales_iptv'),
+        )
         assert.sameMembers(
             configs.map((f) => Number(f.payload.servicio_id)),
             [s1, s2],

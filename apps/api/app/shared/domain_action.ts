@@ -43,6 +43,10 @@ import type { NombreEvento, PayloadEvento } from '#shared/eventos'
  * - `t.alConfirmar(fn)` registra trabajo que solo debe correr si el COMMIT se confirmó (invalidar
  *   cachés de Redis, despertar workers). En acciones anidadas se acumula en la transacción externa
  *   y se descarta si el savepoint o la transacción externa se revierten.
+ * - `t.antesDeConfirmar(clave, fn)` registra trabajo que corre **dentro** de la transacción, una vez por
+ *   clave, al terminar la acción de nivel superior (antes de su auditoría y del COMMIT). Los
+ *   observadores de eventos (`observarEventos`) lo usan para encolar en la misma transacción lo que
+ *   piden varios eventos de una acción (p. ej. la llamada a Nodo de un servicio con IPTV).
  */
 export abstract class DomainAction<Entrada, Salida> {
     /** Nombre de la acción = nombre del permiso (`modulo.verbo`). */
@@ -98,6 +102,10 @@ export abstract class DomainAction<Entrada, Salida> {
             t = new Transaccion(trx, ctx)
             transacciones.set(trx, t)
             const salida = await this.handle(input, t)
+            // trabajo previo al COMMIT: lo corre la acción de nivel superior (las anidadas lo pasan arriba)
+            const externa = anidada ? transacciones.get(opciones.trx!) : undefined
+            if (externa) externa.agregarPrevios(t.extraerPrevios())
+            else await t.correrPrevios()
             if (this.auditarExito(salida)) {
                 // t.ctx: la acción pudo identificar al actor (login)
                 await registrarAccion(
@@ -196,6 +204,34 @@ type Registro = Record<string, unknown>
 /** Trabajo posterior al COMMIT (invalidar cachés, avisar a workers). */
 export type GanchoConfirmacion = () => Promise<void> | void
 
+/** Trabajo dentro de la transacción, antes del COMMIT (`Transaccion.antesDeConfirmar`). */
+export type TrabajoPrevio = (t: Transaccion) => Promise<void> | void
+
+/**
+ * Observador de eventos dentro de la transacción: corre al emitir el evento (`t.emit`), en la misma
+ * transacción. Debe ser barato: lo normal es anotar qué hacer con `t.antesDeConfirmar`.
+ */
+export type ObservadorEvento = (
+    t: Transaccion,
+    evento: NombreEvento,
+    payload: Record<string, unknown>,
+) => Promise<void> | void
+
+const observadores = new Map<string, Map<string, ObservadorEvento>>()
+
+/**
+ * Registra `fn` para esos eventos (idempotente por `nombre`: registrarlo otra vez lo reemplaza). Lo
+ * usan los módulos que deben actuar en la misma transacción que el hecho (regla 3) sin que cada acción
+ * que emite el evento los conozca. Se registra en un preload (`start/observadores.ts`).
+ */
+export function observarEventos(nombre: string, eventos: readonly NombreEvento[], fn: ObservadorEvento) {
+    for (const evento of eventos) {
+        const lista = observadores.get(evento) ?? new Map<string, ObservadorEvento>()
+        lista.set(nombre, fn)
+        observadores.set(evento, lista)
+    }
+}
+
 /**
  * Transacciones de una simulación (`simularEnTransaccion`): todo se revierte al terminar, así que
  * las acciones anidadas en ellas tampoco escriben la auditoría de sus errores aparte.
@@ -242,6 +278,7 @@ export class Transaccion {
     #entidad?: EntidadRef
     #empresaId?: number | null
     #ganchos: GanchoConfirmacion[] = []
+    #previos = new Map<string, TrabajoPrevio>()
     #ctx: ContextoAccion
     #anotaciones?: Record<string, unknown>
 
@@ -314,6 +351,40 @@ export class Transaccion {
     /** Inserta el evento en `audit.outbox` dentro de la transacción de la acción. */
     async emit<E extends NombreEvento>(evento: E, payload: PayloadEvento<E>): Promise<void> {
         await insertarEvento(this.trx, evento, payload, this.ctx.requestId)
+        const lista = observadores.get(evento)
+        if (lista) {
+            for (const fn of lista.values()) await fn(this, evento, payload as Record<string, unknown>)
+        }
+    }
+
+    /**
+     * Corre `trabajo` dentro de la transacción al terminar la acción de nivel superior, antes de su
+     * auditoría y del COMMIT; una sola vez por `clave` (la primera registrada gana). Si falla, la acción
+     * entera se revierte. Lo que registre a su vez también corre.
+     */
+    antesDeConfirmar(clave: string, trabajo: TrabajoPrevio): void {
+        if (!this.#previos.has(clave)) this.#previos.set(clave, trabajo)
+    }
+
+    /** @internal */
+    extraerPrevios(): Map<string, TrabajoPrevio> {
+        const previos = this.#previos
+        this.#previos = new Map()
+        return previos
+    }
+
+    /** @internal trabajo previo de una acción anidada que terminó bien */
+    agregarPrevios(previos: Map<string, TrabajoPrevio>): void {
+        for (const [clave, trabajo] of previos) this.antesDeConfirmar(clave, trabajo)
+    }
+
+    /** @internal corre el trabajo previo pendiente (y el que registre mientras corre) */
+    async correrPrevios(): Promise<void> {
+        while (this.#previos.size > 0) {
+            const [clave, trabajo] = this.#previos.entries().next().value as [string, TrabajoPrevio]
+            this.#previos.delete(clave)
+            await trabajo(this)
+        }
     }
 
     /**

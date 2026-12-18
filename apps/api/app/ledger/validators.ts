@@ -11,6 +11,7 @@ import {
 import { METODOS_EGRESO } from '#ledger/egresos'
 import { TIPOS_CAJA } from '#ledger/custodia'
 import { MOTIVOS_APERTURA } from '#ledger/cajas'
+import { DESDE_CIERRE } from '#ledger/apertura_caja'
 
 const denominacionesConteo = () =>
     vine
@@ -68,6 +69,10 @@ export const cerrarCajaValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Obligatorio si hay diferencia entre esperado y contado' }),
+        desde: vine.enum(DESDE_CIERRE).nullable().optional().meta({
+            description:
+                'Pantalla del panel desde la que se cierra: cajas, cajas_y_efectivo o barra_superior. Queda en el turno y la dice el 409 sin_turno_abierto a quien llegue tarde',
+        }),
     }),
 )
 
@@ -593,6 +598,12 @@ export const listarCuentasIngresoValidator = vine.compile(
         propia: vine.boolean().optional().meta({
             description: 'true = solo con cuenta propia; false = solo los que siguen la de siempre',
         }),
+    }),
+)
+
+export const siguienteCodigoIngresoValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaCuentasIngreso(),
     }),
 )
 

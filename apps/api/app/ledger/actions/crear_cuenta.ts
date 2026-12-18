@@ -3,7 +3,7 @@ import { Conflicto, NoEncontrado, ReglaNegocio, ValidacionFallida } from '#share
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { exigirEmpresaActiva, resolverEmpresaActiva } from '#core/empresas'
 import { verCuenta } from '#ledger/consultas'
-import { CODIGOS_RESERVADOS_PAQUETE } from '#ledger/plan_cuentas'
+import { siguienteCodigoSubcuenta } from '#ledger/subcuentas'
 
 /**
  * `libro.crear_cuenta` (`POST /libro/cuentas`). B7 del plan de contabilidad (decisión 11 del PM:
@@ -115,21 +115,16 @@ export default class CrearCuenta extends DomainAction<
                 'Cuenta duplicada',
             )
         }
-        const usados = new Set(
-            hermanas.map((h) => Number(h.codigo.slice(padre.codigo.length + 1))).filter(Number.isFinite),
+        const codigo = siguienteCodigoSubcuenta(
+            padre.codigo,
+            hermanas.map((h) => h.codigo),
         )
-        // los códigos que reserva el paquete fiscal (cable e IPTV en 4.1) no se dan a una subcuenta
-        const reservado = (n: number) =>
-            `${padre.codigo}.${String(n).padStart(2, '0')}` in CODIGOS_RESERVADOS_PAQUETE
-        let numero = 1
-        while (numero < 99 && (usados.has(numero) || reservado(numero))) numero++
-        if (numero >= 99) {
+        if (codigo === null) {
             throw new ReglaNegocio(
                 `${padre.codigo} ya no tiene números libres para subcuentas`,
                 'sin_numeros_libres',
             )
         }
-        const codigo = `${padre.codigo}.${String(numero).padStart(2, '0')}`
         const [fila] = (await t.trx
             .insertQuery()
             .table('ledger.cuentas')

@@ -1,3 +1,4 @@
+import { CERTIFICACIONES_PAGO, MOTIVOS_NO_CERTIFICAR } from '#billing/certificacion_caja'
 import { ACCIONES_FEL, MODOS_FEL } from '#fiscal/fel/accion'
 import { ACCIONES_FACTURA, GRUPOS_ACCION } from '#billing/factura_acciones'
 import { PESTANAS_FACTURAS } from '#billing/facturas_filtros'
@@ -2534,8 +2535,60 @@ export const PagoDetalle = definirEsquema('PagoDetalle', {
                     description:
                         'Lo que sale al imprimir: recibo (GET /pagos/:id/recibo), comprobante_cobro (GET /cobros/:id) o pago',
                 },
+                certificacion_cobro: {
+                    ...nulable(
+                        objeto({
+                            certificacion: {
+                                ...enumerado([...CERTIFICACIONES_PAGO]),
+                                description:
+                                    'Qué se decidió al cobrar con la factura: automatica (se certifica), solicitada (el cajero pidió certificar) u omitida (no se certificó)',
+                            },
+                            motivo: {
+                                ...nulable(enumerado([...MOTIVOS_NO_CERTIFICAR])),
+                                description: 'Solo con omitida y si el cajero lo dijo',
+                            },
+                            motivo_texto: {
+                                ...nulable(texto),
+                                description: '«No la pidió», «La certifico luego» o «Falta el NIT»',
+                            },
+                            decidio: {
+                                ...enumerado(['operador', 'caja']),
+                                description:
+                                    'operador = la eligió quien cobró con el interruptor; caja = la regla de la caja (automática, manual o su valor por defecto)',
+                            },
+                            elegido_por: {
+                                ...nulable(id),
+                                description: 'Quien eligió (null si decidió la caja)',
+                            },
+                            elegido_por_nombre: nulable(texto),
+                            caja_id: nulable(id),
+                            decidida_en: instante,
+                        }),
+                    ),
+                    description:
+                        'Certificación del cobro (contratos/certificacion-en-caja.md): null en pagos sin esa decisión (anteriores o que no entraron por POST /pagos), que cuentan como automatica. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+                },
+                diferencia: {
+                    ...nulable(
+                        objeto({
+                            pendiente: {
+                                ...Dinero,
+                                description: 'Σ de lo que quedó pendiente en sus facturas',
+                            },
+                            tope: { ...Dinero, description: 'diferencia_cobro_tope de la empresa hoy' },
+                            cabe: {
+                                ...booleano,
+                                description:
+                                    'pendiente ≤ tope: se puede cerrar como gasto 5.3.05 (si no, 422 diferencia_sobre_tope)',
+                            },
+                            facturas: lista(objeto({ factura_id: id, pendiente: Dinero })),
+                        }),
+                    ),
+                    description:
+                        'Saldo que el pago dejó en sus facturas y que cerraría POST /pagos/:id/cerrar-diferencia (la misma consulta); null si no dejó saldo o el pago no está registrado. La acción cerrar_diferencia de acciones[] usa esta regla: permitida solo si cabe y ninguna factura está en anulación. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+                },
             },
-            ['acciones', 'fel_facturas', 'documento'],
+            ['acciones', 'fel_facturas', 'documento', 'certificacion_cobro', 'diferencia'],
         ),
     ],
 })
@@ -2581,15 +2634,23 @@ export const ReimpresionRecibo = definirEsquema(
         documento: enumerado(['recibo', 'comprobante_cobro', 'pago']),
         recibo_numero: nulable(entero),
         cobro_id: nulable(id),
-        reimpresion: objeto({
-            en: instante,
-            usuario_id: nulable(id),
-            usuario_nombre: nulable(texto),
-            marca: {
-                ...texto,
-                description: 'Texto que lleva la copia: «REIMPRESIÓN · 16/12/2026 10:22 · Ana Pérez»',
+        reimpresion: objeto(
+            {
+                id: {
+                    ...nulable(id),
+                    description:
+                        'La reimpresión registrada (fila del historial): con ella el PDF del recibo de cobro sale marcado (GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+                },
+                en: instante,
+                usuario_id: nulable(id),
+                usuario_nombre: nulable(texto),
+                marca: {
+                    ...texto,
+                    description: 'Texto que lleva la copia: «REIMPRESIÓN · 16/12/2026 10:22 · Ana Pérez»',
+                },
             },
-        }),
+            ['id'],
+        ),
         recibo: { ...nulable(Recibo), description: 'Con documento recibo: el Recibo de pago a imprimir' },
         cobro: { ...nulable(Cobro), description: 'Con documento comprobante_cobro: el cobro a imprimir' },
         pago: { ...Pago, description: 'El pago (con documento pago es lo que se imprime)' },
