@@ -2408,6 +2408,86 @@
       "w": 390,
       "x": 1360,
       "y": 2832
+    },
+    "TvNodo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Ajustes › Integraciones › Nodo (IPTV): estado y «Probar conexión», encendido, pestañas Conexión (URL, token, secretos, «Regenerar» que se ve una sola vez, empresas que comparten el Nodo), Envíos con «Reintentar», Conciliación (corridas, contadores, ejemplos, «Conciliar ahora»), Acceso de Nodo (tokens: generar y revocar) y Entrega de la clave; vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "TvNodoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Nodo (IPTV) en el teléfono: conexión con secretos enmascarados y «Probar», el secreto nuevo una sola vez, envíos con «Reintentar», conciliaciones y su detalle, tokens de Nodo y la entrega de la clave (estado {\"p\":\"conexion|secreto|envios|conciliacion|corrida|acceso|token|entrega|error|cargando|lectura|sinconf\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "TvNodoPlan.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Formulario del plan con IPTV: pantallas a la vez, equipos máximos (lo de Nodo u otro número, 422 si es menor), grupos de canales del catálogo de Nodo (cargando, error, vacío, grupo borrado en Nodo) y «En Nodo» con su estado de sincronización y «Reintentar» o «Enviar a Nodo»",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "TvNodoPlanMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "El plan con IPTV en el teléfono: pantallas, equipos máximos, grupos de canales a pantalla completa y el estado en Nodo con «Reintentar» (estado {\"p\":\"tv|grupos|sinc|error\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "TvNodoFicha.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Lo que cambia en la vista rápida del servicio IPTV (el resto ya está en ServClienteIptv): primer ingreso, cómo se entrega la clave según el ajuste de la empresa, y «Restablecer» con «Que la genere Argos» o «Escribirla», con su error de formato",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "TvNodoFichaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Restablecer la contraseña de TV en el teléfono: que la genere Argos o escribirla, con la entrega según el ajuste (estado {\"r\":\"generar|escribir|hecho\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "TvCatvModelos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Ajustes › Integraciones › ACS (GenieACS) › Cable por modelo: modelos de ONU con su ruta TR-069, valores de encendido y apagado, tipo, nota y última prueba; agregar y editar en panel lateral (con version), «Probar» con lo que guarda el ACS o en vivo con un servicio (no cambia nada), 409 y 422, quitar con confirmación, ayuda corta; vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "TvCatvModelosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Cable por modelo en el teléfono: lista con ruta, valores y última prueba, agregar a pantalla completa con su 422, probar en vivo y el resultado (estado {\"p\":\"lista|form|e422|probar|resultado|vacio|error|cargando|lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
     }
   },
   "createdOnFiles": {
@@ -2435,7 +2515,8 @@
     "tituloContaB5B10",
     "tituloCuentasIngreso",
     "tituloCertCaja",
-    "tituloAdjuntoCobro"
+    "tituloAdjuntoCobro",
+    "tituloTvConfig1218"
   ],
   "notes": {
     "titulo": {
@@ -2585,6 +2666,15 @@
       "maxW": 1800,
       "page": "adjunto_cobro",
       "text": "Adjuntar comprobante al cobrar · propuesta (16 dic), con las respuestas del PM",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloTvConfig1218": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "tv_config_1218",
+      "text": "Configuración de TV · propuesta (18 dic): Nodo (IPTV), plan con TV, clave de TV y cable por modelo de ONU",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2837,7 +2927,15 @@
     "AdjCobro.dc.html",
     "AdjCobroMovil.dc.html",
     "AdjPago.dc.html",
-    "AdjPagoMovil.dc.html"
+    "AdjPagoMovil.dc.html",
+    "TvNodo.dc.html",
+    "TvNodoMovil.dc.html",
+    "TvNodoPlan.dc.html",
+    "TvNodoPlanMovil.dc.html",
+    "TvNodoFicha.dc.html",
+    "TvNodoFichaMovil.dc.html",
+    "TvCatvModelos.dc.html",
+    "TvCatvModelosMovil.dc.html"
   ],
   "pages": [
     {
@@ -2939,6 +3037,10 @@
     {
       "id": "adjunto_cobro",
       "name": "Adjunto al cobrar (propuesta 16 dic)"
+    },
+    {
+      "id": "tv_config_1218",
+      "name": "Configuración de TV (propuesta 18 dic, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"
