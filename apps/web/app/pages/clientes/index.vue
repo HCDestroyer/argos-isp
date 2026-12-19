@@ -601,7 +601,7 @@ onMounted(async () => {
                         :columns="columnas"
                         :loading="lista.cargando.value"
                         sticky
-                        class="min-h-0 flex-1"
+                        class="@container min-h-0 flex-1"
                         :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-3' }"
                         data-menu-contextual
                         @select="alElegirFila"
@@ -658,8 +658,11 @@ onMounted(async () => {
                         </template>
 
                         <template #porque-cell="{ row }">
-                            <!-- Ancho fijo: el texto se corta con «…» y la tabla nunca es más ancha que su tarjeta. -->
-                            <div class="flex w-56 flex-col gap-0.5 2xl:w-80">
+                            <!-- Ancho fijo según el ancho de la tabla (`@container`), no de la ventana: con el menú
+                                 abierto a 1280 px la tabla mide ~970 px y baja a 10rem, como la columna flexible del
+                                 tablero `Busqueda1216Simple`. El texto se corta con «…» (título con la dirección
+                                 completa) y la tabla nunca es más ancha que su tarjeta. -->
+                            <div class="flex w-40 flex-col gap-0.5 @5xl:w-56 2xl:w-80">
                                 <ClienteCoincidencia
                                     v-if="porqueDe(row.original)"
                                     v-bind="porqueDe(row.original)!"

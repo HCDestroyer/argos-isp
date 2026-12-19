@@ -159,7 +159,7 @@ test('compartir copia el enlace y exportar descarga el archivo', async ({ page, 
     await expect(barra.locator('[data-prueba="criterios-total"]')).toContainText('cliente')
 
     await barra.locator('[data-prueba="criterios-compartir"]').click()
-    await expect(page.getByText('Enlace copiado')).toBeVisible()
+    await expect(page.getByText('Enlace copiado', { exact: true })).toBeVisible()
     const enlace = await page.evaluate(() => navigator.clipboard.readText())
     expect(enlace).toMatch(/\/clientes\?.*zona=1/)
     expect(enlace).toMatch(/deuda=1/)
