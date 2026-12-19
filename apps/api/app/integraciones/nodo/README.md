@@ -72,7 +72,7 @@ o `timestamp_fuera_de_ventana`). También exporta `exigirFirmaNodo(ctx)`.
 | lectura | `nodo.ver` | `GET /integraciones/nodo` |
 | `nodo.configurar` | `nodo.configurar` | `PUT /integraciones/nodo` |
 | `nodo.probar` | `nodo.probar` | `POST /integraciones/nodo/probar` |
-| lectura | `nodo.ver` | `GET /integraciones/nodo/envios?estado=&servicio_id=&plan_id=&cursor=&limit=` (`estado` acepta varios: `rechazado,fallido`) |
+| lectura | `nodo.ver` | `GET /integraciones/nodo/envios?estado=&servicio_id=&plan_id=&q=&cursor=&limit=` (`estado` acepta varios: `rechazado,fallido`; `q`: parte del código o nombre del servicio, del titular o del plan, los nombres de `nombres.ts`) |
 | `nodo.reintentar_envio` | `nodo.reintentar_envio` | `POST /integraciones/nodo/envios/:id/reintentar` |
 | lectura | `nodo.ver` | `GET /integraciones/nodo/grupos-canales` |
 | `nodo.conciliar` | `nodo.conciliar` (admin y soporte) | `POST /integraciones/nodo/conciliar` (con `Idempotency-Key`) |

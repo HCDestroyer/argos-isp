@@ -60,6 +60,17 @@ export const listarEnviosNodoValidator = vine.compile(
             }),
         servicio_id: idEntidad().optional(),
         plan_id: idEntidad().optional(),
+        q: vine
+            .string()
+            .trim()
+            .minLength(1)
+            .maxLength(100)
+            .optional()
+            .meta({
+                description:
+                    'Parte del código o del nombre del servicio, del nombre del titular o del nombre del plan (sin ' +
+                    'distinguir mayúsculas)',
+            }),
     }),
 )
 

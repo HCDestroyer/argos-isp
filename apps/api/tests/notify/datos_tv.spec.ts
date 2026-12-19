@@ -11,7 +11,7 @@ import EnviarNotificacion from '#notify/actions/enviar_notificacion'
 import { ConsumidorNotify } from '#notify/consumidor'
 import { registrarCanal, reiniciarCanales } from '#notify/canales/registro'
 import { EVENTO_DATOS_TV, debeAvisarDatosTv, entregaPorArgos, fijarLectorEntregaIptv } from '#notify/datos_tv'
-import { contextoPrueba, estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { contextoPrueba, estado, soloEmpresaPrincipal, unico, usuarioConRoles } from '#tests/ayudas'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import { CanalFalso, ColaFalsa, crearCliente, crearServicio, eventoOutbox } from '#tests/notify/ayudas_notify'
 
@@ -60,7 +60,10 @@ async function servicioConTv(
     const servicioId = await crearServicio(clienteId, undefined, empresaId, 'iptv')
     const origen = datos.origen ?? 'argos'
     if (origen === 'argos') {
-        await new RestablecerCredencialesIptv().execute({ id: servicioId, contrasena: CLAVE }, contextoPrueba())
+        await new RestablecerCredencialesIptv().execute(
+            { id: servicioId, contrasena: CLAVE },
+            contextoPrueba(),
+        )
     } else if (origen === 'nodo') {
         await ligarEnNodo(servicioId, empresaId)
     } else {
@@ -86,6 +89,9 @@ const enviar = (envioId: number) =>
 
 test.group('notify · Datos de tu TV (◆1)', (group) => {
     let correo: CanalFalso
+
+    // las empresas que crean las pruebas del ajuste no quedan activas para las suites que siguen
+    group.teardown(() => soloEmpresaPrincipal())
 
     group.each.setup(() => {
         correo = new CanalFalso('correo')

@@ -114,3 +114,24 @@ export async function conNombres<T extends { servicio_id: number | null; plan_id
         }
     })
 }
+
+/**
+ * Filtro `q` de una lista con `servicio_id` y `plan_id` (envíos a Nodo): parte del código o del nombre
+ * del servicio, del nombre del titular o del nombre del plan, los mismos que suma `conNombres` (el plan
+ * propio de la fila si lo trae; si no, el plan actual del servicio). Sin distinguir mayúsculas; `%`, `_`
+ * y `\` del texto se buscan literales. Devuelve el SQL y sus valores para un `whereRaw` sobre `tabla`.
+ */
+export function filtroNombres(tabla: string, texto: string): [string, string[]] {
+    const patron = `%${texto.replace(/[%_\\]/g, '\\$&')}%`
+    const sql = `(EXISTS (
+            SELECT 1 FROM core.servicios s
+            LEFT JOIN core.clientes c ON c.id = s.cliente_id
+            LEFT JOIN network.planes p ON p.id = s.plan_id
+            WHERE s.id = ${tabla}.servicio_id
+              AND (s.codigo ILIKE ? OR s.nombre ILIKE ? OR c.nombre ILIKE ?
+                   OR (${tabla}.plan_id IS NULL AND p.nombre ILIKE ?))
+        ) OR EXISTS (
+            SELECT 1 FROM network.planes pp WHERE pp.id = ${tabla}.plan_id AND pp.nombre ILIKE ?
+        ))`
+    return [sql, [patron, patron, patron, patron, patron]]
+}

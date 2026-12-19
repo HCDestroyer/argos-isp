@@ -6853,7 +6853,7 @@ export interface paths {
         };
         /**
          * Llamadas de Argos a Nodo de la empresa activa (las más nuevas primero)
-         * @description Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. `estado` acepta varios separados por coma (`rechazado,fallido` = «Por revisar»). Cada fila trae el código y nombre del servicio, el titular y el plan. Nunca la contraseña de TV.
+         * @description Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. `estado` acepta varios separados por coma (`rechazado,fallido` = «Por revisar»); `q` busca por código o nombre del servicio, titular o plan. Cada fila trae el código y nombre del servicio, el titular y el plan. Nunca la contraseña de TV.
          */
         get: operations["nodoListarEnvios"];
         put?: never;
@@ -63698,6 +63698,8 @@ export interface operations {
                 estado?: ("pendiente" | "enviado" | "rechazado" | "fallido" | "descartado")[];
                 servicio_id?: number;
                 plan_id?: number;
+                /** @description Parte del código o del nombre del servicio, del nombre del titular o del nombre del plan (sin distinguir mayúsculas) */
+                q?: string;
             };
             header?: never;
             path?: never;
