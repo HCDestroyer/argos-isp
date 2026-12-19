@@ -5,6 +5,7 @@ import type { Config } from '@japa/runner/types'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { rastrearRechazos } from '#tests/rechazos'
+import { vigilarSalida } from '#tests/salida'
 
 /**
  * Las pruebas corren contra Postgres real (BD de `.env.test` o variables del entorno).
@@ -28,7 +29,8 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
             if (seed.exitCode) throw seed.error ?? new Error('Falló db:seed')
         },
     ],
-    teardown: [],
+    // Va antes de `app.terminate()` (bin/test.ts): si la app ya cerró y algo sigue vivo, sale igual.
+    teardown: [() => vigilarSalida()],
 }
 
 export const configureSuite: Config['configureSuite'] = (suite) => {
