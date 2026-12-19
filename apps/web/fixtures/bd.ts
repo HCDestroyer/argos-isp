@@ -53,6 +53,7 @@ import { asientos, cuentas } from './libro/datos'
 import { borradoresIniciales } from './libro/borradores'
 import { promesas } from './promesas/datos'
 import { planes, planesPorRouter } from './planes/datos'
+import { planesIptv, tvInicial, type TvFixtures } from './tvConfig/datos'
 import { implementacionesPlan } from './planes/implementaciones'
 import { redAccesoInicial, sembrarServidoresServicios, type RedAccesoFixtures } from './redAcceso/datos'
 import { puntosAccesoInicial, type PuntosAccesoFixtures } from './puntosAcceso/datos'
@@ -249,6 +250,8 @@ export interface BaseFixtures {
     portalCorte: Schema<'PortalCorte'>
     /** Ajustes y pantallas de «Pendientes del backend» (operación, cobro, reportes, equipos, inventario). */
     operacionPm: OperacionPmFixtures
+    /** «Configuración de TV» (18 dic): Nodo (IPTV), entrega de la clave y cable por modelo del ACS. */
+    tv: TvFixtures
     /** «Traer configuración de SmartOLT» (lecturas, borradores, omitidos y traídas) */
     smartoltTraer: SmartoltTraerFixtures
     /** Contraseña del portal (A5): la por defecto por empresa y la propia de cada cliente, sin hashes. */
@@ -414,6 +417,8 @@ export interface BaseFixtures {
     iris: IrisFixtures
     /** Agente de retención del IVA por empresa (`POST /fiscal/agente-retenedor`, PlanEmpresaConfig). */
     agentesRetenedores: Record<number, { activo: boolean, desde: string, numero: string | null }>
+    /** Búsquedas guardadas de las listas (búsqueda avanzada de clientes, A1 #457). */
+    busquedasGuardadas: Schema<'BusquedaGuardada'>[]
 }
 
 function inicial(): BaseFixtures {
@@ -436,7 +441,7 @@ function inicial(): BaseFixtures {
         redesIpv4,
         ipv6Bloques,
         ipv6Pools,
-        planes,
+        planes: [...planes, ...planesIptv],
         planesPorRouter,
         implementacionesPlan,
         redAcceso: redAccesoInicial(),
@@ -504,6 +509,7 @@ function inicial(): BaseFixtures {
         unidadesInventario: unidadesIniciales(),
         conteosInventario: conteosIniciales(),
         equipos: equiposIniciales(),
+        tv: tvInicial(),
         inventarioFaseD: faseDInicial(),
         conciliacionesPasarela,
         roles,
@@ -585,6 +591,7 @@ function inicial(): BaseFixtures {
         activos: activosIniciales(),
         diferimientos: diferimientosIniciales(),
         agentesRetenedores: {},
+        busquedasGuardadas: busquedasGuardadasIniciales(),
     })
     sembrarServidoresServicios(datos.servicios, datos.redAcceso, datos.redesIpv4)
     // Iris 0.14.1: el servicio por instalar cuyo cambio de titular a empresa quedó en revisión.
@@ -608,6 +615,15 @@ function inicial(): BaseFixtures {
     // Cuentas de ingreso (16 dic): las del sistema que faltaban y tres subcuentas de 4.1 de ArgosNet.
     datos.cuentas.push(...cuentasIngresoIniciales())
     return datos
+}
+
+/** Una propia y una del equipo (tablero `Busqueda1216Resultados`, «Guardadas»). */
+function busquedasGuardadasIniciales(): Schema<'BusquedaGuardada'>[] {
+    const momento = '2026-12-10T15:00:00.000Z'
+    return [
+        { id: 1, usuario_id: 1, usuario_nombre: 'Ana Administradora', empresa_id: 1, lista: 'clientes', nombre: 'Con deuda y sin correo', criterios: { con_deuda_vencida: true, con_correo: false }, compartida: false, propia: true, version: 1, created_at: momento, updated_at: momento },
+        { id: 2, usuario_id: 99, usuario_nombre: 'Karla Ruiz', empresa_id: 1, lista: 'clientes', nombre: 'Para cortar mañana', criterios: { estados_servicio: ['suspendido'], con_promesa_activa: false }, compartida: true, propia: false, version: 1, created_at: momento, updated_at: momento },
+    ]
 }
 
 function promocionesYAsignaciones(): BaseFixtures['promociones'] {

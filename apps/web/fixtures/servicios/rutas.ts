@@ -743,6 +743,8 @@ export const rutasServicios: RutasFixture = {
         const deuda = solicitud.query.get('con_deuda_vencida')
         const tipo = solicitud.query.get('tipo_conexion')
         const tipoPlan = solicitud.query.get('tipo')
+        // `modelo_onu` (◆8 de Configuración de TV): servicios con una ONU de ese modelo.
+        const modeloOnu = solicitud.query.get('modelo_onu')?.trim().toLowerCase()
         if (tipoPlan && !(TIPOS_PLAN as readonly string[]).includes(tipoPlan)) {
             return datosInvalidos([{ field: 'tipo', message: 'Debe ser residencial, empresarial o dedicado', rule: 'enum' }])
         }
@@ -759,6 +761,7 @@ export const rutasServicios: RutasFixture = {
             .filter(s => punto === undefined || (bd.puntosAcceso.servicios[punto] ?? []).includes(s.id))
             .filter(s => solicitud.query.get('ip_publica_pendiente') !== 'true' || Boolean(s.ip_publica_pendiente_desde))
             .filter(s => !estado || s.estado === estado)
+            .filter(s => !modeloOnu || (bd.tv.serviciosPorModelo[modeloOnu] ?? []).includes(s.id))
             .filter((s) => {
                 if (!q) {
                     return true

@@ -6,30 +6,33 @@ import { elegirRouter, elegirTipoYPlan, entrar, verDatosCliente } from './ayudas
  * filtran, vista rápida flotante, ficha con franja y pestañas segmentadas, y alta en 3 pasos.
  */
 
-test('lista: los contadores filtran y la vista rápida flota con saldo y Cobrar', async ({ page }) => {
+test('lista: las pestañas filtran (sin las 4 tarjetas) y la vista rápida flota con saldo y Cobrar', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
     await page.goto('/clientes')
-    const contadores = page.locator('[data-prueba="contadores-clientes"]')
-    await expect(contadores).toBeVisible()
-
-    // «Suspendidos» filtra por estado y queda marcado; otro clic lo quita.
-    const suspendidos = contadores.locator('[data-contador="cortados"]')
-    await suspendidos.click()
-    await expect(page).toHaveURL(/estado=suspendido/)
-    await expect(suspendidos).toHaveAttribute('aria-pressed', 'true')
-    await suspendidos.click()
-    await expect(page).toHaveURL(/\/clientes$/)
-
-    // «Al día» manda con_deuda_vencida=false (`al_dia=1` en la URL).
-    await contadores.locator('[data-contador="al_dia"]').click()
-    await expect(page).toHaveURL(/al_dia=1/)
-    // Teléfono: los accesos rápidos van plegados en «Filtros (n)» (decisión del PM del 16 dic).
-    const filtrosTelefono = page.locator('[data-prueba="filtros-telefono"]')
-    if (await filtrosTelefono.isVisible()) {
-        await filtrosTelefono.click()
+    // Recomendación 8 del PM (16 dic): las tarjetas de arriba se quitaron; las pestañas son los atajos.
+    await expect(page.locator('[data-prueba="contadores-clientes"]')).toHaveCount(0)
+    if (page.viewportSize()!.width >= 640) {
+        const pestanas = page.locator('[data-prueba="pestanas-clientes"]')
+        const suspendidos = pestanas.locator('[data-acceso="cortados"]')
+        await suspendidos.click()
+        await expect(page).toHaveURL(/estado=suspendido/)
+        await expect(suspendidos).toHaveAttribute('aria-pressed', 'true')
+        // «Al día» manda con_deuda_vencida=false (`al_dia=1` en la URL).
+        await pestanas.locator('[data-acceso="al_dia"]').click()
+        await expect(page).toHaveURL(/al_dia=1/)
+        await expect(page).not.toHaveURL(/estado=/)
+        await pestanas.locator('[data-acceso="todos"]').click()
+        await expect(page).toHaveURL(/\/clientes$/)
     }
-    await page.locator('#lista-fija-accesos').getByRole('button', { name: 'Todos', exact: true }).click()
-    await expect(page).toHaveURL(/\/clientes$/)
+    else {
+        // Teléfono: las pestañas van en la hoja de filtros («Facturas vencidas»).
+        await page.locator('[data-prueba="filtros-telefono"]').click()
+        const hoja = page.getByRole('dialog', { name: 'Búsqueda avanzada' })
+        await hoja.getByRole('radiogroup', { name: 'Facturas vencidas' }).getByRole('radio', { name: 'Al día' }).click()
+        await hoja.locator('[data-prueba="avanzada-ver"]').click()
+        await expect(page).toHaveURL(/al_dia=1/)
+        await page.goto('/clientes')
+    }
 
     // Vista rápida: clic en la fila (fuera del nombre) y se cierra con Esc.
     await page.getByLabel(/Buscar clientes/).fill('Juan Carlos')

@@ -100,7 +100,7 @@ test('IPTV con Nodo: alta con el acceso a la TV y la vista rápida con «Ver con
     await botonAgregar(page, telefono).click({ timeout: 60_000 })
     const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
     await elegirTipoYPlan(page, /TV Básica/, 'IPTV')
-    await expect(alta.locator('[data-prueba="plan-sin-nodo"]')).toContainText('Aún no está en Nodo')
+    await expect(alta.locator('[data-prueba="plan-sin-nodo"]').filter({ hasText: 'Aún no está en Nodo' }).first()).toBeVisible()
     const usuario = alta.locator('[data-prueba="alta-iptv-usuario"] input, input[data-prueba="alta-iptv-usuario"]').first()
     await expect(usuario).not.toHaveValue('')
     await capturar(page, 'alta-iptv')

@@ -1,6 +1,6 @@
 import { PERFILES_SENAL, TECNOLOGIAS_SENAL } from '#integraciones/equipos/limites_senal'
 import vine from '@vinejs/vine'
-import { dinero, idEntidad, instanteIso } from '#shared/validadores'
+import { credencialesIptvIris, dinero, idEntidad, instanteIso } from '#shared/validadores'
 import { reglasPaginacion } from '#shared/paginacion'
 
 /**
@@ -49,6 +49,7 @@ export const aprovisionarValidator = vine.compile(
             .nullable()
             .optional(),
         wifi: vine.object({ ssid: ssid(), clave: clave() }).nullable().optional(),
+        iptv: credencialesIptvIris(),
         tecnico: vine
             .object({ id_externo: textoCorto(100).minLength(1) })
             .nullable()
@@ -58,6 +59,13 @@ export const aprovisionarValidator = vine.compile(
             .nullable()
             .optional(),
         origen_id: textoCorto(100).minLength(1).nullable().optional(),
+    }),
+)
+
+/** `POST /aprovisionamientos/:id/reintentar-iptv` (0.17.0): solo el paso Nodo. */
+export const reintentarPasoIptvValidator = vine.compile(
+    vine.object({
+        iptv: credencialesIptvIris(),
     }),
 )
 
@@ -526,6 +534,21 @@ export const crearModeloCatvValidator = vine.compile(vine.object(camposModeloCat
 
 export const editarModeloCatvValidator = vine.compile(
     vine.object({ version: vine.number().withoutDecimals().min(1), ...camposModeloCatv }),
+)
+
+/** ◆7: probar una ruta sin guardarla (modelo, ruta, valores y tipo en el cuerpo). */
+export const probarRutaCatvValidator = vine.compile(
+    vine.object({
+        modelo: camposModeloCatv.modelo,
+        ruta: camposModeloCatv.ruta,
+        valor_encendido: camposModeloCatv.valor_encendido,
+        valor_apagado: camposModeloCatv.valor_apagado,
+        tipo_valor: camposModeloCatv.tipo_valor,
+        servicio_id: idEntidad().nullable().optional().meta({
+            description:
+                'Servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo; sin él, se lee lo que el ACS guarda de un equipo de esa clase',
+        }),
+    }),
 )
 
 export const probarModeloCatvValidator = vine.compile(

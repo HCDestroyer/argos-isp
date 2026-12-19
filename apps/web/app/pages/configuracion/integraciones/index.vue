@@ -10,7 +10,7 @@ import type { Problem } from '@argosisp/contracts'
  * vuelven y «Probar conexión» de verdad. Cada lectura va por separado: si una falla, las otras se ven
  * igual.
  */
-definePageMeta({ permiso: ['horus.ver', 'iris.ver', 'smartolt.ver', 'acs.ver'] })
+definePageMeta({ permiso: ['horus.ver', 'iris.ver', 'smartolt.ver', 'acs.ver', 'nodo.ver'] })
 
 useHead({ title: 'Integraciones · ArgosIsp' })
 
@@ -62,13 +62,13 @@ const avisoReconexionTarjeta = computed(() => (conectorIris.value ? avisoReconex
 const textoDesconexionTarjeta = computed(() => (avisoCanjeTarjeta.value?.estado === 'desconectado' ? textoDesconexionIris(avisoCanjeTarjeta.value) : null))
 
 watch(useEmpresaActiva().empresaId, () => {
-    if (puede(['smartolt.ver', 'acs.ver'])) {
+    if (puede(['smartolt.ver', 'acs.ver', 'nodo.ver'])) {
         void resumen.cargarEquipos()
     }
 })
 
 onMounted(() => {
-    if (puede(['smartolt.ver', 'acs.ver'])) {
+    if (puede(['smartolt.ver', 'acs.ver', 'nodo.ver'])) {
         void resumen.cargarEquipos()
     }
     if (puede('fel.ver')) {
@@ -338,6 +338,37 @@ onMounted(() => {
                     data-prueba="tarjeta-acs"
                     @cambio="config => resumen.acs.value = config"
                 />
+
+                <ConfiguracionBloque
+                    v-if="ver === 'nodo' && puede('nodo.ver')"
+                    titulo="Nodo (IPTV)"
+                    descripcion="La plataforma de TV por internet: Argos le manda los abonados, su estado, su usuario y contraseña de TV y los planes. Es de cada empresa."
+                    icono="i-lucide-tv"
+                    data-prueba="tarjeta-nodo"
+                >
+                    <div
+                        v-if="resumen.nodo.value"
+                        class="flex flex-wrap items-center gap-2"
+                    >
+                        <UBadge
+                            :label="ESTADOS_CONECTOR_NODO[claseConectorNodo(resumen.nodo.value)].etiqueta"
+                            :icon="ESTADOS_CONECTOR_NODO[claseConectorNodo(resumen.nodo.value)].icono"
+                            :color="ESTADOS_CONECTOR_NODO[claseConectorNodo(resumen.nodo.value)].color"
+                            variant="subtle"
+                        />
+                        <span
+                            v-if="porRevisarNodo(resumen.nodo.value)"
+                            class="text-sm text-error"
+                        >{{ porRevisarNodo(resumen.nodo.value) }} por revisar</span>
+                    </div>
+                    <UButton
+                        to="/configuracion/integraciones/nodo"
+                        label="Abrir la configuración"
+                        icon="i-lucide-settings-2"
+                        class="glow-brand self-start"
+                        data-prueba="configurar-nodo"
+                    />
+                </ConfiguracionBloque>
 
                 <ConfiguracionBloque
                     v-if="ver === 'mcp'"

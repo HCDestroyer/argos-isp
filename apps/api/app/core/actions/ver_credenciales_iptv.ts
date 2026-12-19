@@ -7,7 +7,7 @@ export interface CredencialesIptvServicio {
     usuario: string
     /** null si el abonado se ligó desde Nodo y la contraseña se puso allí (Argos no la conoce) */
     contrasena: string | null
-    origen_contrasena: 'argos' | 'nodo'
+    origen_contrasena: 'argos' | 'nodo' | 'iris'
 }
 
 /**

@@ -134,6 +134,12 @@ export interface DefinicionRuta<
      * («Este cobro todavía se está registrando…»). Por defecto los generales; el `type` no cambia.
      */
     textosIdempotencia?: TextosIdempotencia
+    /**
+     * La misma `Idempotency-Key` con otro cuerpo responde `409 clave_reutilizada` (y no `422
+     * idempotency_key_reutilizada`) cuando esta función dice que sí para el cuerpo de la petición. Las
+     * rutas firmadas de Nodo siempre; `aprovisionar` de Iris solo con `iptv` (0.17.0, `contratos/nodo-iptv.md` §7).
+     */
+    reutilizada409Si?: (cuerpo: unknown) => boolean
     /** la edición exige `version` y puede responder 409 */
     versionada?: boolean
     /**

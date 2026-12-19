@@ -315,11 +315,89 @@ export function vistaModeloCatv(f: FilaModeloCatv): VistaModeloCatv {
     }
 }
 
-/** Los modelos con ruta TR-069 del CATV de la empresa, por nombre. */
-export async function modelosCatvDeEmpresa(empresaId: number): Promise<VistaModeloCatv[]> {
+/**
+ * Modelo de la ONU de un equipo en SQL (alias `e` de `integraciones.equipos_servicio`), en minúsculas:
+ * el tipo que dijo SmartOLT o el modelo guardado (clase de producto del ACS), igual que `resolverViaCatv`.
+ */
+export const SQL_MODELO_EQUIPO = `lower(btrim(coalesce(e.smartolt_onu_tipo, e.modelo)))`
+
+/** Plan con el componente `cable` en SQL (alias `p`): tipo `cable` o `mixto` con `cable` (`capacidadesDe`). */
+export const SQL_PLAN_CON_CABLE = `(p.tipo_servicio = 'cable' OR (p.tipo_servicio = 'mixto' AND 'cable' = ANY(p.componentes)))`
+
+/**
+ * Servicios de cable (con el componente `cable`, no retirados) de la empresa por modelo de ONU, en
+ * minúsculas (◆8 del diseño «Configuración de TV»: «lo usan N servicios»).
+ */
+export async function serviciosCablePorModelo(
+    empresaId: number,
+    cliente: QueryClientContract = db.connection(),
+): Promise<Map<string, number>> {
+    const filas = (await cliente
+        .from('integraciones.equipos_servicio as e')
+        .join('core.servicios as s', 's.id', 'e.servicio_id')
+        .join('network.planes as p', 'p.id', 's.plan_id')
+        .where('s.empresa_id', empresaId)
+        .whereNot('s.estado', 'retirado')
+        .whereRaw(SQL_PLAN_CON_CABLE)
+        .whereRaw(`${SQL_MODELO_EQUIPO} <> ''`)
+        .groupByRaw(SQL_MODELO_EQUIPO)
+        .select(cliente.raw(`${SQL_MODELO_EQUIPO} AS modelo`))
+        .count('* as total')) as Array<{ modelo: string; total: string | number }>
+    return new Map(filas.map((f) => [f.modelo, Number(f.total)]))
+}
+
+export interface VistaModeloCatvConUso extends VistaModeloCatv {
+    /** servicios de cable no retirados de la empresa con una ONU de este modelo (los que se cortan con la ruta) */
+    servicios_cable: number
+}
+
+/** Los modelos con ruta TR-069 del CATV de la empresa, por nombre, con cuántos servicios de cable lo usan. */
+export async function modelosCatvDeEmpresa(empresaId: number): Promise<VistaModeloCatvConUso[]> {
     const filas = (await db
         .from(TABLA_MODELOS_CATV)
         .where('empresa_id', empresaId)
         .orderByRaw('lower(modelo)')) as FilaModeloCatv[]
-    return filas.map(vistaModeloCatv)
+    const uso = await serviciosCablePorModelo(empresaId)
+    return filas.map((f) => ({
+        ...vistaModeloCatv(f),
+        servicios_cable: uso.get(f.modelo.trim().toLowerCase()) ?? 0,
+    }))
+}
+
+export interface ModeloVistoAcs {
+    /** clase de producto (`_ProductClass`) tal como la informa el ACS */
+    modelo: string
+    fabricante: string | null
+    /** equipos de esa clase en el ACS (de la muestra leída) */
+    equipos: number
+    /** servicios de cable no retirados de la empresa con una ONU de ese modelo */
+    servicios_cable: number
+}
+
+/**
+ * Modelos que el ACS conoce y aún no tienen ruta del CATV en la empresa (◆9, pregunta 12): las clases de
+ * producto de los equipos del ACS menos las que ya están en `acs_modelos_catv` (sin mayúsculas). Los
+ * que más servicios de cable tienen van primero. `truncado`: el ACS tiene más equipos que la muestra.
+ */
+export async function modelosVistosSinRuta(
+    empresaId: number,
+    clases: Array<{ modelo: string; fabricante: string | null; equipos: number }>,
+): Promise<ModeloVistoAcs[]> {
+    const conRuta = new Set(
+        (
+            (await db.from(TABLA_MODELOS_CATV).where('empresa_id', empresaId).select('modelo')) as Array<{
+                modelo: string
+            }>
+        ).map((f) => f.modelo.trim().toLowerCase()),
+    )
+    const uso = await serviciosCablePorModelo(empresaId)
+    return clases
+        .filter((c) => !conRuta.has(c.modelo.trim().toLowerCase()))
+        .map((c) => ({ ...c, servicios_cable: uso.get(c.modelo.trim().toLowerCase()) ?? 0 }))
+        .toSorted(
+            (a, b) =>
+                b.servicios_cable - a.servicios_cable ||
+                b.equipos - a.equipos ||
+                a.modelo.localeCompare(b.modelo),
+        )
 }

@@ -436,6 +436,12 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // `pagos.ver` y `routers.ver` (`verPagos` y `verRed` en la página), y desde ahí enlazan a sus secciones.
     'InicioUltimosPagos.vue': { permisos: ['pagos.ver'], desde: ['pages/index.vue'] },
     'InicioSaludRouters.vue': { permisos: ['routers.ver'], desde: ['pages/index.vue'] },
+    // Pagos (tableros Pagos1216*): la vista rápida y las ventanas de acciones solo se montan en la lista
+    // y la ficha de pagos, que exigen `pagos.ver` para leer el pago; cada acción comprueba el suyo con `puede()`.
+    'PagoVistaRapida.vue': { permisos: ['pagos.ver'], desde: ['pages/pagos/index.vue'] },
+    'PagoAccionesModales.vue': { permisos: ['pagos.ver'], desde: ['pages/pagos/index.vue', 'pages/pagos/[id]/index.vue'] },
+    // Fiscal › «Por certificar»: la pestaña solo existe con `fel.ver` (el tablero fiscal lo comprueba).
+    'FelPorCertificar.vue': { permisos: ['fel.ver'], desde: ['pages/fiscal/tablero.vue'] },
 }
 
 describe('semana 3 · ACL por pantalla (revisión estática)', () => {

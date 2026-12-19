@@ -7,7 +7,11 @@
  * Huecos, de arriba abajo:
  * - `#encima`: lo que va sobre la tarjeta (contadores que filtran; después, el panel de búsqueda
  *   avanzada). No se desplaza.
+ * - `#antes`: lo que va antes del buscador en escritorio (pestañas de la lista, tablero
+ *   `Busqueda1216Resultados`). En el teléfono no aparece: va en la hoja de filtros.
  * - `#busqueda`: el buscador. Siempre visible, también en el teléfono.
+ * - `#junto`: lo que va junto al buscador, también en el teléfono («Guardadas», «Búsqueda
+ *   avanzada», el contador).
  * - `#filtros`: accesos rápidos, «Más filtros», «Limpiar». En el teléfono se pliegan en el botón
  *   «Filtros (n)» junto al buscador.
  * - `#panel`: el panel de filtros que abre la pantalla («Más filtros»); se pliega con `#filtros`.
@@ -24,10 +28,21 @@ withDefaults(defineProps<{
     filtrosActivos?: number
     /** Nombre accesible de la zona de búsqueda y filtros. */
     etiqueta?: string
+    /**
+     * Teléfono: «Filtros (n)» abre la hoja de filtros de la pantalla (búsqueda avanzada) en lugar
+     * de desplegar `#filtros` bajo el buscador; `#filtros` queda solo en escritorio.
+     */
+    hojaFiltros?: boolean
 }>(), {
     filtrosActivos: 0,
     etiqueta: 'Buscar y filtrar',
+    hojaFiltros: false,
 })
+
+defineEmits<{
+    /** Con `hojaFiltros`: «Filtros (n)» del teléfono. */
+    abrirFiltros: []
+}>()
 
 /** Teléfono: filtros desplegados bajo el buscador. En escritorio no cambia nada. */
 const filtrosAbiertos = defineModel<boolean>('filtrosAbiertos', { default: false })
@@ -53,12 +68,24 @@ const filtrosAbiertos = defineModel<boolean>('filtrosAbiertos', { default: false
                 data-prueba="lista-fija-barra"
             >
                 <div class="flex flex-wrap items-center gap-2">
-                    <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
-                        <div class="min-w-0 flex-1 sm:flex-initial">
+                    <div
+                        v-if="$slots.antes"
+                        class="hidden shrink-0 items-center gap-1.5 sm:flex"
+                    >
+                        <slot name="antes" />
+                    </div>
+                    <div
+                        class="flex min-w-0 flex-1 items-center gap-2"
+                        :class="[$slots.antes ? '' : 'sm:flex-initial', hojaFiltros ? 'basis-full sm:basis-0' : '']"
+                    >
+                        <div
+                            class="min-w-0 flex-1"
+                            :class="$slots.antes ? '' : 'sm:flex-initial'"
+                        >
                             <slot name="busqueda" />
                         </div>
                         <UButton
-                            v-if="$slots.filtros || $slots.panel"
+                            v-if="($slots.filtros || $slots.panel) && !hojaFiltros"
                             icon="i-lucide-sliders-horizontal"
                             :label="filtrosActivos ? `Filtros (${filtrosActivos})` : 'Filtros'"
                             color="neutral"
@@ -72,10 +99,29 @@ const filtrosAbiertos = defineModel<boolean>('filtrosAbiertos', { default: false
                         />
                     </div>
                     <div
+                        v-if="$slots.junto || hojaFiltros"
+                        class="flex shrink-0 items-center gap-2"
+                        :class="hojaFiltros ? 'w-full sm:w-auto' : ''"
+                    >
+                        <UButton
+                            v-if="hojaFiltros"
+                            icon="i-lucide-sliders-horizontal"
+                            :label="filtrosActivos ? `Filtros (${filtrosActivos})` : 'Filtros'"
+                            :color="filtrosActivos ? 'primary' : 'neutral'"
+                            :variant="filtrosActivos ? 'subtle' : 'outline'"
+                            aria-haspopup="dialog"
+                            size="sm"
+                            class="shrink-0 rounded-full sm:hidden"
+                            data-prueba="filtros-telefono"
+                            @click="$emit('abrirFiltros')"
+                        />
+                        <slot name="junto" />
+                    </div>
+                    <div
                         v-if="$slots.filtros"
                         id="lista-fija-accesos"
                         class="w-full flex-wrap items-center gap-1.5 sm:flex sm:w-auto"
-                        :class="filtrosAbiertos ? 'flex' : 'hidden'"
+                        :class="filtrosAbiertos && !hojaFiltros ? 'flex' : 'hidden'"
                         data-prueba="lista-fija-filtros"
                     >
                         <slot name="filtros" />

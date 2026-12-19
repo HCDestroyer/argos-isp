@@ -55,6 +55,7 @@ import AsignarPerfilFiscal from '#billing/actions/asignar_perfil_fiscal'
 import { simularRetenciones, vistaPerfilFiscal } from '#billing/perfil_fiscal'
 import { exigirContactoIris } from '#billing/contacto_iris'
 import cobranza from '#start/routes/cobranza'
+import iptvEstadoCuenta from '#start/routes/iptv_estado_cuenta'
 import pagosComprobantes from '#start/routes/pagos_comprobantes'
 import { ComprobanteAprobado } from '#billing/esquemas_cobro'
 
@@ -2522,4 +2523,5 @@ export default [
     ...catalogosCargo,
     ...estadoCuenta,
     ...cobranza,
+    ...iptvEstadoCuenta,
 ]

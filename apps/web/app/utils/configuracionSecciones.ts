@@ -162,7 +162,7 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
         paginas: [
             // Avisos (PM, 13 dic 2026): junta «Canales de aviso» y «Plantillas de avisos»; conserva el id de la primera.
             { id: 'notificaciones', etiqueta: 'Avisos', descripcion: 'Correo, Telegram y WhatsApp por Iris: canales, textos de cada aviso, recordatorios de pago y registro de envíos', icono: 'i-lucide-bell', ruta: '/configuracion/avisos', permiso: ['notificaciones.ver', 'notificaciones.ver_plantillas_iris'], palabras: 'correo, SMTP, Telegram, WhatsApp, plantillas, plantillas de WhatsApp, textos del correo, recordatorios, envíos, alertas, contabilidad', destacada: 'Nuevo', tambien: /^\/(configuracion\/(notificaciones|plantillas-whatsapp)|notificaciones)\/?$/ },
-            { id: 'integraciones', etiqueta: 'Integraciones', descripcion: 'Iris, Horus Flow, SmartOLT (sus instancias y OLT) y el ACS de cada empresa: conexión y credenciales', icono: 'i-lucide-blocks', ruta: '/configuracion/integraciones', permiso: ['horus.ver', 'iris.ver', 'smartolt.ver', 'acs.ver'], palabras: 'Iris, Horus, SmartOLT, OLT, ONU, GenieACS, ACS, Wi-Fi', tambien: /^\/configuracion\/integraciones\// },
+            { id: 'integraciones', etiqueta: 'Integraciones', descripcion: 'Iris, Horus Flow, SmartOLT (sus instancias y OLT) y el ACS de cada empresa: conexión y credenciales', icono: 'i-lucide-blocks', ruta: '/configuracion/integraciones', permiso: ['horus.ver', 'iris.ver', 'smartolt.ver', 'acs.ver', 'nodo.ver'], palabras: 'Iris, Horus, SmartOLT, OLT, ONU, GenieACS, ACS, Wi-Fi, Nodo, IPTV, TV, cable, CATV', tambien: /^\/configuracion\/integraciones\// },
         ],
     },
     {

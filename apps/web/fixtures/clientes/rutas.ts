@@ -16,6 +16,7 @@ import {
     normalizar,
     numeroQuery,
     paginar,
+    problema,
     problemaTipado,
     registrarAccion,
     usuariosPorToken,
@@ -211,18 +212,161 @@ function responsableInvalido(message: string) {
     return datosInvalidos([{ field: 'responsable_id', message, rule: 'responsable_pago' }])
 }
 
-/** Igual que la API: nombre, NIT/CUI, teléfono, móvil, user_ppp o IP de alguno de sus servicios. */
-function coincide(cliente: Cliente, q: string): boolean {
-    const texto = normalizar(q.trim())
-    if (!texto) {
-        return true
+/** Como `textoBusqueda` de la API: sin tildes, minúsculas, ordinales sin sufijo y solo letras y dígitos. */
+function textoBusqueda(valor: string | null | undefined): string {
+    return (valor ?? '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/(\d+)(ta|to|ra|ro|da|do|va|vo|na|no|ma|mo|a|o)\b\.?/g, '$1')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+}
+
+/** Todas las palabras de la búsqueda están en el texto (por partes, como `palabrasDireccion`). */
+function contienePalabras(texto: string | null | undefined, busqueda: string): boolean {
+    const palabras = textoBusqueda(busqueda).split(' ').filter(Boolean)
+    const base = textoBusqueda(texto)
+    return palabras.length > 0 && palabras.every(p => base.includes(p))
+}
+
+type Coincidencia = Schema<'CoincidenciaCliente'>
+
+/** Número de factura o recibo escrito en la caja (`interpretarDocumento` de la API, simplificado). */
+interface NumeroDocumento {
+    numero: number | null
+    serie: string | null
+    uuid: string | null
+    recibo: number | null
+    interno: number | null
+}
+
+function interpretarDocumento(q: string): NumeroDocumento | null {
+    const t = q.trim().toUpperCase()
+    if (/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(t)) {
+        return { numero: null, serie: null, uuid: t, recibo: null, interno: null }
     }
-    const campos = [cliente.nombre, cliente.nit_cui, cliente.telefono, cliente.movil]
-    if (campos.some(campo => normalizar(campo).includes(texto))) {
-        return true
+    const interno = /^#(\d{1,12})$/.exec(t)
+    if (interno) {
+        return { numero: null, serie: null, uuid: null, recibo: null, interno: Number(interno[1]) }
     }
-    return bd.servicios.some(servicio => servicio.cliente_id === cliente.id
-        && (normalizar(servicio.user_ppp).includes(texto) || servicio.ipv4 === q.trim()))
+    const recibo = /^R-?0*(\d{1,12})$/.exec(t)
+    if (recibo) {
+        return { numero: null, serie: null, uuid: null, recibo: Number(recibo[1]), interno: null }
+    }
+    // Serie y número: «A-4512», «FAC-A 004512», «A8723B3D 2426348482»; o la serie pegada en letras («A4512»).
+    const factura = /^(?:FAC-?)?([A-Z0-9]{1,10})[-\s]+0*(\d{1,12})$/.exec(t) ?? /^(?:FAC-?)?([A-Z]{1,4})0*(\d{1,12})$/.exec(t)
+    if (factura) {
+        return { numero: Number(factura[2]), serie: factura[1] ?? null, uuid: null, recibo: null, interno: null }
+    }
+    const solo = /^0*(\d{1,12})$/.exec(t)
+    if (solo) {
+        const numero = Number(solo[1])
+        return { numero, serie: null, uuid: null, recibo: numero, interno: null }
+    }
+    return null
+}
+
+/** Número que muestra la API (`NUMERO_FACTURA`): serie y número del DTE, o `#id` sin DTE. */
+function numeroFactura(f: Schema<'Factura'>): string {
+    return f.fel_serie && f.fel_numero ? `${f.fel_serie} ${f.fel_numero.padStart(6, '0')}` : `#${f.id}`
+}
+
+function facturasDelNumero(doc: NumeroDocumento, empresas: number[] | null): Schema<'Factura'>[] {
+    return bd.facturas.filter((f) => {
+        if (empresas !== null && !empresas.includes(f.empresa_id ?? 1)) {
+            return false
+        }
+        if (doc.uuid) {
+            return (f.fel_uuid ?? '').toUpperCase() === doc.uuid
+        }
+        if (doc.interno !== null) {
+            return f.id === doc.interno
+        }
+        if (doc.numero === null) {
+            return false
+        }
+        const porDte = f.fel_numero !== null && Number(f.fel_numero) === doc.numero && (!doc.serie || (f.fel_serie ?? '').toUpperCase() === doc.serie)
+        return porDte || (!doc.serie && f.id_externo === String(doc.numero))
+    })
+}
+
+function recibosDelNumero(doc: NumeroDocumento, empresas: number[] | null): Schema<'Pago'>[] {
+    if (doc.recibo === null) {
+        return []
+    }
+    return bd.pagos.filter(p => p.recibo_numero === doc.recibo && (empresas === null || empresas.includes(p.empresa_id ?? 1)))
+}
+
+/**
+ * Por qué coincidió (búsqueda avanzada, 16 dic): como `coincidenciasClientes` de la API. Nombre,
+ * código, correo, NIT/CUI (`***`), teléfono, dirección y referencia del cliente y de sus servicios
+ * (sin tildes y por partes), user_ppp, factura y recibo.
+ */
+function coincidencias(cliente: Cliente, q: string, permisos: string[], empresas: number[] | null): Coincidencia[] {
+    const t = q.trim()
+    if (!t) {
+        return []
+    }
+    const n = normalizar(t)
+    const lista: Coincidencia[] = []
+    const poner = (c: Omit<Coincidencia, 'servicio_id' | 'factura_id'> & Partial<Pick<Coincidencia, 'servicio_id' | 'factura_id'>>) => {
+        lista.push({ servicio_id: null, factura_id: null, ...c })
+    }
+    if (normalizar(cliente.codigo).includes(n)) {
+        poner({ campo: 'codigo', etiqueta: 'Código', texto: cliente.codigo })
+    }
+    if (normalizar(cliente.nombre).includes(n)) {
+        poner({ campo: 'nombre', etiqueta: 'Nombre', texto: cliente.nombre })
+    }
+    if (cliente.email && normalizar(cliente.email).includes(n)) {
+        poner({ campo: 'email', etiqueta: 'Correo', texto: cliente.email })
+    }
+    if (cliente.nit_cui && normalizar(cliente.nit_cui).replace(/[\s-]/g, '') === n.replace(/[\s-]/g, '')) {
+        poner({ campo: 'nit_cui', etiqueta: 'NIT/CUI', texto: '***' })
+    }
+    const digitos = t.replace(/\D/g, '')
+    if (digitos.length >= 4) {
+        if (cliente.telefono && cliente.telefono.replace(/\D/g, '').includes(digitos)) {
+            poner({ campo: 'telefono', etiqueta: 'Teléfono', texto: cliente.telefono })
+        }
+        if (cliente.movil && cliente.movil.replace(/\D/g, '').includes(digitos)) {
+            poner({ campo: 'movil', etiqueta: 'Móvil', texto: cliente.movil })
+        }
+    }
+    if (contienePalabras(cliente.direccion, t)) {
+        poner({ campo: 'direccion', etiqueta: 'Dirección', texto: cliente.direccion ?? '' })
+    }
+    if (contienePalabras(cliente.referencia, t)) {
+        poner({ campo: 'referencia', etiqueta: 'Referencia', texto: cliente.referencia ?? '' })
+    }
+    for (const s of bd.servicios.filter(x => x.cliente_id === cliente.id && (empresas === null || empresas.includes(x.empresa_id)))) {
+        const base = { etiqueta: `Servicio ${s.codigo ?? s.id}`, servicio_id: s.id }
+        if (contienePalabras(s.direccion, t)) {
+            poner({ ...base, campo: 'servicio_direccion', texto: s.direccion ?? '' })
+        }
+        if (contienePalabras(s.referencia, t)) {
+            poner({ ...base, campo: 'servicio_referencia', texto: s.referencia ?? '' })
+        }
+        if (s.user_ppp && normalizar(s.user_ppp).includes(n)) {
+            poner({ ...base, campo: 'user_ppp', texto: s.user_ppp })
+        }
+        if (s.ipv4 === t) {
+            poner({ ...base, campo: 'ip', texto: t })
+        }
+    }
+    const doc = interpretarDocumento(t)
+    if (doc && permisos.includes('facturas.ver')) {
+        for (const f of facturasDelNumero(doc, empresas).filter(x => x.cliente_id === cliente.id)) {
+            poner({ campo: 'factura', etiqueta: 'Factura', texto: numeroFactura(f), factura_id: f.id })
+        }
+    }
+    if (doc && permisos.includes('pagos.ver')) {
+        for (const p of recibosDelNumero(doc, empresas).filter(x => x.cliente_id === cliente.id)) {
+            poner({ campo: 'recibo', etiqueta: 'Recibo', texto: `Recibo #${p.recibo_numero}` })
+        }
+    }
+    return lista
 }
 
 /** `true`/`false` de un query param booleano, o `undefined` si no viene. */
@@ -234,19 +378,70 @@ function banderaQuery(solicitud: SolicitudFixture, nombre: string): boolean | un
     return valor === 'false' || valor === '0' ? false : undefined
 }
 
+/** Valores de un parámetro que se repite (`zonas=1&zonas=2`) más el de un solo valor. */
+function variosQuery(solicitud: SolicitudFixture, varios: string, uno?: string): string[] {
+    return [...solicitud.query.getAll(varios), ...(uno ? solicitud.query.getAll(uno) : [])].filter(Boolean)
+}
+
+const HOY_GT = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
+
+/** Saldo del auxiliar y días de la factura vencida pendiente más vieja (lo de la fila nueva). */
+function cuentaDeFila(cliente: Cliente, permisos: string[]): Pick<Cliente, 'saldo' | 'deuda_dias'> {
+    if (!permisos.includes('clientes.estado_cuenta')) {
+        return { saldo: null, deuda_dias: null }
+    }
+    const saldo = estadoCuentaDe(cliente.id).saldo
+    const vencidas = bd.facturas.filter(f => f.cliente_id === cliente.id && f.estado === 'vencida')
+    const vieja = vencidas.map(f => f.vence_en.slice(0, 10)).sort()[0]
+    const deuda = vieja ? Math.max(0, Math.round((Date.parse(HOY_GT()) - Date.parse(vieja)) / 86_400_000)) : null
+    return { saldo, deuda_dias: deuda }
+}
+
+function resumenServicios(cliente: Cliente, empresas: number[] | null): NonNullable<Cliente['servicios_resumen']> {
+    const resumen = { pendiente_instalacion: 0, activo: 0, limitado: 0, suspendido: 0, retirado: 0 }
+    for (const s of bd.servicios) {
+        if (s.cliente_id === cliente.id && (empresas === null || empresas.includes(s.empresa_id))) {
+            resumen[s.estado] += 1
+        }
+    }
+    return resumen
+}
+
+/** Método más usado en sus pagos no anulados de los últimos 12 meses (respuesta 4 del PM). */
+function metodoHabitual(clienteId: number): string | null {
+    const desde = Date.now() - 365 * 86_400_000
+    const cuenta = new Map<string, number>()
+    for (const p of bd.pagos) {
+        if (p.cliente_id === clienteId && p.estado !== 'anulado' && Date.parse(p.created_at) >= desde) {
+            cuenta.set(p.metodo, (cuenta.get(p.metodo) ?? 0) + 1)
+        }
+    }
+    return [...cuenta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
 /**
- * Igual que `aplicarFiltrosAvanzados` de la API: estado, router y plan sobre el MISMO servicio;
- * deuda = alguna factura `vencida`; promesa = algún servicio con promesa activa.
+ * Igual que `aplicarFiltrosAvanzados` de la API: estado, router, plan, tipo y alta sobre el MISMO
+ * servicio; deuda = alguna factura `vencida`; promesa = algún servicio con promesa activa; y los
+ * criterios nuevos de la búsqueda avanzada (todos a la vez; dentro de uno, cualquiera de sus valores).
  */
-function cumpleFiltrosAvanzados(cliente: Cliente, solicitud: SolicitudFixture): boolean {
-    const estado = solicitud.query.get('estado_servicio')
+function cumpleFiltrosAvanzados(cliente: Cliente, solicitud: SolicitudFixture, fila: Pick<Cliente, 'saldo' | 'deuda_dias'>): boolean {
+    const estados = variosQuery(solicitud, 'estados_servicio', 'estado_servicio')
+    const tipos = variosQuery(solicitud, 'tipos_servicio')
     const router = numeroQuery(solicitud, 'router_id')
     const plan = numeroQuery(solicitud, 'plan_id')
+    const altaDesde = solicitud.query.get('servicio_alta_desde')
+    const altaHasta = solicitud.query.get('servicio_alta_hasta')
     const servicios = bd.servicios.filter(s => s.cliente_id === cliente.id)
-    if (estado || router !== undefined || plan !== undefined) {
-        const alguno = servicios.some(s => (!estado || s.estado === estado)
-            && (router === undefined || s.router_id === router)
-            && (plan === undefined || s.plan_id === plan))
+    if (estados.length || tipos.length || router !== undefined || plan !== undefined || altaDesde || altaHasta) {
+        const alguno = servicios.some((s) => {
+            const alta = (s.instalado_en ?? s.created_at).slice(0, 10)
+            return (!estados.length || estados.includes(s.estado))
+                && (!tipos.length || tipos.includes(s.tipo_servicio ?? 'internet'))
+                && (router === undefined || s.router_id === router)
+                && (plan === undefined || s.plan_id === plan)
+                && (!altaDesde || alta >= altaDesde)
+                && (!altaHasta || alta <= altaHasta)
+        })
         if (!alguno) {
             return false
         }
@@ -261,26 +456,110 @@ function cumpleFiltrosAvanzados(cliente: Cliente, solicitud: SolicitudFixture): 
     }
     // Localización fiscal (A1): NIT/CUI que no pasó la validación al migrar.
     const invalido = banderaQuery(solicitud, 'nit_cui_invalido')
-    return invalido === undefined || (cliente.nit_cui_invalido === true) === invalido
+    if (invalido !== undefined && (cliente.nit_cui_invalido === true) !== invalido) {
+        return false
+    }
+    const direccion = solicitud.query.get('direccion')
+    if (direccion) {
+        const en = solicitud.query.get('direccion_en') ?? 'ambas'
+        const enCliente = en !== 'servicio' && (contienePalabras(cliente.direccion, direccion) || contienePalabras(cliente.referencia, direccion))
+        const enServicio = en !== 'cliente' && servicios.some(s => contienePalabras(s.direccion, direccion) || contienePalabras(s.referencia, direccion))
+        if (!enCliente && !enServicio) {
+            return false
+        }
+    }
+    const zonas = variosQuery(solicitud, 'zonas').map(Number)
+    if (zonas.length && !zonas.includes(cliente.zona_id ?? -1)) {
+        return false
+    }
+    const saldoMin = solicitud.query.get('saldo_min')
+    const saldoMax = solicitud.query.get('saldo_max')
+    const saldo = Number(fila.saldo ?? '0')
+    if ((saldoMin && saldo < Number(saldoMin)) || (saldoMax && saldo > Number(saldoMax))) {
+        return false
+    }
+    const diasMin = numeroQuery(solicitud, 'deuda_dias_min')
+    const diasMax = numeroQuery(solicitud, 'deuda_dias_max')
+    if (diasMin !== undefined || diasMax !== undefined) {
+        const d = fila.deuda_dias
+        if (d === null || d === undefined || (diasMin !== undefined && d < diasMin) || (diasMax !== undefined && d > diasMax)) {
+            return false
+        }
+    }
+    const metodos = variosQuery(solicitud, 'metodos_pago')
+    if (metodos.length && !metodos.includes(metodoHabitual(cliente.id) ?? '')) {
+        return false
+    }
+    const correo = banderaQuery(solicitud, 'con_correo')
+    if (correo !== undefined && Boolean(cliente.email) !== correo) {
+        return false
+    }
+    const telefono = banderaQuery(solicitud, 'con_telefono')
+    if (telefono !== undefined && Boolean(cliente.telefono || cliente.movil) !== telefono) {
+        return false
+    }
+    const desde = solicitud.query.get('cliente_desde')
+    const hasta = solicitud.query.get('cliente_hasta')
+    const creado = cliente.created_at.slice(0, 10)
+    if ((desde && creado < desde) || (hasta && creado > hasta)) {
+        return false
+    }
+    const campo = solicitud.query.get('campo_personalizado')
+    if (campo) {
+        const valor = (cliente.campos_personalizados ?? {})[campo]
+        if (valor === undefined || valor === null || valor === '') {
+            return false
+        }
+        const pedido = solicitud.query.get('campo_valor')
+        if (pedido && String(valor).toLowerCase() !== pedido.toLowerCase()) {
+            return false
+        }
+    }
+    const empresasPedidas = variosQuery(solicitud, 'empresa_id').map(Number)
+    return !empresasPedidas.length || servicios.some(s => empresasPedidas.includes(s.empresa_id))
+}
+
+/**
+ * La búsqueda de `GET /clientes`, `/clientes/contar` y `/clientes/exportar`: mismos filtros, filas
+ * con lo de la búsqueda avanzada (`coincidencias`, `servicios_resumen`, `saldo`, `deuda_dias`) y la
+ * factura exacta cuando el texto es una sola factura.
+ */
+function buscarClientes(solicitud: SolicitudFixture): { filas: Cliente[], facturaExacta: Schema<'FacturaExactaCliente'> | null } {
+    const q = (solicitud.query.get('q') ?? '').trim()
+    const zona = numeroQuery(solicitud, 'zona_id')
+    const responsable = numeroQuery(solicitud, 'responsable_pago_id')
+    const permisos = (solicitud.token ? usuariosPorToken[solicitud.token]?.permisos : undefined) ?? []
+    // Multiempresa (A1): clientes con algún servicio en la empresa, o sin servicios.
+    const empresas = empresasDeLista(solicitud)
+    const filas = bd.clientes
+        .filter((cliente) => {
+            const suyos = bd.servicios.filter(s => s.cliente_id === cliente.id)
+            return empresas === null || !suyos.length || suyos.some(s => empresas.includes(s.empresa_id))
+        })
+        .filter(cliente => zona === undefined || cliente.zona_id === zona)
+        .filter(cliente => responsable === undefined || cliente.responsable_pago_id === responsable)
+        .map((cliente) => {
+            const fila: Cliente = { ...cliente, servicios_resumen: resumenServicios(cliente, empresas), ...cuentaDeFila(cliente, permisos) }
+            if (q) {
+                fila.coincidencias = coincidencias(cliente, q, permisos, empresas)
+            }
+            return fila
+        })
+        .filter(fila => !q || (fila.coincidencias ?? []).length > 0)
+        .filter(fila => cumpleFiltrosAvanzados(fila, solicitud, fila))
+        .sort((a, b) => b.id - a.id)
+    const doc = q ? interpretarDocumento(q) : null
+    const facturas = doc && permisos.includes('facturas.ver') ? facturasDelNumero(doc, empresas) : []
+    const unica = facturas.length === 1 ? facturas[0] : undefined
+    const facturaExacta = unica ? { id: unica.id, numero: numeroFactura(unica), cliente_id: unica.cliente_id } : null
+    return { filas, facturaExacta }
 }
 
 export const rutasClientes: RutasFixture = {
     'GET /api/v1/clientes': conPermiso('clientes.ver', (solicitud) => {
-        const q = solicitud.query.get('q') ?? ''
-        const zona = numeroQuery(solicitud, 'zona_id')
-        const responsable = numeroQuery(solicitud, 'responsable_pago_id')
-        // Multiempresa (A1): clientes con algún servicio en la empresa, o sin servicios.
-        const empresas = empresasDeLista(solicitud)
-        const filas = bd.clientes
-            .filter((cliente) => {
-                const suyos = bd.servicios.filter(s => s.cliente_id === cliente.id)
-                return empresas === null || !suyos.length || suyos.some(s => empresas.includes(s.empresa_id))
-            })
-            .filter(cliente => zona === undefined || cliente.zona_id === zona)
-            .filter(cliente => responsable === undefined || cliente.responsable_pago_id === responsable)
-            .filter(cliente => coincide(cliente, q))
-            .filter(cliente => cumpleFiltrosAvanzados(cliente, solicitud))
-            .sort((a, b) => b.id - a.id)
+        const { filas, facturaExacta } = buscarClientes(solicitud)
+        const primera = !solicitud.query.get('cursor')
+        const extra = solicitud.query.get('q') && primera ? { factura_exacta: facturaExacta } : {}
         if (solicitud.query.get('posibles_duplicados') === 'true') {
             // Como A1 (respuesta 4 del PM): grupos con el mismo DPI o NIT, seguidos; solo lee, nunca une.
             const documento = (c: Schema<'Cliente'>) => (c.nit_cui ?? '').replace(/[\s-]/g, '').toUpperCase()
@@ -298,9 +577,62 @@ export const rutasClientes: RutasFixture = {
                     return { ...c, duplicado: { grupo_id: ids[0] ?? c.id, clientes: ids } }
                 })
                 .sort((a, b) => a.duplicado.grupo_id - b.duplicado.grupo_id || a.id - b.id)
-            return { status: 200, cuerpo: paginar(conGrupo, solicitud) }
+            const pagina: Schema<'PaginaClientes'> = { ...paginar(conGrupo, solicitud), ...extra }
+            return { status: 200, cuerpo: pagina }
         }
-        return { status: 200, cuerpo: paginar(filas, solicitud) }
+        const pagina: Schema<'PaginaClientes'> = { ...paginar(filas, solicitud), ...extra }
+        return { status: 200, cuerpo: pagina }
+    }),
+
+    /** «Ver 37 clientes»: los mismos filtros sin traer filas (`contarClientes` de A1). */
+    'GET /api/v1/clientes/contar': conPermiso('clientes.ver', (solicitud) => {
+        const sinCuenta = ['saldo_min', 'saldo_max', 'deuda_dias_min', 'deuda_dias_max'].some(p => solicitud.query.has(p))
+        const permisos = (solicitud.token ? usuariosPorToken[solicitud.token]?.permisos : undefined) ?? []
+        if (sinCuenta && !permisos.includes('clientes.estado_cuenta')) {
+            return problema(403, 'Sin permiso', 'Falta el permiso clientes.estado_cuenta.')
+        }
+        let { filas } = buscarClientes(solicitud)
+        if (solicitud.query.get('posibles_duplicados') === 'true') {
+            const documento = (c: Schema<'Cliente'>) => (c.nit_cui ?? '').replace(/[\s-]/g, '').toUpperCase()
+            filas = filas.filter(c => documento(c) && documento(c) !== 'CF' && bd.clientes.filter(o => documento(o) === documento(c)).length > 1)
+        }
+        const conteo: Schema<'ConteoClientes'> = { total: filas.length }
+        return { status: 200, cuerpo: conteo }
+    }),
+
+    /**
+     * Como `ExportarClientes` (A1): CSV con las columnas pedidas (nunca contraseñas PPPoE), queda en
+     * la bitácora con los criterios y el número de filas. En fixtures el XLSX también sale como CSV.
+     */
+    'GET /api/v1/clientes/exportar': conPermiso('clientes.exportar', (solicitud) => {
+        const { filas } = buscarClientes(solicitud)
+        if (filas.length > 20_000) {
+            return problemaTipado(422, 'exportacion_muy_grande', 'Exportación muy grande', 'Son más de 20,000 clientes: afina los criterios.')
+        }
+        const columnas = solicitud.query.getAll('columnas')
+        const elegidas = columnas.length ? columnas : ['codigo', 'nombre', 'telefono', 'direccion', 'zona', 'servicios', 'saldo', 'deuda_dias']
+        const valor = (c: Cliente, columna: string): string => {
+            if (columna === 'zona') {
+                return bd.zonas.find(z => z.id === c.zona_id)?.nombre ?? ''
+            }
+            if (columna === 'servicios') {
+                return Object.entries(c.servicios_resumen ?? {}).filter(([, n]) => n > 0).map(([e, n]) => `${e}: ${n}`).join('; ')
+            }
+            if (columna === 'cliente_desde') {
+                return c.created_at.slice(0, 10)
+            }
+            const dato = (c as unknown as Record<string, unknown>)[columna]
+            return dato === null || dato === undefined ? '' : String(dato)
+        }
+        const csv = [elegidas.join(','), ...filas.map(c => elegidas.map(col => `"${valor(c, col).replace(/"/g, '""')}"`).join(','))].join('\n')
+        const formato = solicitud.query.get('formato') ?? 'xlsx'
+        registrarAccion(solicitud, 'clientes.exportar', { tipo: 'cliente', id: 0 }, { formato, columnas: elegidas, filas: filas.length })
+        return {
+            status: 200,
+            cuerpo: new TextEncoder().encode(csv),
+            contentType: formato === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            headers: { 'Content-Disposition': `attachment; filename="clientes.${formato}"`, 'X-Filas': String(filas.length) },
+        }
     }),
 
     'GET /api/v1/clientes/:id': conPermiso('clientes.ver', (solicitud) => {

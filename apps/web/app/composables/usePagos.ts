@@ -6,6 +6,13 @@ export type EstadoPago = Pago['estado']
 /** Cuerpo exacto de `POST /pagos` según `packages/contracts` (A3). */
 export type DatosPago = paths['/api/v1/pagos']['post']['requestBody']['content']['application/json']
 export type DiferenciaCerrada = Schema<'DiferenciaCerrada'>
+/** `GET /pagos/:id` (#449): el pago con `acciones[]`, `fel_facturas[]` y `documento`. */
+export type PagoDetalle = Schema<'PagoDetalle'>
+export type AccionPago = Schema<'AccionPago'>
+export type FelFacturaPago = NonNullable<PagoDetalle['fel_facturas']>[number]
+export type EntradaHistorialPago = Schema<'EntradaHistorialPago'>
+export type ReimpresionRecibo = Schema<'ReimpresionRecibo'>
+export type FormatoReimpresion = NonNullable<paths['/api/v1/pagos/{id}/recibo/reimpresion']['post']['requestBody']['content']['application/json']['formato']>
 export type FiltrosPagos = Omit<NonNullable<paths['/api/v1/pagos']['get']['parameters']['query']>, 'cursor'>
 
 /** Una parte de un pago que sale de una factura (al saldo a favor o a otra factura). */
@@ -38,7 +45,7 @@ export function usePagos() {
         return resolver(api.GET('/api/v1/cobros/{id}', { params: { path: { id } } }))
     }
 
-    function ver(id: number): Promise<Resultado<Pago>> {
+    function ver(id: number): Promise<Resultado<PagoDetalle>> {
         return resolver(api.GET('/api/v1/pagos/{id}', { params: { path: { id } } }))
     }
 
@@ -54,10 +61,10 @@ export function usePagos() {
      * `POST /pagos/:id/anular` con motivo (`pagos.anular`): la API revierte el asiento, devuelve
      * el saldo a las facturas y vuelve a evaluar los servicios.
      */
-    function anular(id: number, motivo: string, claveIdempotencia: string): Promise<Resultado<Pago>> {
+    function anular(id: number, motivo: string, claveIdempotencia: string, version?: number): Promise<Resultado<Pago>> {
         return resolver(api.POST('/api/v1/pagos/{id}/anular', {
             params: { path: { id }, header: { 'Idempotency-Key': claveIdempotencia } },
-            body: { motivo },
+            body: version === undefined ? { motivo } : { motivo, version },
         }))
     }
 
@@ -110,5 +117,78 @@ export function usePagos() {
         }))
     }
 
-    return { registrar, ver, listar, anular, deFactura, cobro, cerrarDiferencia, desaplicar, reasignar }
+    /**
+     * `POST /pagos/adjuntos` (#460): sube la foto o el PDF del comprobante aparte del cobro, para que
+     * su espera y su «Reintentar» no toquen el pago. Luego se liga con `comprobante_adjunto_id` al
+     * cobrar o con `adjuntarComprobante`. 422 `archivo_tipo_no_permitido` y `archivo_muy_grande`.
+     */
+    function subirAdjunto(archivo: File, opciones: { signal?: AbortSignal } = {}): Promise<Resultado<AdjuntoPago>> {
+        return resolver(api.POST('/api/v1/pagos/adjuntos', {
+            body: { archivo: archivo.name },
+            bodySerializer: () => {
+                const formulario = new FormData()
+                formulario.append('archivo', archivo, archivo.name)
+                return formulario
+            },
+            params: { header: { 'Idempotency-Key': nuevaClaveIdempotencia() } },
+            ...(opciones.signal ? { signal: opciones.signal } : {}),
+        }))
+    }
+
+    /**
+     * `POST /pagos/:id/comprobante` (`pagos.adjuntar_comprobante`): agrega después el comprobante a un
+     * pago sin él. 409 `pago_con_comprobante`, `pago_anulado`, `adjunto_usado`; 422
+     * `comprobante_no_permitido_metodo`, `adjunto_no_encontrado`.
+     */
+    function adjuntarComprobante(id: number, adjuntoId: number, claveIdempotencia: string): Promise<Resultado<Pago>> {
+        return resolver(api.POST('/api/v1/pagos/{id}/comprobante', {
+            params: { path: { id }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: { adjunto_id: adjuntoId },
+        }))
+    }
+
+    /**
+     * `POST /pagos/:id/comprobante/reemplazar` (`pagos.reemplazar_comprobante`) con motivo: el
+     * anterior queda en `comprobantes_anteriores`. 409 `comprobante_cambio` si otra sesión ya lo cambió.
+     */
+    function reemplazarComprobante(id: number, datos: { adjunto_id: number, comprobante_id: number, motivo: string }, claveIdempotencia: string): Promise<Resultado<Pago>> {
+        return resolver(api.POST('/api/v1/pagos/{id}/comprobante/reemplazar', {
+            params: { path: { id }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: datos,
+        }))
+    }
+
+    /**
+     * `GET /pagos/:id/comprobante` (`pagos.ver_comprobante`) como `Blob`: va con la cookie de la API
+     * (otro origen), así que se muestra con una URL de objeto. `comprobanteId` = uno anterior.
+     */
+    async function comprobante(id: number, comprobanteId?: number): Promise<Resultado<Blob>> {
+        const resultado: Resultado<unknown> = await resolver(api.GET('/api/v1/pagos/{id}/comprobante', {
+            params: { path: { id }, query: comprobanteId ? { comprobante_id: comprobanteId } : {} },
+            parseAs: 'blob',
+        }))
+        if (!resultado.ok) {
+            return resultado
+        }
+        const datos = resultado.data
+        return esBlob(datos) ? { ok: true, data: datos } : { ok: false, problema: { type: 'about:blank', title: 'El comprobante no llegó como archivo', status: 500 } }
+    }
+
+    /** `GET /pagos/:id/historial` (`pagos.ver`): qué pasó, quién, desde qué caja y turno y cuándo. */
+    function historial(id: number): Promise<Resultado<Schema<'HistorialPago'>>> {
+        return resolver(api.GET('/api/v1/pagos/{id}/historial', { params: { path: { id } } }))
+    }
+
+    /**
+     * `POST /pagos/:id/recibo/reimpresion` (`pagos.ver`): sin confirmación (no cambia nada); queda en
+     * el historial y la copia sale marcada «REIMPRESIÓN · fecha · usuario».
+     */
+    function reimprimir(id: number, formato: FormatoReimpresion | null = null): Promise<Resultado<ReimpresionRecibo>> {
+        return resolver(api.POST('/api/v1/pagos/{id}/recibo/reimpresion', {
+            params: { path: { id } },
+            body: formato ? { formato } : {},
+        }))
+    }
+
+    return { registrar, ver, listar, anular, deFactura, cobro, cerrarDiferencia, desaplicar, reasignar, subirAdjunto, adjuntarComprobante, reemplazarComprobante, comprobante, historial, reimprimir }
 }

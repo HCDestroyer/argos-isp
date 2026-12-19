@@ -1,5 +1,5 @@
 import type { Problem, Schema } from '@argosisp/contracts'
-import type { RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
+import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { bd } from '../bd'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, numeroQuery, problemaTipado, registrarAccion } from '../comun'
 import { claveGenerada } from './rutas'
@@ -156,41 +156,45 @@ export const rutasIptv: RutasFixture = {
         registrarAccion(solicitud, 'iptv.restablecer_credenciales', { tipo: 'servicio', id: servicio.id }, { contrasena: '***' })
         return { status: 200, cuerpo: fila.iptv }
     })),
+}
 
-    'POST /api/v1/integraciones/nodo/envios/:id/reintentar': conPermiso('nodo.reintentar_envio', conIdempotencia((solicitud) => {
-        const servicio = bd.servicios.find(s => s.nodo?.envio_id === idDe(solicitud))
-        if (!servicio?.nodo) {
-            return noEncontrado('el envío a Nodo')
-        }
-        if ((servicio.nodo.estado !== 'rechazado' && servicio.nodo.estado !== 'fallido') || servicio.nodo.envio_id === null) {
-            return problemaTipado(422, 'envio_no_reintentable', 'Regla de negocio', 'Solo se reintenta un envío rechazado o fallido')
-        }
-        const envioId = servicio.nodo.envio_id
-        const momento = ahora()
-        servicio.nodo = { ...servicio.nodo, estado: 'pendiente', intentos: 0, proximo_intento_en: momento, code: null, detail: null, actualizado_en: momento }
-        registrarAccion(solicitud, 'nodo.reintentar_envio', { tipo: 'envio_nodo', id: envioId }, {})
-        const envio: EnvioNodo = {
-            id: envioId,
-            empresa_id: servicio.empresa_id,
-            operacion: 'abonado_guardar',
-            metodo: 'PUT',
-            ruta: `/abonados/${servicio.id}`,
-            servicio_id: servicio.id,
-            plan_id: servicio.plan_id,
-            version: servicio.version,
-            webhook_id: `fixture-${servicio.nodo.envio_id}`,
-            cuerpo: null,
-            estado: 'pendiente',
-            intentos: 0,
-            proximo_intento_en: momento,
-            ultimo_status: null,
-            ultimo_codigo: null,
-            ultimo_error: null,
-            enviado_en: null,
-            reintentos_manuales: 1,
-            reintentable: false,
-            created_at: momento,
-        }
-        return { status: 200, cuerpo: envio }
-    })),
+/**
+ * Reintentar el envío a Nodo de un servicio (`servicio.nodo.envio_id`): la ruta vive en `tvConfig/rutas.ts`
+ * con la cola de envíos y delega aquí cuando el envío no está en `bd.tv.envios`.
+ */
+export function reintentarEnvioDeServicio(solicitud: SolicitudFixture): RespuestaFixture {
+    const servicio = bd.servicios.find(s => s.nodo?.envio_id === idDe(solicitud))
+    if (!servicio?.nodo) {
+        return noEncontrado('el envío a Nodo')
+    }
+    if ((servicio.nodo.estado !== 'rechazado' && servicio.nodo.estado !== 'fallido') || servicio.nodo.envio_id === null) {
+        return problemaTipado(422, 'envio_no_reintentable', 'Regla de negocio', 'Solo se reintenta un envío rechazado o fallido')
+    }
+    const envioId = servicio.nodo.envio_id
+    const momento = ahora()
+    servicio.nodo = { ...servicio.nodo, estado: 'pendiente', intentos: 0, proximo_intento_en: momento, code: null, detail: null, actualizado_en: momento }
+    registrarAccion(solicitud, 'nodo.reintentar_envio', { tipo: 'envio_nodo', id: envioId }, {})
+    const envio: EnvioNodo = {
+        id: envioId,
+        empresa_id: servicio.empresa_id,
+        operacion: 'abonado_guardar',
+        metodo: 'PUT',
+        ruta: `/abonados/${servicio.id}`,
+        servicio_id: servicio.id,
+        plan_id: servicio.plan_id,
+        version: servicio.version,
+        webhook_id: `fixture-${servicio.nodo.envio_id}`,
+        cuerpo: null,
+        estado: 'pendiente',
+        intentos: 0,
+        proximo_intento_en: momento,
+        ultimo_status: null,
+        ultimo_codigo: null,
+        ultimo_error: null,
+        enviado_en: null,
+        reintentos_manuales: 1,
+        reintentable: false,
+        created_at: momento,
+    }
+    return { status: 200, cuerpo: envio }
 }

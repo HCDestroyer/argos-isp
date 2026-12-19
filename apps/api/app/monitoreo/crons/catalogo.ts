@@ -82,6 +82,12 @@ export interface CronCatalogo {
 }
 
 const GT = (hora: string): Horario => ({ tipo: 'diario', hora })
+
+/** La misma regla que `horaConciliarNodo` de `#integraciones/nodo/cola` (sin importarla: ciclos). */
+function horaConciliarNodo(): string {
+    const valor = process.env.NODO_CONCILIAR_HORA ?? '02:50'
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(valor) ? valor : '02:50'
+}
 const cada = (ms: number) => (): Horario => ({ tipo: 'cada', ms })
 const MIN = 60_000
 const EJECUTAR: Permiso = 'sistema.ejecutar_cron'
@@ -713,6 +719,28 @@ export const CATALOGO_CRONS: readonly CronCatalogo[] = [
         manual: false,
         permisos: [],
         accion: null,
+    },
+    {
+        clave: 'nodo.conciliar',
+        nombre: 'Conciliar con Nodo',
+        modulo: 'integraciones',
+        descripcion:
+            'Compara cada servicio con IPTV con lo que tiene Nodo y reenvía su estado completo donde difiere.',
+        // `NODO_CONCILIAR_HORA` (02:50 de Guatemala por defecto); lo agenda `programarCronsNodo`
+        horario: () => GT(horaConciliarNodo()),
+        proceso: 'nodo:worker',
+        bullmq: { cola: 'nodo', job: 'conciliar' },
+        lock: { tipo: 'postgres', espacio: 4115, nombre: 'conciliar' },
+        manual: true,
+        permisos: [EJECUTAR, 'nodo.conciliar'],
+        accion: 'nodo.conciliar',
+        canalAuditoria: 'cron',
+        contadores: [
+            c('servicio reenviado a Nodo', 'servicios reenviados a Nodo', '[].reenviados'),
+            c('servicio dado de alta', 'servicios dados de alta', '[].creados'),
+            c('lectura fallida', 'lecturas fallidas', '[].fallidos'),
+        ],
+        errores: ['[].error'],
     },
     {
         clave: 'importacion.pendientes',

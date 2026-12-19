@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.4.5** (17 dic 2026; 0.4.5: el cambio de credenciales de TV sale en `servicio.config_cambiada` como `credenciales_iptv`, interno de Argos, sin efecto para Nodo; 0.4.4 fija la conciliación desde Nodo; 0.4.3 fija la respuesta de `estado-cuenta`; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.4.6** (18 dic 2026; 0.4.6: en `estado-cuenta`, `cliente_id` y `empresa_id` van como consulta, y se aclara a dónde lleva `enlace_pago`; 0.4.5: el cambio de credenciales de TV sale en `servicio.config_cambiada` como `credenciales_iptv`, interno de Argos, sin efecto para Nodo; 0.4.4 fija la conciliación desde Nodo; 0.4.3 fija la respuesta de `estado-cuenta`; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -128,6 +128,8 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 - `moneda` es ISO 4217 (`GTQ` hoy). `saldo` es lo que debe el cliente (`"0.00"` si nada; nunca negativo: el saldo a favor no se muestra). `facturas_vencidas` es la lista exacta (puede ir vacía); Argos no manda el alias `facturas`. `vencimiento` es fecha sin hora (zona de Guatemala).
 - `enlace_pago` es `https://` o `null` (sin pasarela). `telefono_soporte` es el de la empresa en Argos (o `null`; entonces Nodo usa el suyo). `generado_en` en UTC.
 - Errores: los mismos de §4.2 (`404 servicio_desconocido`, `422 servicio_sin_iptv`, `422 servicio_no_coincide`, `410 servicio_retirado`) y `429` con `Retry-After`.
+- Como es un GET sin cuerpo, `cliente_id` y `empresa_id` van como consulta opcional (`?cliente_id=&empresa_id=`); si vienen y no coinciden con el servicio, `422 servicio_no_coincide` (0.4.6).
+- `enlace_pago` (0.4.6) lleva al portal del cliente de Argos (`/cuenta`, donde está «Pagar en línea»); el cliente entra con su acceso del portal. Un enlace directo sin inicio de sesión queda para una versión siguiente.
 
 **`POST /iptv/vincular` (0.4.2)**
 - Llamada síncrona: la dispara el operador en el panel de Nodo y no pasa por la cola. Va firmada v1, con Bearer, `X-Empresa-Id` e `Idempotency-Key`.
@@ -214,6 +216,7 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
   - `iris`: Iris las envía por su mensajería. Solo es posible cuando el técnico las escribió en Iris, porque Iris nunca recibe una contraseña generada por Argos;
   - `argos`: notify de Argos las envía por WhatsApp o correo.
   - Dónde vive (A1, 18 dic): `core.iptv_ajustes`, sin fila = `ninguno`. `GET /empresas/:id/iptv` (`empresas.ver`) y `PUT /empresas/:id/iptv` (`empresas.configurar_iptv`, `{ version, entrega_credenciales }`, 409 con otra `version`; 0 = nunca se guardó), con su diff y `iptv.config_cambiada` (solo nombres). Iris lo lee en las `capacidades` de Argos (canje y `GET /integraciones/iris/estado`): `iptv: [{ empresa_id, entrega_credenciales }]`, una fila por empresa del token. Para el aviso «Datos de tu TV», A6 / notify llama `entregaCredencialesIptv(trx, empresaId)` (`#core/iptv_ajustes`).
+- **Hecho en Argos (A1, 18 dic; contrato Iris 0.17.0 §12.2):** paso `iptv` en `POST /servicios/:id/aprovisionar` (y `iptv` en `activar-instalacion`); el alta sale por la cola de A6 y el resultado se lee de esos envíos (entregado → listo; rechazado → `nodo_rechazo` con el `code`; fallido o pendiente más de 10 min → `nodo_no_disponible`); reintento solo del paso con `POST /aprovisionamientos/:id/reintentar-iptv`; `activar-instalacion` con `iptv` crea su propio aprovisionamiento del paso. `core.servicios_iptv.origen_contrasena` vale `iris` cuando la escribió el técnico (`origenContrasenaIptv` de `#core/iptv`): con `entrega_credenciales: iris` y otro origen, el aviso lo manda Argos como `argos`. El `409 clave_reutilizada` aplica cuando el pedido trae `iptv`; sin `iptv` sigue el `422 idempotency_key_reutilizada` del contrato de Iris §3.1.
 - Quien tenga `iptv.ver_credenciales` puede ver la contraseña en la ficha del servicio de Argos, y esa consulta queda auditada.
 
 ## 8. Conciliación

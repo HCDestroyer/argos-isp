@@ -41,7 +41,7 @@ const AGENDAN: Record<string, string> = {
     'commands/horus_worker.ts': 'horus.pendientes',
     'app/integraciones/equipos/cola.ts': 'equipos.pendientes (equipos:worker)',
     'app/importacion/cola_corridas.ts': 'importacion.pendientes (importacion:worker)',
-    'app/integraciones/nodo/cola.ts': 'nodo.pendientes (nodo:worker)',
+    'app/integraciones/nodo/cola.ts': 'nodo.pendientes y nodo.conciliar (nodo:worker)',
     // no es un cron: setInterval por petición que renueva la reserva de Idempotency-Key mientras vive
     'app/middleware/idempotencia_middleware.ts':
         'latido de la reserva de idempotencia (por petición, no es cron)',
