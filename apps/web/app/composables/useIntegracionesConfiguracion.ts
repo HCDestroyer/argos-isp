@@ -24,6 +24,8 @@ export function useIntegracionesConfiguracion() {
     const errorSmartolt = ref(false)
     const acs = shallowRef<ConfigAcs | null>(null)
     const errorAcs = ref(false)
+    const nodo = shallowRef<ConectorNodo | null>(null)
+    const errorNodo = ref(false)
     const proveedores = shallowRef<ProveedorCobro[] | null>(null)
     const problemaProveedores = ref<Problem | null>(null)
 
@@ -64,7 +66,13 @@ export function useIntegracionesConfiguracion() {
         if (empresaId.value === null) {
             smartolt.value = null
             acs.value = null
+            nodo.value = null
             return
+        }
+        if (puede('nodo.ver')) {
+            const r = await useNodo().ver()
+            nodo.value = r.ok ? r.data : null
+            errorNodo.value = !r.ok
         }
         if (puede('smartolt.ver')) {
             const r = await useSmartOlt().listar()
@@ -79,7 +87,7 @@ export function useIntegracionesConfiguracion() {
     }
 
     function cargar() {
-        if (puede(['smartolt.ver', 'acs.ver'])) {
+        if (puede(['smartolt.ver', 'acs.ver', 'nodo.ver'])) {
             void cargarEquipos()
         }
         if (puede('iris.ver')) {
@@ -148,6 +156,15 @@ export function useIntegracionesConfiguracion() {
                     : e ? { etiqueta: e.etiqueta === 'Probado' ? 'Conectado' : e.etiqueta, color: e.color, icono: e.icono, prueba: 'estado-lista-acs' } : null,
             })
         }
+        if (puede('nodo.ver')) {
+            const clase = nodo.value ? claseConectorNodo(nodo.value) : null
+            lista.push({
+                id: 'nodo', nombre: 'Nodo (IPTV)', frase: 'TV por internet: abonados, planes y canales', icono: 'i-lucide-tv', tono: 'tono-marca', to: '/configuracion/integraciones/nodo',
+                estado: errorNodo.value
+                    ? { etiqueta: 'No se pudo leer', color: 'error', icono: 'i-lucide-triangle-alert', prueba: 'estado-lista-nodo' }
+                    : clase ? { ...ESTADOS_CONECTOR_NODO[clase], prueba: 'estado-lista-nodo' } : null,
+            })
+        }
         if (puede('tokens.ver')) {
             lista.push({ id: 'mcp', nombre: 'Asistentes de IA (MCP)', frase: 'Tokens con alcance acotado', icono: 'i-lucide-bot', tono: 'tono-marca', to: '/configuracion/integraciones?ver=mcp', estado: null })
         }
@@ -160,6 +177,6 @@ export function useIntegracionesConfiguracion() {
         iris, problemaIris, cargandoIris, cargarIris,
         fel, problemaFel, cargarFel,
         pasarelas, problemaProveedores, cargarProveedores,
-        smartolt, acs, cargarEquipos,
+        smartolt, acs, nodo, cargarEquipos,
     }
 }

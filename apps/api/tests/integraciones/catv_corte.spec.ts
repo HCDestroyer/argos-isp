@@ -643,4 +643,150 @@ test.group('CATV por SmartOLT y por el ACS (T3b, T3c)', (group) => {
             403,
         )
     })
+
+    test('Configuración de TV: probar una ruta sin guardarla, uso por modelo, modelos sin ruta y servicios por modelo', async ({
+        client,
+        assert,
+    }) => {
+        const base = {
+            modelo: MODELO_ACS,
+            ruta: RUTA,
+            valor_encendido: '1',
+            valor_apagado: '0',
+            tipo_valor: 'xsd:boolean',
+        }
+        const cable = await servicioCable()
+        await conEquipoAcs(cable.id, 'DEV-S')
+        const probar = (cuerpo: object) =>
+            client.post('/api/v1/integraciones/acs/modelos-catv/probar').bearerToken(panel).json(cuerpo)
+
+        // ◆7: sin guardar, lee lo que guarda el ACS de la clase; nada queda en la tabla ni sale un evento
+        const eventosAntes = await db.from('audit.outbox').where('evento', 'equipos.config_cambiada')
+        const prueba = await cuerpoDe(estado(probar(base), 200))
+        assert.include(prueba, { ok: true, valor: 'true', estado: 'encendido', en_vivo: false })
+        assert.equal(prueba.clase_producto, MODELO_ACS)
+        assert.notProperty(prueba, 'modelo')
+        assert.lengthOf(await db.from('integraciones.acs_modelos_catv'), 0)
+        // en vivo: solo getParameterValues, nunca setParameterValues
+        const vivo = await cuerpoDe(estado(probar({ ...base, servicio_id: cable.id }), 200))
+        assert.include(vivo, { ok: true, en_vivo: true, dispositivo: 'DEV-S' })
+        const tareas = acs.de('/devices/DEV-S/tasks').map((p) => (p.json as { name: string }).name)
+        assert.deepEqual([...new Set(tareas)], ['getParameterValues'])
+        assert.equal(parametrosAcs.get('DEV-S'), 'true')
+        const eventosDespues = await db.from('audit.outbox').where('evento', 'equipos.config_cambiada')
+        assert.equal(eventosDespues.length, eventosAntes.length)
+        // auditada con el permiso de probar
+        const auditoria = await db
+            .from('audit.acciones')
+            .where('accion', 'acs.probar_modelo_catv')
+            .orderBy('id', 'desc')
+            .first()
+        assert.equal(auditoria.resultado, 'ok')
+        // ruta inválida, valores iguales y una ruta que el equipo no tiene
+        await estado(probar({ ...base, ruta: 'InternetGatewayDevice.*.Enable' }), 422)
+        await estado(probar({ ...base, valor_apagado: '1' }), 422)
+        const sinParametro = await cuerpoDe(estado(probar({ ...base, ruta: 'Device.X_OTRO.Enable' }), 200))
+        assert.isFalse(sinParametro.ok)
+        assert.match(sinParametro.error, /no informó el parámetro/)
+        // soporte no tiene el permiso de probar
+        const soporte = await usuarioConRoles(['soporte'])
+        await estado(
+            client
+                .post('/api/v1/integraciones/acs/modelos-catv/probar')
+                .bearerToken(soporte.token)
+                .json(base),
+            403,
+        )
+
+        // ◆9: modelos del ACS sin ruta (sin mayúsculas), con sus servicios de cable
+        acs.responder('GET /devices/', (p) => {
+            const proyeccion = p.consulta.get('projection') ?? ''
+            if (proyeccion.startsWith('_deviceId._ProductClass')) {
+                return {
+                    status: 200,
+                    cuerpo: [
+                        { _id: 'a', _deviceId: { _ProductClass: MODELO_ACS, _Manufacturer: 'Huawei' } },
+                        { _id: 'b', _deviceId: { _ProductClass: 'F670L', _Manufacturer: 'ZTE' } },
+                        { _id: 'c', _deviceId: { _ProductClass: 'F670L', _Manufacturer: 'ZTE' } },
+                        { _id: 'd', _deviceId: { _ProductClass: 'EG8145V5', _Manufacturer: 'Huawei' } },
+                        { _id: 'e', _deviceId: {} },
+                    ],
+                }
+            }
+            return { status: 200, cuerpo: [] }
+        })
+        const otro = await servicioCable()
+        await db.table('integraciones.equipos_servicio').insert({
+            servicio_id: otro.id,
+            empresa_id: 1,
+            tipo: 'ont',
+            serie: `ZTEG${otro.id}`,
+            modelo: 'f670l',
+            acs_device_id: 'DEV-F',
+        })
+        const vistos = await cuerpoDe(
+            estado(client.get('/api/v1/integraciones/acs/modelos-vistos').bearerToken(panel), 200),
+        )
+        assert.deepEqual(
+            vistos.data.map((m: any) => [m.modelo, m.equipos, m.servicios_cable]),
+            [
+                ['F670L', 2, 1],
+                [MODELO_ACS, 1, 1],
+                ['EG8145V5', 1, 0],
+            ],
+        )
+        assert.include(vistos, { leidos: 5, truncado: false })
+        // al guardar la ruta del modelo, deja de salir y la lista cuenta sus servicios de cable
+        await estado(
+            client
+                .post('/api/v1/integraciones/acs/modelos-catv')
+                .bearerToken(panel)
+                .json({ ...base, modelo: MODELO_ACS.toLowerCase() }),
+            201,
+        )
+        const vistos2 = await cuerpoDe(
+            estado(client.get('/api/v1/integraciones/acs/modelos-vistos').bearerToken(panel), 200),
+        )
+        assert.notInclude(
+            vistos2.data.map((m: any) => m.modelo),
+            MODELO_ACS,
+        )
+        const lista = await cuerpoDe(
+            estado(client.get('/api/v1/integraciones/acs/modelos-catv').bearerToken(panel), 200),
+        )
+        assert.equal(lista.data[0].servicios_cable, 1)
+        // un servicio retirado no cuenta
+        await db.from('core.servicios').where('id', cable.id).update({ estado: 'retirado' })
+        const lista2 = await cuerpoDe(
+            estado(client.get('/api/v1/integraciones/acs/modelos-catv').bearerToken(panel), 200),
+        )
+        assert.equal(lista2.data[0].servicios_cable, 0)
+
+        // ◆8: GET /servicios?modelo_onu= (sin mayúsculas) y tipo_servicio=cable
+        const porModelo = await cuerpoDe(
+            estado(
+                client.get('/api/v1/servicios?modelo_onu=F670L&tipo_servicio=cable').bearerToken(panel),
+                200,
+            ),
+        )
+        assert.deepEqual(
+            porModelo.data.map((x: any) => x.id),
+            [otro.id],
+        )
+        const ninguno = await cuerpoDe(
+            estado(client.get('/api/v1/servicios?modelo_onu=NOEXISTE').bearerToken(panel), 200),
+        )
+        assert.lengthOf(ninguno.data, 0)
+
+        // ACS caído: 502 acs_no_responde; apagado: 409
+        acs.responder('GET /devices/', () => ({ status: 500, cuerpo: { error: 'x' } }))
+        const caido = await estado(
+            client.get('/api/v1/integraciones/acs/modelos-vistos').bearerToken(panel),
+            502,
+        )
+        assert.match(caido.body().type, /acs_no_responde/)
+        await db.from('integraciones.acs_config').update({ activo: false })
+        await estado(client.get('/api/v1/integraciones/acs/modelos-vistos').bearerToken(panel), 409)
+        await estado(probar(base), 409)
+    })
 })

@@ -45352,7 +45352,7 @@
       "get": {
         "operationId": "acsModelosCatv",
         "summary": "Modelos de ONU con la ruta TR-069 del CATV en el ACS de la empresa activa (T3c)",
-        "description": "La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`).",
+        "description": "La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`). Cada modelo trae `servicios_cable`: cuántos servicios de cable lo usan (la lista de ellos: `GET /servicios?modelo_onu=`).",
         "tags": [
           "integraciones"
         ],
@@ -45854,6 +45854,202 @@
           }
         },
         "x-permiso": "acs.probar_modelo_catv",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/acs/modelos-catv/probar": {
+      "post": {
+        "operationId": "acsModelosCatvProbarSinGuardar",
+        "summary": "Probar una ruta TR-069 del CATV antes de guardarla, sin cambiar nada",
+        "description": "Lo mismo que `…/:id/probar` con la ruta del cuerpo (modelo, ruta, valores y tipo): con `servicio_id`, `getParameterValues` al equipo de ese servicio y lectura; sin él, lo que el ACS guarda de un equipo de la clase `modelo`. **No guarda nada** ni escribe en el equipo. Mismos `422` que al crear (`ruta`, `valor_apagado`), `409 acs_no_operativo` y `422 equipo_sin_acs`. Auditada como `acs.probar_modelo_catv`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "modelo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Modelo de la ONU tal como lo informa el ACS (clase de producto, `_ProductClass`) o el tipo de SmartOLT; sin mayúsculas"
+                  },
+                  "ruta": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 256,
+                    "description": "Parámetro TR-069 que enciende o apaga el RF de CATV (TR-098 `InternetGatewayDevice.…` o TR-181 `Device.…`); depende del fabricante"
+                  },
+                  "valor_encendido": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV encendido"
+                  },
+                  "valor_apagado": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV apagado"
+                  },
+                  "tipo_valor": {
+                    "type": "string",
+                    "enum": [
+                      "xsd:boolean",
+                      "xsd:unsignedInt",
+                      "xsd:int",
+                      "xsd:string"
+                    ]
+                  },
+                  "servicio_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo; sin él, se lee lo que el ACS guarda de un equipo de esa clase"
+                  }
+                },
+                "required": [
+                  "modelo",
+                  "ruta",
+                  "valor_encendido",
+                  "valor_apagado",
+                  "tipo_valor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado de la prueba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaRutaCatv"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.probar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.probar_modelo_catv",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/acs/modelos-vistos": {
+      "get": {
+        "operationId": "acsModelosVistos",
+        "summary": "Modelos de ONU que el ACS conoce y aún no tienen la ruta del CATV",
+        "description": "Lee en el momento las clases de producto de los equipos del ACS de la empresa activa (hasta `GENIEACS_MUESTRA_CLASES` equipos, 5000; `truncado` si hay más) y quita las que ya tienen ruta (sin mayúsculas). Con cuántos servicios de cable de la empresa tienen ese modelo; los que más, primero. `409 acs_no_operativo`; el ACS no respondió: `502 acs_no_responde`. Solo lee.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Modelos sin ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "leidos",
+                    "truncado"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ModeloVistoAcs"
+                      }
+                    },
+                    "leidos": {
+                      "type": "integer",
+                      "description": "Equipos del ACS leídos"
+                    },
+                    "truncado": {
+                      "type": "boolean",
+                      "description": "El ACS tiene más equipos que la muestra"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.ver",
         "x-implementado": true
       }
     },
@@ -50606,7 +50802,7 @@
       "get": {
         "operationId": "nodoListarEnvios",
         "summary": "Llamadas de Argos a Nodo de la empresa activa (las más nuevas primero)",
-        "description": "Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. Nunca la contraseña de TV.",
+        "description": "Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. `estado` acepta varios separados por coma (`rechazado,fallido` = «Por revisar»). Cada fila trae el código y nombre del servicio, el titular y el plan. Nunca la contraseña de TV.",
         "tags": [
           "integraciones"
         ],
@@ -50644,15 +50840,20 @@
             "name": "estado",
             "in": "query",
             "required": false,
+            "description": "Uno o varios estados separados por coma (`rechazado,fallido` = «Por revisar») o repitiendo el parámetro",
             "schema": {
-              "type": "string",
-              "enum": [
-                "pendiente",
-                "enviado",
-                "rechazado",
-                "fallido",
-                "descartado"
-              ]
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pendiente",
+                  "enviado",
+                  "rechazado",
+                  "fallido",
+                  "descartado"
+                ]
+              },
+              "minItems": 1
             }
           },
           {
@@ -115690,6 +115891,17 @@
                 "mixto"
               ]
             }
+          },
+          {
+            "name": "modelo_onu",
+            "in": "query",
+            "required": false,
+            "description": "Modelo de la ONU sin mayúsculas: el tipo de SmartOLT o la clase de producto del ACS del equipo del servicio (el mismo que usa la ruta TR-069 del CATV)",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
           }
         ],
         "responses": {
@@ -145291,6 +145503,41 @@
                     "string",
                     "null"
                   ]
+                },
+                "servicio_codigo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Código del servicio (`S-000412`); null si ya no existe"
+                },
+                "servicio_nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Nombre del servicio («Casa»), si tiene"
+                },
+                "cliente_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "cliente_nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Nombre del titular del servicio"
+                },
+                "plan_nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Nombre del plan: el de `plan_id` si la fila lo trae; si no, el plan actual del servicio"
                 }
               }
             },
@@ -145299,6 +145546,20 @@
           "lotes": {
             "type": "integer",
             "description": "Lotes ya aplicados, cada uno en su propia transacción"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Servicios con IPTV que la corrida va a revisar (avance = `revisados / total`); se fija al empezar a recorrer. null en corridas anteriores o antes de contar"
+          },
+          "lotes_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Lotes que va a aplicar (avance = `lotes / lotes_total`); null igual que `total`"
           },
           "error": {
             "type": [
@@ -158361,6 +158622,41 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "servicio_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del servicio (`S-000412`); null si ya no existe"
+          },
+          "servicio_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del servicio («Casa»), si tiene"
+          },
+          "cliente_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del titular del servicio"
+          },
+          "plan_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del plan: el de `plan_id` si la fila lo trae; si no, el plan actual del servicio"
           }
         }
       },
@@ -164176,6 +164472,13 @@
           },
           "nombre": {
             "type": "string"
+          },
+          "canales": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Cuántos canales tiene el grupo, si Nodo lo informa en su catálogo (`canales` numérico o lista); null si no lo trae"
           }
         },
         "additionalProperties": true
@@ -169086,6 +169389,39 @@
           },
           "version": {
             "type": "integer"
+          },
+          "servicios_cable": {
+            "type": "integer",
+            "description": "Servicios de cable (con el componente `cable`, no retirados) de la empresa con una ONU de este modelo: los que dejan de cortarse solos si se quita la ruta. Solo en la lista"
+          }
+        }
+      },
+      "ModeloVistoAcs": {
+        "type": "object",
+        "required": [
+          "modelo",
+          "fabricante",
+          "equipos",
+          "servicios_cable"
+        ],
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "description": "Clase de producto (`_ProductClass`) tal como la informa el ACS"
+          },
+          "fabricante": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "equipos": {
+            "type": "integer",
+            "description": "Equipos de esa clase en el ACS (de la muestra leída)"
+          },
+          "servicios_cable": {
+            "type": "integer",
+            "description": "Servicios de cable no retirados de la empresa con una ONU de ese modelo"
           }
         }
       },
@@ -183117,6 +183453,13 @@
               "null"
             ]
           },
+          "clase_producto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Clase de producto del equipo leído en el ACS (para ver si coincide con el modelo)"
+          },
           "modelo": {
             "$ref": "#/components/schemas/ModeloCatvAcs"
           }
@@ -183155,6 +183498,68 @@
           },
           "config": {
             "$ref": "#/components/schemas/ConectorNodo"
+          }
+        }
+      },
+      "PruebaRutaCatv": {
+        "type": "object",
+        "required": [
+          "ok",
+          "dispositivo",
+          "valor",
+          "estado",
+          "escribible",
+          "en_vivo",
+          "error"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "dispositivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "encendido",
+              "apagado",
+              "otro"
+            ]
+          },
+          "escribible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "en_vivo": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clase_producto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Clase de producto del equipo leído en el ACS (para ver si coincide con el modelo)"
           }
         }
       },

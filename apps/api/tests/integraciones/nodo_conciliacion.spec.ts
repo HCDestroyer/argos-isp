@@ -6,6 +6,7 @@ import { NodoSimulado, conectorListoEn, empresaNueva } from '#tests/integracione
 import { procesarClaveNodo } from '#integraciones/nodo/envios'
 import { conciliarNodoProgramado } from '#integraciones/nodo/conciliacion'
 import { descifrar } from '#shared/cifrado'
+import { conNombres } from '#integraciones/nodo/nombres'
 
 /**
  * Conciliación Argos → Nodo (`contratos/nodo-iptv.md` 0.4.5 §8): todo igual, estado distinto que se
@@ -362,6 +363,9 @@ test.group('Nodo · conciliación Argos → Nodo (§8)', (group) => {
         assert.containsSubset(enLotes, {
             estado: 'completa',
             lotes: 3,
+            // ◆5: la barra de avance sabe cuánto falta
+            total: 5,
+            lotes_total: 3,
             revisados: 5,
             iguales: 2,
             reenviados: 3,
@@ -415,6 +419,123 @@ test.group('Nodo · conciliación Argos → Nodo (§8)', (group) => {
         )
         assert.lengthOf(nodo.de(`GET /integracion/abonados/${s.id}`), 0)
         assert.lengthOf(await db.from('integraciones.nodo_conciliaciones').where('empresa_id', E), 0)
+    })
+
+    test('Configuración de TV: nombres en ejemplos y envíos, varios estados y canales del catálogo', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicioEntregado(client)
+        nodoTiene(s, { estado: 'corte' })
+        const servicio = await db.from('core.servicios').where('id', s.id).first()
+        const plan = await db.from('network.planes').where('id', planId).first()
+        await db.from('core.servicios').where('id', s.id).update({ nombre: 'Casa' })
+
+        // ◆2 en los ejemplos de la corrida (y en la lista de corridas); ◆5 total en la corrida
+        const r = await estado(conciliar(client), 200)
+        assert.containsSubset(r.body(), { total: 1, lotes_total: 1 })
+        assert.deepInclude(r.body().ejemplos[0], {
+            servicio_id: s.id,
+            resultado: 'reenviado',
+            servicio_codigo: servicio.codigo,
+            servicio_nombre: 'Casa',
+            cliente_id: s.cliente_id,
+            cliente_nombre: s.nombre,
+            plan_nombre: plan.nombre,
+        })
+        const corridas = await estado(
+            client
+                .get('/api/v1/integraciones/nodo/conciliaciones?limit=1')
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(E)),
+            200,
+        )
+        assert.equal(corridas.body().data[0].ejemplos[0].servicio_codigo, servicio.codigo)
+        // una corrida anterior a ◆5 (sin total) sale con null
+        await db
+            .from('integraciones.nodo_conciliaciones')
+            .where('id', r.body().id)
+            .update({ total: null, lotes_total: null })
+        const vieja = await estado(
+            client
+                .get('/api/v1/integraciones/nodo/conciliaciones?limit=1')
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(E)),
+            200,
+        )
+        assert.containsSubset(vieja.body().data[0], { total: null, lotes_total: null })
+
+        // ◆3: «Por revisar» = rechazado y fallido en una sola consulta; ◆2 en cada envío
+        const filasEnvio = await envios(s.id)
+        const lista = filasEnvio.map((e) => Number(e.id))
+        await db.from('integraciones.nodo_envios').where('id', lista[0]!).update({ estado: 'rechazado' })
+        await db.from('integraciones.nodo_envios').where('id', lista.at(-1)!).update({ estado: 'fallido' })
+        const listar = (consulta: string) =>
+            client
+                .get(`/api/v1/integraciones/nodo/envios?${consulta}`)
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(E))
+        const porRevisar = await estado(listar(`estado=rechazado,fallido&servicio_id=${s.id}`), 200)
+        assert.sameMembers(
+            porRevisar.body().data.map((e: any) => e.estado),
+            ['rechazado', 'fallido'],
+        )
+        assert.containsSubset(porRevisar.body().data[0], {
+            servicio_codigo: servicio.codigo,
+            servicio_nombre: 'Casa',
+            cliente_nombre: s.nombre,
+            plan_nombre: plan.nombre,
+        })
+        const soloUno = await estado(listar(`estado=fallido&servicio_id=${s.id}`), 200)
+        assert.lengthOf(soloUno.body().data, 1)
+        await estado(listar('estado=rechazado,otro'), 422)
+        // también repitiendo el parámetro
+        const repetido = await estado(listar(`estado=rechazado&estado=fallido&servicio_id=${s.id}`), 200)
+        assert.lengthOf(repetido.body().data, 2)
+        // un paquete (plan_id, sin servicio) trae el nombre de su plan
+        const [paquete] = await conNombres([{ servicio_id: null, plan_id: planId }])
+        assert.containsSubset(paquete, {
+            servicio_codigo: null,
+            cliente_nombre: null,
+            plan_nombre: plan.nombre,
+        })
+        // reintentar devuelve el envío con sus nombres
+        const reintento = await estado(
+            client
+                .post(`/api/v1/integraciones/nodo/envios/${lista[0]}/reintentar`)
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(E))
+                .header('Idempotency-Key', unico('reint')),
+            200,
+        )
+        assert.equal(reintento.body().cliente_nombre, s.nombre)
+
+        // ◆6: cantidad de canales si Nodo la da (numérica o lista); si no, null
+        nodo.responder('GET /integracion/grupos-canales', () => ({
+            status: 200,
+            cuerpo: {
+                data: [
+                    { id: 'g-basico', nombre: 'Básico', canales: 42 },
+                    { id: 'g-cine', nombre: 'Cine', canales: [{ id: 1 }, { id: 2 }] },
+                    { id: 'g-nuevo', nombre: 'Nuevo' },
+                ],
+            },
+        }))
+        const grupos = await estado(
+            client
+                .get('/api/v1/integraciones/nodo/grupos-canales')
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(E)),
+            200,
+        )
+        assert.deepEqual(
+            grupos.body().data.map((g: any) => [g.id, g.canales]),
+            [
+                ['g-basico', 42],
+                ['g-cine', 2],
+                ['g-nuevo', null],
+            ],
+        )
     })
 
     test('permisos: lectura ve las corridas pero no concilia; técnico no ve ni concilia', async ({

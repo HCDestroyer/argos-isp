@@ -90,6 +90,7 @@ const NOMBRES: Record<string, string> = {
     'servicio.asignado_a_tu_nombre': 'Servicio asignado a tu nombre (aviso al titular)',
     'equipo.intento_recuperacion': 'Intento de recuperación del equipo (aviso al titular)',
     'equipo.wifi_cambiado': 'Cambio del Wi-Fi del servicio (aviso al titular)',
+    'iptv.datos_tv': 'Datos de tu TV: usuario y contraseña (solo si la empresa entrega la clave por Argos)',
     'soporte.ticket_resuelto': 'Ticket de soporte resuelto (Iris)',
     'soporte.ticket_cerrado': 'Ticket de soporte cerrado (Iris)',
     'soporte.ticket_respondido': 'Respuesta en un ticket de soporte (Iris)',
@@ -127,6 +128,7 @@ const ETIQUETAS_GRUPO: Record<string, string> = {
     corte: 'Corte próximo',
     debito: 'Débito automático',
     suscripcion: 'Suscripción',
+    iptv: 'TV (IPTV)',
     alerta: 'Alerta',
 }
 
@@ -451,6 +453,11 @@ function ejemploDelEvento(evento: string, ahora: DateTime): Variables {
     }
     if (evento === 'equipo.wifi_cambiado') {
         v.servicio = SERVICIO
+    }
+    if (evento === 'iptv.datos_tv') {
+        v.servicio = SERVICIO
+        // la contraseña real solo se pone al entregar el correo (`datos_tv.ts`)
+        v.iptv = { usuario: 'mlopez', contrasena: '***' }
     }
     if (evento === 'equipo.intento_recuperacion') {
         v.servicio = SERVICIO

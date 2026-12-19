@@ -75,7 +75,10 @@ import { diagnosticoInalambrico } from '#integraciones/equipos/inalambrico'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
 import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
-import { catvDeServicio, modelosCatvDeEmpresa } from '#integraciones/equipos/catv'
+import { catvDeServicio, modelosCatvDeEmpresa, modelosVistosSinRuta } from '#integraciones/equipos/catv'
+import { acsDeEmpresa } from '#integraciones/equipos/acs'
+import { clasesDeProducto } from '#integraciones/equipos/genieacs'
+import { ErrorEquipos } from '#integraciones/equipos/http'
 import ReintentarCatv from '#integraciones/equipos/actions/reintentar_catv'
 import GuardarModeloCatvAcs from '#integraciones/equipos/actions/guardar_modelo_catv_acs'
 import EliminarModeloCatvAcs from '#integraciones/equipos/actions/eliminar_modelo_catv_acs'
@@ -189,34 +192,63 @@ const CatvServicio = definirEsquema(
 
 const ModeloCatvAcs = definirEsquema(
     'ModeloCatvAcs',
-    objeto({
-        id: idEsquema,
-        empresa_id: idEsquema,
-        modelo: texto,
-        ruta: texto,
-        valor_encendido: texto,
-        valor_apagado: texto,
-        tipo_valor: enumerado(['xsd:boolean', 'xsd:unsignedInt', 'xsd:int', 'xsd:string']),
-        nota: nulable(texto),
-        probado_en: nulable(instante),
-        prueba_ok: nulable(booleano),
-        prueba_error: nulable(texto),
-        prueba_valor: nulable(texto),
-        version: entero,
-    }),
+    objeto(
+        {
+            id: idEsquema,
+            empresa_id: idEsquema,
+            modelo: texto,
+            ruta: texto,
+            valor_encendido: texto,
+            valor_apagado: texto,
+            tipo_valor: enumerado(['xsd:boolean', 'xsd:unsignedInt', 'xsd:int', 'xsd:string']),
+            nota: nulable(texto),
+            probado_en: nulable(instante),
+            prueba_ok: nulable(booleano),
+            prueba_error: nulable(texto),
+            prueba_valor: nulable(texto),
+            version: entero,
+            servicios_cable: {
+                ...entero,
+                description:
+                    'Servicios de cable (con el componente `cable`, no retirados) de la empresa con una ONU de este modelo: ' +
+                    'los que dejan de cortarse solos si se quita la ruta. Solo en la lista',
+            },
+        },
+        ['servicios_cable'],
+    ),
 )
+
+const camposPruebaCatv = {
+    ok: booleano,
+    dispositivo: nulable(texto),
+    valor: nulable(texto),
+    estado: nulable(enumerado(['encendido', 'apagado', 'otro'])),
+    escribible: nulable(booleano),
+    en_vivo: booleano,
+    error: nulable(texto),
+    clase_producto: {
+        ...nulable(texto),
+        description: 'Clase de producto del equipo leído en el ACS (para ver si coincide con el modelo)',
+    },
+}
 
 const PruebaModeloCatv = definirEsquema(
     'PruebaModeloCatv',
+    objeto({ ...camposPruebaCatv, modelo: ModeloCatvAcs }, ['clase_producto']),
+)
+
+const PruebaRutaCatv = definirEsquema('PruebaRutaCatv', objeto(camposPruebaCatv, ['clase_producto']))
+
+const ModeloVistoAcs = definirEsquema(
+    'ModeloVistoAcs',
     objeto({
-        ok: booleano,
-        dispositivo: nulable(texto),
-        valor: nulable(texto),
-        estado: nulable(enumerado(['encendido', 'apagado', 'otro'])),
-        escribible: nulable(booleano),
-        en_vivo: booleano,
-        error: nulable(texto),
-        modelo: ModeloCatvAcs,
+        modelo: { ...texto, description: 'Clase de producto (`_ProductClass`) tal como la informa el ACS' },
+        fabricante: nulable(texto),
+        equipos: { ...entero, description: 'Equipos de esa clase en el ACS (de la muestra leída)' },
+        servicios_cable: {
+            ...entero,
+            description: 'Servicios de cable no retirados de la empresa con una ONU de ese modelo',
+        },
     }),
 )
 
@@ -1819,7 +1851,8 @@ const rutas: Ruta[] = [
         resumen: 'Modelos de ONU con la ruta TR-069 del CATV en el ACS de la empresa activa (T3c)',
         descripcion:
             'La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo ' +
-            'real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`).',
+            'real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`). Cada modelo trae ' +
+            '`servicios_cable`: cuántos servicios de cable lo usan (la lista de ellos: `GET /servicios?modelo_onu=`).',
         etiqueta: 'integraciones',
         permiso: 'acs.ver',
         respuesta: { status: 200, descripcion: 'Modelos', esquema: objeto({ data: lista(ModeloCatvAcs) }) },
@@ -1871,6 +1904,79 @@ const rutas: Ruta[] = [
         respuesta: { status: 204, descripcion: 'Modelo quitado' },
         handler: async (ctx, { params }) => {
             await new EliminarModeloCatvAcs().execute({ id: Number(params.id) }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/acs/modelos-catv/probar',
+        operacion: 'acsModelosCatvProbarSinGuardar',
+        resumen: 'Probar una ruta TR-069 del CATV antes de guardarla, sin cambiar nada',
+        descripcion:
+            'Lo mismo que `…/:id/probar` con la ruta del cuerpo (modelo, ruta, valores y tipo): con `servicio_id`, ' +
+            '`getParameterValues` al equipo de ese servicio y lectura; sin él, lo que el ACS guarda de un equipo de ' +
+            'la clase `modelo`. **No guarda nada** ni escribe en el equipo. Mismos `422` que al crear (`ruta`, ' +
+            '`valor_apagado`), `409 acs_no_operativo` y `422 equipo_sin_acs`. Auditada como `acs.probar_modelo_catv`.',
+        etiqueta: 'integraciones',
+        permiso: 'acs.probar_modelo_catv',
+        cuerpo: v.probarRutaCatvValidator,
+        respuesta: { status: 200, descripcion: 'Resultado de la prueba', esquema: PruebaRutaCatv },
+        handler: async (ctx, { cuerpo }) => {
+            if (cuerpo.servicio_id) await exigirServicio(ctx, cuerpo.servicio_id)
+            const { servicio_id: servicioId, ...sinGuardar } = cuerpo
+            const prueba: Partial<Awaited<ReturnType<ProbarModeloCatvAcs['execute']>>> =
+                await new ProbarModeloCatvAcs().execute(
+                    { sin_guardar: sinGuardar, servicio_id: servicioId ?? null },
+                    ctx.contextoAccion(),
+                )
+            delete prueba.modelo
+            return prueba
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/acs/modelos-vistos',
+        operacion: 'acsModelosVistos',
+        resumen: 'Modelos de ONU que el ACS conoce y aún no tienen la ruta del CATV',
+        descripcion:
+            'Lee en el momento las clases de producto de los equipos del ACS de la empresa activa (hasta ' +
+            '`GENIEACS_MUESTRA_CLASES` equipos, 5000; `truncado` si hay más) y quita las que ya tienen ruta (sin ' +
+            'mayúsculas). Con cuántos servicios de cable de la empresa tienen ese modelo; los que más, primero. ' +
+            '`409 acs_no_operativo`; el ACS no respondió: `502 acs_no_responde`. Solo lee.',
+        etiqueta: 'integraciones',
+        permiso: 'acs.ver',
+        respuesta: {
+            status: 200,
+            descripcion: 'Modelos sin ruta',
+            esquema: objeto({
+                data: lista(ModeloVistoAcs),
+                leidos: { ...entero, description: 'Equipos del ACS leídos' },
+                truncado: { ...booleano, description: 'El ACS tiene más equipos que la muestra' },
+            }),
+        },
+        handler: async (ctx) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const acs = await acsDeEmpresa(empresaId)
+            if (!acs.operativo || !acs.genieacs) {
+                throw new Problema(
+                    409,
+                    'acs_no_operativo',
+                    'ACS no operativo',
+                    'El ACS de la empresa está apagado o sin probar',
+                )
+            }
+            try {
+                const r = await clasesDeProducto(acs.genieacs)
+                return {
+                    data: await modelosVistosSinRuta(empresaId, r.clases),
+                    leidos: r.leidos,
+                    truncado: r.truncado,
+                }
+            } catch (error) {
+                if (error instanceof ErrorEquipos) {
+                    throw new Problema(502, 'acs_no_responde', 'El ACS no respondió', error.message)
+                }
+                throw error
+            }
         },
     }),
     definirRuta({

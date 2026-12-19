@@ -5870,7 +5870,7 @@ export interface paths {
         };
         /**
          * Modelos de ONU con la ruta TR-069 del CATV en el ACS de la empresa activa (T3c)
-         * @description La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`).
+         * @description La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`). Cada modelo trae `servicios_cable`: cuántos servicios de cable lo usan (la lista de ellos: `GET /servicios?modelo_onu=`).
          */
         get: operations["acsModelosCatv"];
         put?: never;
@@ -5920,6 +5920,46 @@ export interface paths {
          * @description Con `servicio_id`, pide el valor al equipo de ese servicio (`getParameterValues` con connection request) y lo lee; sin él, lee lo que el ACS guarda de un equipo de esa clase de producto. `ok` si el parámetro existe, se puede escribir y vale el de encendido o el de apagado. Guarda el resultado. `409 acs_no_operativo`, `422 equipo_sin_acs`. No falla si el ACS no responde: devuelve su error.
          */
         post: operations["acsModelosCatvProbar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/acs/modelos-catv/probar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar una ruta TR-069 del CATV antes de guardarla, sin cambiar nada
+         * @description Lo mismo que `…/:id/probar` con la ruta del cuerpo (modelo, ruta, valores y tipo): con `servicio_id`, `getParameterValues` al equipo de ese servicio y lectura; sin él, lo que el ACS guarda de un equipo de la clase `modelo`. **No guarda nada** ni escribe en el equipo. Mismos `422` que al crear (`ruta`, `valor_apagado`), `409 acs_no_operativo` y `422 equipo_sin_acs`. Auditada como `acs.probar_modelo_catv`.
+         */
+        post: operations["acsModelosCatvProbarSinGuardar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/acs/modelos-vistos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Modelos de ONU que el ACS conoce y aún no tienen la ruta del CATV
+         * @description Lee en el momento las clases de producto de los equipos del ACS de la empresa activa (hasta `GENIEACS_MUESTRA_CLASES` equipos, 5000; `truncado` si hay más) y quita las que ya tienen ruta (sin mayúsculas). Con cuántos servicios de cable de la empresa tienen ese modelo; los que más, primero. `409 acs_no_operativo`; el ACS no respondió: `502 acs_no_responde`. Solo lee.
+         */
+        get: operations["acsModelosVistos"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6813,7 +6853,7 @@ export interface paths {
         };
         /**
          * Llamadas de Argos a Nodo de la empresa activa (las más nuevas primero)
-         * @description Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. Nunca la contraseña de TV.
+         * @description Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. `estado` acepta varios separados por coma (`rechazado,fallido` = «Por revisar»). Cada fila trae el código y nombre del servicio, el titular y el plan. Nunca la contraseña de TV.
          */
         get: operations["nodoListarEnvios"];
         put?: never;
@@ -21360,9 +21400,22 @@ export interface components {
                 /** @description Campos distintos: `estado`, `aviso_mora`, `plan_id`, `nombre`, `contacto`, `zona` o `no_existe` */
                 diferencias: string[];
                 detalle: string | null;
+                /** @description Código del servicio (`S-000412`); null si ya no existe */
+                servicio_codigo?: string | null;
+                /** @description Nombre del servicio («Casa»), si tiene */
+                servicio_nombre?: string | null;
+                cliente_id?: number | null;
+                /** @description Nombre del titular del servicio */
+                cliente_nombre?: string | null;
+                /** @description Nombre del plan: el de `plan_id` si la fila lo trae; si no, el plan actual del servicio */
+                plan_nombre?: string | null;
             }[];
             /** @description Lotes ya aplicados, cada uno en su propia transacción */
             lotes: number;
+            /** @description Servicios con IPTV que la corrida va a revisar (avance = `revisados / total`); se fija al empezar a recorrer. null en corridas anteriores o antes de contar */
+            total?: number | null;
+            /** @description Lotes que va a aplicar (avance = `lotes / lotes_total`); null igual que `total` */
+            lotes_total?: number | null;
             /** @description Por qué se interrumpió (sin secretos) */
             error: string | null;
             /** @description Quien pulsó «Conciliar ahora»; null en el cron */
@@ -24600,6 +24653,15 @@ export interface components {
             reintentable: boolean;
             /** Format: date-time */
             created_at: string;
+            /** @description Código del servicio (`S-000412`); null si ya no existe */
+            servicio_codigo?: string | null;
+            /** @description Nombre del servicio («Casa»), si tiene */
+            servicio_nombre?: string | null;
+            cliente_id?: number | null;
+            /** @description Nombre del titular del servicio */
+            cliente_nombre?: string | null;
+            /** @description Nombre del plan: el de `plan_id` si la fila lo trae; si no, el plan actual del servicio */
+            plan_nombre?: string | null;
         };
         EnvioNotificacion: {
             id: number;
@@ -26131,6 +26193,8 @@ export interface components {
         GrupoCanalesNodo: {
             id: string | number;
             nombre: string;
+            /** @description Cuántos canales tiene el grupo, si Nodo lo informa en su catálogo (`canales` numérico o lista); null si no lo trae */
+            canales?: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -27366,6 +27430,17 @@ export interface components {
             prueba_error: string | null;
             prueba_valor: string | null;
             version: number;
+            /** @description Servicios de cable (con el componente `cable`, no retirados) de la empresa con una ONU de este modelo: los que dejan de cortarse solos si se quita la ruta. Solo en la lista */
+            servicios_cable?: number;
+        };
+        ModeloVistoAcs: {
+            /** @description Clase de producto (`_ProductClass`) tal como la informa el ACS */
+            modelo: string;
+            fabricante: string | null;
+            /** @description Equipos de esa clase en el ACS (de la muestra leída) */
+            equipos: number;
+            /** @description Servicios de cable no retirados de la empresa con una ONU de ese modelo */
+            servicios_cable: number;
         };
         MotivoCortesia: {
             id: number;
@@ -30790,6 +30865,8 @@ export interface components {
             escribible: boolean | null;
             en_vivo: boolean;
             error: string | null;
+            /** @description Clase de producto del equipo leído en el ACS (para ver si coincide con el modelo) */
+            clase_producto?: string | null;
             modelo: components["schemas"]["ModeloCatvAcs"];
         };
         PruebaNodo: {
@@ -30798,6 +30875,18 @@ export interface components {
             error: string | null;
             grupos_canales: number | null;
             config: components["schemas"]["ConectorNodo"];
+        };
+        PruebaRutaCatv: {
+            ok: boolean;
+            dispositivo: string | null;
+            valor: string | null;
+            /** @enum {string|null} */
+            estado: "encendido" | "apagado" | "otro" | null;
+            escribible: boolean | null;
+            en_vivo: boolean;
+            error: string | null;
+            /** @description Clase de producto del equipo leído en el ACS (para ver si coincide con el modelo) */
+            clase_producto?: string | null;
         };
         PuertoPon: {
             id: number;
@@ -60813,6 +60902,114 @@ export interface operations {
             };
         };
     };
+    acsModelosCatvProbarSinGuardar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Modelo de la ONU tal como lo informa el ACS (clase de producto, `_ProductClass`) o el tipo de SmartOLT; sin mayúsculas */
+                    modelo: string;
+                    /** @description Parámetro TR-069 que enciende o apaga el RF de CATV (TR-098 `InternetGatewayDevice.…` o TR-181 `Device.…`); depende del fabricante */
+                    ruta: string;
+                    /** @description Valor con el CATV encendido */
+                    valor_encendido: string;
+                    /** @description Valor con el CATV apagado */
+                    valor_apagado: string;
+                    /** @enum {string} */
+                    tipo_valor: "xsd:boolean" | "xsd:unsignedInt" | "xsd:int" | "xsd:string";
+                    /** @description Servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo; sin él, se lee lo que el ACS guarda de un equipo de esa clase */
+                    servicio_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Resultado de la prueba */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PruebaRutaCatv"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso acs.probar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acsModelosVistos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Modelos sin ruta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModeloVistoAcs"][];
+                        /** @description Equipos del ACS leídos */
+                        leidos: number;
+                        /** @description El ACS tiene más equipos que la muestra */
+                        truncado: boolean;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso acs.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     acsProbar: {
         parameters: {
             query?: never;
@@ -63497,7 +63694,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Tamaño de página (por defecto 50) */
                 limit?: number;
-                estado?: "pendiente" | "enviado" | "rechazado" | "fallido" | "descartado";
+                /** @description Uno o varios estados separados por coma (`rechazado,fallido` = «Por revisar») o repitiendo el parámetro */
+                estado?: ("pendiente" | "enviado" | "rechazado" | "fallido" | "descartado")[];
                 servicio_id?: number;
                 plan_id?: number;
             };
@@ -97907,6 +98105,8 @@ export interface operations {
                 tipo?: "residencial" | "empresarial" | "dedicado";
                 /** @description Tipo de servicio: internet, cable, iptv o mixto */
                 tipo_servicio?: "internet" | "cable" | "iptv" | "mixto";
+                /** @description Modelo de la ONU sin mayúsculas: el tipo de SmartOLT o la clase de producto del ACS del equipo del servicio (el mismo que usa la ruta TR-069 del CATV) */
+                modelo_onu?: string;
             };
             header?: never;
             path?: never;

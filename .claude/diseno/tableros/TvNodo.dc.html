@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ajustes › Integraciones › Nodo (IPTV): estado y «Probar conexión», encendido, pestañas Conexión (URL, token, secretos, «Regenerar» que se ve una sola vez, empresas que comparten el Nodo), Envíos con «Reintentar», Conciliación (corridas, contadores, ejemplos, «Conciliar ahora»), Acceso de Nodo (tokens: generar y revocar) y Entrega de la clave; vacío, error, cargando y solo lectura</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0F172A}
+a{color:#4338CA}a:hover{color:#3730A3}
+.isla{background:#fff;border:1px solid #E6E8F0;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+.f{background:#fff;border:1px solid #E6E8F0;box-shadow:0 6px 18px rgba(15,23,42,.08)}
+.rail{width:56px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:12px;color:#64748B;font-size:10px;font-weight:600;text-decoration:none;cursor:pointer}
+.rail.on{background:#EEF2FF;color:#4338CA}
+.ci{position:relative;width:42px;height:42px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;color:#475569;cursor:pointer;box-sizing:border-box}
+.pt{position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:999px;border:2px solid #fff}
+.pi{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.card{background:#fff;border:1px solid #E6E8F0;border-radius:16px}
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:9px 16px;font-weight:600;font-size:13px;border:1px solid transparent;cursor:pointer;font-family:inherit;white-space:nowrap}
+.btn.p{background:#4F46E5;color:#fff;box-shadow:0 6px 16px rgba(79,70,229,.3)}
+.btn.v{background:#16A34A;color:#fff}
+.btn.o{background:#fff;color:#334155;border-color:#E2E8F0}
+.btn.g{background:transparent;color:#475569}
+.ib{width:32px;height:32px;border-radius:9px;border:0;background:transparent;color:#64748B;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ib:hover{background:#F1F5F9;color:#0F172A}
+.av{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:0 0 auto}
+.th{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;text-align:left;padding:11px 16px;background:#F8FAFC}
+.td{padding:12px 16px;border-top:1px solid #F1F5F9;font-size:14px;vertical-align:middle}
+tr.fila{cursor:pointer}tr.fila:hover td{background:#FAFAFF}tr.sel td{background:#EEF2FF}
+.b{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.b.ok{background:#DCFCE7;color:#166534}.b.wa{background:#FEF3C7;color:#92400E}.b.er{background:#FEE2E2;color:#B91C1C}.b.in{background:#EEF2FF;color:#3730A3}.b.ne{background:#F1F5F9;color:#475569}
+.num{font-variant-numeric:tabular-nums}
+.r{text-align:right}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.copy{cursor:copy;font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#F1F5F9;border-radius:6px;padding:2px 6px}
+.fc{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;border:1px solid #E2E8F0;background:#fff}
+.fc.on{background:#4F46E5;color:#fff;border-color:#4F46E5}
+.fc .c{font-size:11px;border-radius:999px;padding:0 6px;background:#F1F5F9;color:#475569}
+.fc.on .c{background:rgba(255,255,255,.25);color:#fff}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:9px 0;border-top:1px solid #F1F5F9}
+.kv>span:first-child{color:#64748B}
+.mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:14px;color:#334155;cursor:pointer}
+.mi:hover{background:#F1F5F9}
+.mcap{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#94A3B8;padding:8px 10px 4px}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;border:0;background:transparent;font-family:inherit}
+.tab:hover{background:#F1F5F9}
+.tab.on{background:#EEF2FF;color:#3730A3}
+.tab .c{font-size:11px;border-radius:999px;padding:0 6px;background:#F1F5F9}
+.tab.on .c{background:#fff}
+.kpi{background:#F8FAFC;border-radius:12px;padding:12px 14px}
+.kpi .l{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}
+.kpi b{font-size:20px;display:block;margin-top:2px}
+.sec{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;margin:0 0 10px}
+.dot{width:8px;height:8px;border-radius:999px;display:inline-block}
+.tl{display:flex;gap:12px;padding:10px 0;border-top:1px solid #F1F5F9;font-size:14px}
+.tl .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+
+.paso{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;cursor:pointer;border:0;background:transparent;font-family:inherit;text-align:left;width:100%}
+.paso:hover{background:#F8FAFC}
+.paso .n{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:#F1F5F9;color:#64748B;font-weight:700;font-size:13px}
+.paso b{font-size:14px;color:#334155;display:block}.paso small{font-size:12px;color:#94A3B8}
+.paso.on{background:#EEF2FF}.paso.on .n{background:#4F46E5;color:#fff;box-shadow:0 6px 14px rgba(79,70,229,.35)}.paso.on b{color:#3730A3}
+.paso.ok .n{background:#DCFCE7;color:#166534}
+.lb{font-size:13px;font-weight:600;color:#334155;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.lb .req{color:#B91C1C}
+.in{display:flex;align-items:center;gap:8px;border:1px solid #CBD5E1;border-radius:12px;padding:10px 12px;font-size:14px;color:#0F172A;background:#fff;cursor:text;min-height:20px}
+.in.ph{color:#94A3B8}
+.in.sel{cursor:pointer}.in.sel::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid #94A3B8;border-bottom:2px solid #94A3B8;transform:rotate(45deg) translateY(-2px)}
+.in.auto{background:#F8FAFC;border-style:dashed;cursor:default}
+.ay{font-size:12px;color:#64748B;margin-top:5px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.op{border:1.5px solid #E2E8F0;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:#fff}
+.op.on{border-color:#4F46E5;background:#EEF2FF;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.op .rd{width:16px;height:16px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;margin-top:2px}
+.op.on .rd{border:5px solid #4F46E5}
+.plan{border:1.5px solid #E2E8F0;border-radius:16px;padding:14px;cursor:pointer;background:#fff;display:flex;flex-direction:column;gap:4px}
+.plan.on{border-color:#4F46E5;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.plan b{font-size:20px}
+.tit{font-size:18px;font-weight:700;margin:0}
+.subt{font-size:13px;color:#64748B;margin:2px 0 0}
+.res{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:7px 0;border-top:1px solid #F1F5F9}
+.res span:first-child{color:#64748B}
+.pc{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;font-family:inherit;font-size:13px;font-weight:600;color:#64748B;cursor:pointer;padding:4px 6px;border-radius:999px;white-space:nowrap}
+.pc .n{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:#F1F5F9;color:#64748B;font-size:12px;font-weight:700}
+.pc.on{color:#3730A3}.pc.on .n{background:#4F46E5;color:#fff;box-shadow:0 0 0 4px #E0E7FF}
+.pc.ok{color:#166534}.pc.ok .n{background:#DCFCE7;color:#166534}
+.ln{flex:1;height:2px;border-radius:2px;background:#E2E8F0;min-width:24px}.ln.ok{background:#86EFAC}.ln.fin{display:none}
+.ok-note{display:flex;gap:8px;align-items:center;font-size:12px;color:#166534;background:#F0FDF4;border-radius:10px;padding:8px 10px}
+.tg{display:inline-flex;align-items:center}.tg i{width:44px;height:26px;border-radius:999px;background:#CBD5E1;position:relative;display:inline-block}.tg i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}.tg.on i{background:#16A34A}.tg.on i::after{left:21px}html,body{height:100%;overflow:hidden}
+*{box-sizing:border-box}
+button{font-family:inherit}
+.segb{display:inline-flex;gap:4px;padding:4px;background:#F1F5F9;border-radius:14px;max-width:100%;overflow:auto}
+.ts{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;color:#64748B;cursor:pointer;border:0;background:transparent;white-space:nowrap}
+.ts.on{background:#fff;color:#4338CA;box-shadow:0 2px 8px rgba(15,23,42,.12)}
+.ts .c{font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;background:#E2E8F0;color:#475569}
+.ts .c.rj{background:#FEE2E2;color:#B91C1C}
+.migas{font-size:13px;color:#64748B;display:flex;align-items:center;gap:6px;height:22px;flex:0 0 auto}
+.migas b{color:#0F172A;font-weight:600}
+.h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+.sub{font-size:13px;color:#64748B}
+.busca{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;border:1px solid #E2E8F0;background:#fff;color:#94A3B8;font-size:13px;cursor:text}
+.selp{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;border:1px solid #E2E8F0;background:#fff;color:#334155;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.lh{display:grid;gap:12px;padding:9px 18px;background:#F8FAFC;border-top:1px solid #EEF0F5;border-bottom:1px solid #EEF0F5;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;align-items:center}
+.lr{display:grid;gap:12px;padding:12px 18px;border-bottom:1px solid #F1F5F9;align-items:center;font-size:13px;cursor:pointer;min-width:0}
+.lr:hover{background:#FAFAFF}.lr.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.lr>*{min-width:0}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m2{font-size:12px;color:#64748B}
+.bar{display:block;height:6px;border-radius:999px;background:#EEF0F5;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:999px;background:#4F46E5}
+.ico{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.ico.ok{background:#DCFCE7;color:#166534}.ico.wa{background:#FEF3C7;color:#92400E}.ico.er{background:#FEE2E2;color:#B91C1C}.ico.ne{background:#F1F5F9;color:#64748B}.ico.nf{background:#EEF2FF;color:#4338CA}.ico.cy{background:#CFFAFE;color:#0E7490}
+.av2{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;font-size:13px}
+.av2.wa{background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}.av2.er{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}.av2.nf{background:#EEF2FF;border:1px solid #C7D2FE;color:#3730A3}.av2.ok{background:#F0FDF4;border:1px solid #BBF7D0;color:#166534}
+.lnk{border:0;background:transparent;color:#4338CA;font-weight:600;font-size:13px;cursor:pointer;padding:0;white-space:nowrap}
+.sc{overflow:auto;min-height:0}
+.nota{position:absolute;right:28px;bottom:28px;width:360px;background:#0F172A;color:#E2E8F0;border-radius:16px;padding:14px 16px;font-size:12.5px;line-height:1.5;box-shadow:0 20px 40px rgba(15,23,42,.3);z-index:6}
+.nota b{color:#fff}
+.b.nf{background:#EEF2FF;color:#3730A3}.b.cy{background:#CFFAFE;color:#0E7490}
+.nuevo{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0E7490;background:#CFFAFE;border-radius:999px;padding:2px 7px}
+
+.pan{display:flex;flex-direction:column;min-height:0;overflow:hidden;border-radius:20px}
+.ph2{padding:14px 18px;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.pf{padding:12px 18px;border-top:1px solid #F1F5F9;display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.kv2{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;padding:8px 0;border-top:1px solid #F1F5F9}
+.kv2:first-child{border-top:0}
+.kv2>span:first-child{color:#64748B;flex:0 0 auto}
+.kv2>*:last-child{text-align:right;min-width:0}
+.cd{background:#fff;border:1px solid #E6E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;min-width:0}
+.cdh{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;margin-bottom:8px}
+.cdh .lnk{margin-left:auto;text-transform:none;letter-spacing:0}
+.btn.r{background:#fff;color:#B91C1C;border-color:#FECACA}
+.btn.rr{background:#B91C1C;color:#fff}
+.btn.sm{padding:6px 12px;font-size:12.5px}
+.velo{position:absolute;inset:0;background:rgba(15,23,42,.45);z-index:8}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:22px;padding:22px;z-index:9;flex-direction:column;gap:12px;max-height:88%;overflow:auto}
+.dest{border:2px solid #4F46E5;border-radius:14px;padding:10px 14px;background:#fff;box-shadow:0 0 0 4px rgba(79,70,229,.12);font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;font-size:13.5px;font-weight:600;color:#475569;cursor:pointer;text-decoration:none}
+.sn:hover{background:#F8FAFC}.sn.on{background:#EEF2FF;color:#3730A3}
+.sn small{display:block;font-weight:500;font-size:11.5px;color:#94A3B8}
+.cod{font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;background:#0F172A;color:#CBD5E1;border-radius:14px;padding:14px;overflow:auto;white-space:pre}
+.cod em{color:#67E8F9;font-style:normal}.cod u{color:#FCD34D;text-decoration:none}
+.tk80{width:302px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 12px 30px rgba(15,23,42,.14);padding:16px 14px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.5;color:#0F172A}
+.tk80 hr{border:0;border-top:1px dashed #94A3B8;margin:7px 0}
+.tk80 .fl{display:flex;justify-content:space-between;gap:8px}
+.rd2{width:18px;height:18px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;box-sizing:border-box}
+.rd2.on{border:5.5px solid #4F46E5}
+.ck2{width:20px;height:20px;border-radius:6px;border:2px solid #CBD5E1;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-sizing:border-box}
+.ck2.on{background:#4F46E5;border-color:#4F46E5}
+.dfa{background:#FEE2E2;color:#991B1B;border-radius:6px;padding:1px 6px;text-decoration:line-through}
+.dfb{background:#DCFCE7;color:#166534;border-radius:6px;padding:1px 6px}
+.rap{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;font-weight:600;font-size:13px;cursor:pointer}
+.mbar{flex:0 0 auto;display:flex;gap:8px;padding:10px 12px 14px;background:#fff;border-top:1px solid #E6E8F0}
+.mbar .btn{flex:1;justify-content:center;padding:13px 10px;font-size:14px}
+
+.tema{position:absolute;inset:0}
+.tema.movil{background:#fff}.tema.movil.osc{background:#0B0F1A}
+.osc .mbar,.osc nav[style*="border-top:1px solid #E6E8F0"]{background:#121A2B!important;border-color:#1E2638!important}
+.osc{background:radial-gradient(1200px 500px at 20% -10%,#1B1F45 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#0B2A33 0%,transparent 55%),#0B0F1A;color:#E2E8F0}
+.osc .isla,.osc .f,.osc .card,.osc .cd,.osc .tk80{background:#121A2B!important;border-color:#1E2638!important;box-shadow:0 10px 30px rgba(0,0,0,.35)!important}
+.osc [style*="background:#fff"]{background:#121A2B!important}
+.osc [style*="background:#F8FAFC"],.osc [style*="background:#FAFBFE"],.osc [style*="background:#FCFCFE"],.osc [style*="background:#F1F5F9"],.osc .lh,.osc .kpi,.osc .segb,.osc .gr{background:#0F1524!important}
+.osc [style*="#F1F5F9"],.osc [style*="#E6E8F0"],.osc [style*="#E2E8F0"],.osc [style*="#EEF0F5"],.osc [style*="#CBD5E1"]{border-color:#1E2638!important}
+.osc [style*="color:#0F172A"],.osc [style*="color:#334155"]{color:#E2E8F0!important}
+.osc .h1,.osc b{color:#F1F5F9}
+.osc .m2,.osc .sub,.osc .migas,.osc .ay,.osc .th,.osc .sec,.osc .cdh,.osc .lb,.osc .kv2>span:first-child,.osc .kv>span:first-child{color:#94A3B8!important}
+.osc .migas b{color:#E2E8F0}
+.osc a,.osc .lnk{color:#A5B4FC}
+.osc .rail{color:#94A3B8}.osc .rail.on{background:rgba(129,140,248,.16);color:#C7D2FE}
+.osc .ci,.osc .ib{color:#CBD5E1}.osc .ib:hover{background:#1E2638}
+.osc .pt{border-color:#121A2B}
+.osc .btn.p{background:#818CF8;color:#0B0F1A;box-shadow:none}
+.osc .btn.o{background:transparent!important;color:#CBD5E1;border-color:#2A3550!important}
+.osc .btn.g{color:#CBD5E1}
+.osc .btn.v{background:#22C55E;color:#052E16}
+.osc .btn.r{background:transparent!important;color:#FCA5A5;border-color:#7F1D1D!important}
+.osc .btn.rr{background:#F87171;color:#1F0A0A}
+.osc .ts{color:#94A3B8}.osc .ts.on{background:#1E2638!important;color:#C7D2FE;box-shadow:none}
+.osc .ts .c{background:#1E2638;color:#CBD5E1}.osc .ts .c.rj{background:rgba(248,113,113,.18);color:#FCA5A5}
+.osc .in,.osc .busca,.osc .selp,.osc .fc,.osc .op,.osc .rap,.osc .pillf,.osc .opb{background:#0F1524!important;border-color:#2A3550!important;color:#E2E8F0}
+.osc .in.ph,.osc .busca{color:#64748B}
+.osc .in.auto{background:#121A2B!important}
+.osc .fc.on{background:#818CF8!important;color:#0B0F1A;border-color:#818CF8!important}
+.osc .op.on,.osc .opb.on{background:rgba(129,140,248,.14)!important;border-color:#818CF8!important}
+.osc .lr{border-color:#1A2235}.osc .lr:hover{background:#161E31}.osc .lr.on{background:#18213A;box-shadow:inset 3px 0 0 #818CF8}
+.osc .kv2,.osc .kv,.osc .tl{border-color:#1A2235}
+.osc .b.ok{background:rgba(34,197,94,.16);color:#86EFAC}.osc .b.wa{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .b.er{background:rgba(248,113,113,.16);color:#FCA5A5}.osc .b.in,.osc .b.nf{background:rgba(129,140,248,.18);color:#C7D2FE}
+.osc .b.ne{background:#1E2638;color:#CBD5E1}.osc .b.cy{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .ico.ok{background:rgba(34,197,94,.16);color:#86EFAC}.osc .ico.wa{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .ico.er{background:rgba(248,113,113,.16);color:#FCA5A5}.osc .ico.ne{background:#1E2638;color:#CBD5E1}
+.osc .ico.nf{background:rgba(129,140,248,.18);color:#C7D2FE}.osc .ico.cy{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .av2.wa{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.35);color:#FCD34D}
+.osc .av2.er{background:rgba(248,113,113,.10);border-color:rgba(248,113,113,.35);color:#FCA5A5}
+.osc .av2.nf{background:rgba(129,140,248,.10);border-color:rgba(129,140,248,.35);color:#C7D2FE}
+.osc .av2.ok{background:rgba(34,197,94,.10);border-color:rgba(34,197,94,.35);color:#86EFAC}
+.osc .av2 b{color:inherit}
+.osc .copy,.osc .cmdp{background:#1E2638;color:#E2E8F0}
+.osc .tg i{background:#334155}.osc .tg.on i{background:#22C55E}
+.osc .ck2,.osc .rd2{border-color:#475569}.osc .ck2.on{background:#818CF8;border-color:#818CF8}.osc .rd2.on{border-color:#818CF8}
+.osc .dest{background:#0F1524;border-color:#818CF8;color:#F1F5F9;box-shadow:0 0 0 4px rgba(129,140,248,.18)}
+.osc .velo{background:rgba(2,6,23,.65)}
+.osc .bar{background:#1E2638}
+.osc .nuevo{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .mi{color:#CBD5E1}.osc .mi:hover{background:#1E2638}
+.osc .sn{color:#CBD5E1}.osc .sn.on{background:rgba(129,140,248,.16);color:#C7D2FE}
+.osc .dot.vv{box-shadow:0 0 0 4px rgba(34,197,94,.18)!important}
+
+.kt{background:#fff;border:1px solid #E6E8F0;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;position:relative}
+.kt .kl{font-size:12.5px;color:#64748B;display:flex;align-items:center;gap:6px;font-weight:600}
+.kt .kv{font-size:23px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kt .ks{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}
+.q{width:20px;height:20px;border-radius:999px;border:1.5px solid #CBD5E1;color:#64748B;background:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;cursor:help;margin-left:auto;flex:0 0 auto;padding:0}
+.q.on{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.pop{position:absolute;z-index:11;width:330px;border-radius:16px;padding:14px 16px;font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px}
+.pop h4{margin:0;font-size:14px}.pop .pl{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}
+.pop .tec{font-size:12px;color:#64748B;border-top:1px solid #F1F5F9;padding-top:8px}
+.stp{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;cursor:pointer}
+.stp:hover{background:#F8FAFC}.stp.on{background:#EEF2FF}
+.stp .n{width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-weight:700;font-size:12.5px;background:#F1F5F9;color:#64748B}
+.stp.ok .n{background:#DCFCE7;color:#166534}.stp.on .n{background:#4F46E5;color:#fff}.stp.wa .n{background:#FEF3C7;color:#92400E}
+.stp b{font-size:13.5px;display:block}.stp small{font-size:12px;color:#64748B;display:block}
+.tar{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #F1F5F9}
+.tar:first-child{border-top:0}
+.cnt{min-width:30px;height:30px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;padding:0 8px}
+.cr{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-radius:14px;border:1px solid #E6E8F0;background:#fff;font-size:13px;font-weight:600;cursor:pointer;flex:1;min-width:0;text-align:left;font-family:inherit}
+.cr small{font-weight:500;color:#64748B;font-size:11.5px}
+.bl{display:grid;grid-template-columns:20px 64px minmax(0,1fr) 96px 150px;gap:10px;align-items:center;padding:11px 16px;border-bottom:1px solid #F1F5F9;font-size:13px;cursor:pointer}
+.bl.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.sug{border:1.5px solid #E2E8F0;border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px;cursor:pointer}
+.sug.on{border-color:#4F46E5;background:#EEF2FF}
+.pasos{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.osc .kt,.osc .cr,.osc .sug,.osc .pop{background:#121A2B!important;border-color:#1E2638!important;color:#E2E8F0}
+.osc .kt .kv,.osc .stp b,.osc .cr,.osc .pop h4{color:#F1F5F9}
+.osc .kt .kl,.osc .kt .ks,.osc .stp small,.osc .cr small,.osc .pop .pl,.osc .pop .tec{color:#94A3B8!important;border-color:#1E2638}
+.osc .q{background:#0F1524;border-color:#2A3550;color:#CBD5E1}.osc .q.on{background:#818CF8;border-color:#818CF8;color:#0B0F1A}
+.osc .stp:hover{background:#161E31}.osc .stp.on,.osc .sug.on,.osc .bl.on{background:rgba(129,140,248,.14)!important;border-color:#818CF8}
+.osc .stp .n{background:#1E2638;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}.osc .stp.ok .n{background:rgba(34,197,94,.16);color:#86EFAC}.osc .stp.wa .n{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .tar,.osc .bl{border-color:#1A2235}
+.b.ok{background:#DCFCE7;color:#15803D}.b.ok svg{color:#22C55E}.ico.ok{background:#DCFCE7;color:#15803D}.av2.ok{background:#F0FDF4;border:1px solid #C1EFD2;box-shadow:inset 4px 0 0 #22C55E;color:#334155}.av2.ok .ai{background:#22C55E;color:#fff}.osc .b.ok{background:#153431;color:#4ADE80}.osc .b.ok svg{color:#4ADE80}.osc .ico.ok{background:#153431;color:#4ADE80}.osc .av2.ok{background:#14292D;border-color:#18553B;box-shadow:inset 4px 0 0 #22C55E;color:#CBD5E1}.osc .av2.ok .ai{background:#22C55E;color:#0B0F1A}
+.b.wa{background:#FEF3C7;color:#B45309}.b.wa svg{color:#F59E0B}.ico.wa{background:#FEF3C7;color:#B45309}.av2.wa{background:#FFFBEB;border:1px solid #FCE4BB;box-shadow:inset 4px 0 0 #F59E0B;color:#334155}.av2.wa .ai{background:#F59E0B;color:#fff}.osc .b.wa{background:#362D23;color:#FBBF24}.osc .b.wa svg{color:#FBBF24}.osc .ico.wa{background:#362D23;color:#FBBF24}.osc .av2.wa{background:#292525;border-color:#61471E;box-shadow:inset 4px 0 0 #F59E0B;color:#CBD5E1}.osc .av2.wa .ai{background:#F59E0B;color:#0B0F1A}
+.b.er{background:#FEE2E2;color:#B91C1C}.b.er svg{color:#EF4444}.ico.er{background:#FEE2E2;color:#B91C1C}.av2.er{background:#FEF2F2;border:1px solid #FBCBCB;box-shadow:inset 4px 0 0 #EF4444;color:#334155}.av2.er .ai{background:#EF4444;color:#fff}.osc .b.er{background:#351F2C;color:#F87171}.osc .b.er svg{color:#F87171}.osc .ico.er{background:#351F2C;color:#F87171}.osc .av2.er{background:#281C2B;border-color:#5F2732;box-shadow:inset 4px 0 0 #EF4444;color:#CBD5E1}.osc .av2.er .ai{background:#EF4444;color:#0B0F1A}
+.b.cy{background:#E0F2FE;color:#0369A1}.b.cy svg{color:#0EA5E9}.ico.cy{background:#E0F2FE;color:#0369A1}.av2.cy{background:#F0F9FF;border:1px solid #BCE6F9;box-shadow:inset 4px 0 0 #0EA5E9;color:#334155}.av2.cy .ai{background:#0EA5E9;color:#fff}.osc .b.cy{background:#112F47;color:#38BDF8}.osc .b.cy svg{color:#38BDF8}.osc .ico.cy{background:#112F47;color:#38BDF8}.osc .av2.cy{background:#12263B;border-color:#11496C;box-shadow:inset 4px 0 0 #0EA5E9;color:#CBD5E1}.osc .av2.cy .ai{background:#0EA5E9;color:#0B0F1A}
+.b.ne{background:#F1F5F9;color:#475569}.b.ne svg{color:#64748B}.ico.ne{background:#F1F5F9;color:#475569}.av2.ne{background:#F8FAFC;border:1px solid #D4D8DF;box-shadow:inset 4px 0 0 #64748B;color:#334155}.av2.ne .ai{background:#64748B;color:#fff}.osc .b.ne{background:#272E3F;color:#CBD5E1}.osc .b.ne svg{color:#CBD5E1}.osc .ico.ne{background:#272E3F;color:#CBD5E1}.osc .av2.ne{background:#1F2636;border-color:#40495A;box-shadow:inset 4px 0 0 #94A3B8;color:#CBD5E1}.osc .av2.ne .ai{background:#94A3B8;color:#0B0F1A}
+
+.b.nf{background:#E0F2FE;color:#0369A1}.osc .b.nf{background:#14304A;color:#38BDF8}
+.av2{border-radius:12px;padding:12px 14px 12px 16px;align-items:flex-start;line-height:1.45}
+.av2 b{color:#0F172A}.osc .av2 b{color:#F1F5F9}
+.av2 .ai{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-top:-1px}
+/* pestañas segmentadas: barra gris, activa blanca */
+.segb{background:#F3F5F7;border-radius:12px;padding:4px;gap:2px}
+.ts{border-radius:9px;padding:7px 12px;font-size:13.5px;font-weight:500;color:#475569}
+.ts.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.ts .c{background:#E2E8F0;color:#334155}.ts .c.rj{background:#FEE2E2;color:#B91C1C}
+.osc .segb{background:#0F1424}.osc .ts{color:#94A3B8}
+.osc .ts.on{background:#1E2440!important;color:#A5B4FC;outline-color:#2A3350;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.osc .ts .c{background:#222A40;color:#CBD5E1}.osc .ts .c.rj{background:#3A1F2B;color:#F87171}
+/* un solo nivel de tarjeta: dentro de la isla, paneles grises sin borde y secciones con línea */
+.pn>.b{align-self:flex-start}
+.pn{background:#F3F5F7;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.osc .pn{background:#0F1424}
+.sx{border-top:1px solid #E7EAEE}.osc .sx{border-color:#222A40}
+.gt{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;display:flex;align-items:center;gap:8px}
+.osc .gt{color:#94A3B8}
+.lr{cursor:default}.lr:hover{background:transparent}
+.lh{background:#F8F9FA;border-color:#E7EAEE}.osc .lh{background:#0F1424!important;border-color:#222A40!important}
+.osc .lr{border-color:#1A2235}
+.isla{border-color:#E7EAEE}
+.btn.v{background:#15803D}
+/* opciones de una fila (ligar · crear · omitir): mismas pestañas segmentadas, en chico */
+.sgm{display:inline-flex;gap:2px;padding:3px;background:#F3F5F7;border-radius:10px}
+.sgm span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:500;color:#475569;white-space:nowrap;cursor:pointer}
+.sgm span.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.osc .sgm{background:#0F1424}.osc .sgm span{color:#94A3B8}.osc .sgm span.on{background:#1E2440;color:#A5B4FC;outline-color:#2A3350}
+.sel2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden}
+.sel2.fal{border-color:#F59E0B;background:#FFFBEB;color:#B45309}
+.osc .sel2{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .sel2.fal{background:#2A2418;border-color:#B45309;color:#FBBF24}
+.ck2.dis{background:#CBD5E1;border-color:#CBD5E1}.osc .ck2.dis{background:#2A3350;border-color:#2A3350}
+/* barra de avance por categoría */
+.bar3{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#E7EAEE;gap:2px;min-width:0}
+.bar3 i{display:block;height:100%}
+.bar3 .ok{background:#22C55E}.bar3 .cy{background:#0EA5E9}.bar3 .wa{background:#F59E0B}.bar3 .ne{background:#CBD5E1}
+.osc .bar3{background:#222A40}.osc .bar3 .ok{background:#4ADE80}.osc .bar3 .cy{background:#38BDF8}.osc .bar3 .wa{background:#FBBF24}.osc .bar3 .ne{background:#475569}
+.ley{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569;white-space:nowrap}.ley i{width:8px;height:8px;border-radius:999px;display:inline-block}
+.osc .ley{color:#94A3B8}
+.cat{display:grid;grid-template-columns:36px minmax(0,190px) minmax(0,1fr) minmax(0,260px) 90px;gap:14px;align-items:center;padding:14px 20px}
+.cat .t{font-size:14.5px;font-weight:600}.cat .s{font-size:12.5px;color:#64748B}
+.osc .cat .s{color:#94A3B8}
+/* pasos a la izquierda */
+.stp{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:12px}
+.stp .n{width:26px;height:26px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12.5px;background:#F1F5F9;color:#475569;flex:0 0 auto}
+.stp b{display:block;font-size:13.5px}.stp small{display:block;font-size:12px;color:#64748B}
+.stp.on{background:#EEF2FF}.stp.on .n{background:#4F46E5;color:#fff}.stp.ok .n{background:#DCFCE7;color:#15803D}
+.stp.rec .n{background:#E0F2FE;color:#0369A1}
+.osc .stp.on{background:#1E2440}.osc .stp .n{background:#222A40;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}
+.osc .stp.ok .n{background:#153431;color:#4ADE80}.osc .stp.rec .n{background:#112F47;color:#38BDF8}.osc .stp small{color:#94A3B8}
+/* confianza del emparejamiento */
+.conf{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.prc{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-weight:600;font-variant-numeric:tabular-nums;font-size:13px}
+.prc.vacio{color:#94A3B8;border-color:#F59E0B}
+.osc .prc{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .prc.vacio{border-color:#B45309;color:#64748B}
+.sug{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#EEF2FF;color:#4338CA;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.osc .sug{background:#1E2440;color:#A5B4FC}
+/* antes / después */
+.ad{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;align-items:stretch}
+.ad .fl{display:flex;align-items:center;justify-content:center;color:#94A3B8}
+.ad ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6}
+.nv{color:#0369A1;font-weight:600}.osc .nv{color:#38BDF8}
+/* menú de «Omitir» */
+.menu{position:absolute;background:#fff;border:1px solid #E7EAEE;border-radius:12px;box-shadow:0 12px 32px -8px rgba(16,24,40,.22);padding:6px;width:300px;z-index:5}
+.menu .mi{display:flex;gap:10px;padding:9px 10px;border-radius:9px;font-size:13px;align-items:flex-start;cursor:pointer}
+.menu .mi:hover{background:#F3F5F7}.menu .mi small{display:block;color:#64748B;font-size:12px;font-weight:400}
+.osc .menu{background:#121828;border-color:#2A3350}.osc .menu .mi:hover{background:#1E2440}.osc .menu .mi small{color:#94A3B8}
+/* modal de confirmación (nivel 1) */
+.md{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;background:#fff;border:1px solid #E7EAEE;border-radius:16px;box-shadow:0 24px 48px -12px rgba(16,24,40,.3);z-index:9;display:flex;flex-direction:column}
+.md .mh{display:flex;gap:12px;padding:18px 20px 0;align-items:flex-start}
+.md .mb{padding:14px 20px;display:flex;flex-direction:column;gap:10px;font-size:13.5px}
+.md .mf{display:flex;gap:8px;padding:14px 20px;border-top:1px solid #E7EAEE;background:#F8F9FA;border-radius:0 0 16px 16px}
+.res2{background:#F3F5F7;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
+.res2 span{color:#64748B}.res2 b{text-align:right;font-variant-numeric:tabular-nums}
+.osc .md{background:#121828;border-color:#2A3350}.osc .md .mf{background:#0F1424;border-color:#222A40}.osc .res2{background:#0F1424}.osc .res2 span{color:#94A3B8}
+.velo2{position:absolute;inset:0;background:rgba(15,23,42,.35);z-index:8}
+.osc .velo2{background:rgba(2,6,23,.65)}
+.mbar{flex-direction:column}
+.mbar .fila{display:flex;gap:8px}
+.osc .mbar{background:#0B0F1A;border-color:#222A40}
+.prog5{display:flex;gap:4px}.prog5 i{flex:1;height:5px;border-radius:999px;background:#E2E8F0}.prog5 i.on{background:#4F46E5}.prog5 i.ok{background:#22C55E}.prog5 i.rec{background:#0EA5E9}
+.osc .prog5 i{background:#222A40}.osc .prog5 i.on{background:#818CF8}.osc .prog5 i.ok{background:#4ADE80}.osc .prog5 i.rec{background:#38BDF8}
+.ml{padding:12px 14px;border-bottom:1px solid #E7EAEE;display:flex;flex-direction:column;gap:7px}
+.osc .ml{border-color:#222A40}
+.mini{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}.osc .mini{color:#94A3B8}
+.osc [style*="color:#B45309"]{color:#FBBF24!important}.osc [style*="color:#B91C1C"]{color:#F87171!important}.osc [style*="color:#15803D"]{color:#4ADE80!important}
+.osc [style*="color:#0F172A"]{color:#F1F5F9!important}
+
+/* encabezado de dos cápsulas de vidrio (PM, 3 dic 2026) */
+.capx{display:flex;align-items:center;gap:2px;height:44px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.72);backdrop-filter:blur(14px);border:1px solid rgba(230,232,240,.9);box-shadow:0 6px 20px rgba(15,23,42,.07)}
+.capx .cb{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;color:#334155;white-space:nowrap;position:relative}
+.capx .cb.vd{background:#15803D;color:#fff}
+.capx .cb.ic{width:36px;padding:0;justify-content:center}
+.capx .cb .pt{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:999px;border:2px solid #fff}
+.capx .bus{width:210px;color:#94A3B8;font-weight:500}
+.capx .av{width:34px;height:34px;padding:0;justify-content:center;background:#E0E7FF;color:#3730A3;font-weight:700}
+.osc .capx{background:rgba(18,24,40,.75);border-color:#222A40}.osc .capx .cb{color:#CBD5E1}.osc .capx .cb.vd{background:#22C55E;color:#052E16}
+.osc .capx .av{background:#1E2440;color:#C7D2FE}.osc .capx .cb .pt{border-color:#121828}
+/* isla dinámica (tableros IslaDinamica*) */
+.idn{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;z-index:7;background:#0F172A;color:#F8FAFC;border-radius:999px;height:52px;padding:0 8px 0 22px;display:flex;align-items:center;gap:14px;box-shadow:0 12px 32px rgba(15,23,42,.28);font-size:14px;white-space:nowrap}
+.idn .bt{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;background:#1E293B;color:#F8FAFC;font-weight:600;font-size:13.5px}
+.idn .bt.p{background:#4F46E5}.idn .bt.o{background:transparent;border:1px solid #334155}
+.idn .barr{width:150px;height:6px;background:#334155;border-radius:99px;overflow:hidden}.idn .barr i{display:block;height:100%;background:#22D3EE;border-radius:99px}
+.idn .dt{width:8px;height:8px;border-radius:999px;background:#F59E0B;flex:0 0 auto}
+.idn .ok{color:#4ADE80}.idn .er{color:#F87171}
+.idn small{color:#94A3B8;font-size:12.5px}
+/* tarjeta-opción grande (origen) */
+.orig{flex:1;min-width:0;display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:14px;border:1.5px solid #E2E8F0;background:#fff;cursor:pointer}
+.orig.on{border-color:#4F46E5;background:#EEF2FF;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.orig b{display:block;font-size:14.5px}.orig small{display:block;font-size:12px;color:#64748B;line-height:1.4;margin-top:2px}
+.orig .rd{width:18px;height:18px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;margin-top:2px}.orig.on .rd{border:6px solid #4F46E5}
+.osc .orig{background:#0F1424;border-color:#2A3350}.osc .orig.on{background:#1E2440;border-color:#818CF8}.osc .orig small{color:#94A3B8}.osc .orig.on .rd{border-color:#818CF8}
+/* zona para soltar un archivo */
+.drop{border:1.5px dashed #CBD5E1;border-radius:14px;padding:16px;display:flex;gap:12px;align-items:center;background:#F8FAFC}
+.osc .drop{background:#0F1424;border-color:#2A3350}
+/* barra de ocupación de un rango */
+.ocu{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ocu .br{height:6px;border-radius:99px;background:#E7EAEE;overflow:hidden}.ocu .br i{display:block;height:100%;border-radius:99px;background:#22C55E}
+.ocu .br i.wa{background:#F59E0B}.ocu .br i.er{background:#EF4444}
+.ocu small{font-size:11.5px;color:#64748B;font-variant-numeric:tabular-nums}
+.osc .ocu .br{background:#222A40}.osc .ocu small{color:#94A3B8}
+/* línea de 24 h */
+.l24{display:flex;height:22px;border-radius:8px;overflow:hidden;gap:1px;background:#E7EAEE}
+.l24 i{display:block;height:100%}.l24 .ok{background:#22C55E}.l24 .er{background:#EF4444}.l24 .wa{background:#F59E0B}.l24 .ne{background:#CBD5E1}
+.osc .l24{background:#222A40}.osc .l24 .ok{background:#4ADE80}.osc .l24 .er{background:#F87171}.osc .l24 .wa{background:#FBBF24}
+.hh{display:flex;justify-content:space-between;font-size:11px;color:#94A3B8;font-variant-numeric:tabular-nums}
+/* fila de problema / fila genérica de lista sin caja */
+.pr{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #F1F5F9;font-size:13px;line-height:1.45}
+.pr:first-child{border-top:0}
+.pr .ai{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.osc .pr{border-color:#1A2235}
+/* capacidades */
+.cap{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#F1F5F9;color:#334155;font-size:12px;font-weight:600;white-space:nowrap}
+.cap.no{background:transparent;border:1px dashed #CBD5E1;color:#94A3B8;text-decoration:line-through}
+.osc .cap{background:#1E2440;color:#CBD5E1}.osc .cap.no{background:transparent;border-color:#334155;color:#64748B}
+/* menú desplegable */
+.mnu{position:absolute;flex-direction:column;background:#fff;border:1px solid #E7EAEE;border-radius:14px;box-shadow:0 16px 36px -8px rgba(16,24,40,.25);padding:6px;width:320px;z-index:6}
+.mnu .mi{display:flex;gap:10px;padding:9px 10px;border-radius:10px;font-size:13.5px;font-weight:600;align-items:flex-start;color:#0F172A}
+.mnu .mi small{display:block;font-weight:500;font-size:12px;color:#64748B}
+.mnu .mi.rj{color:#B91C1C}.mnu .mi.off{color:#94A3B8}.mnu .mi.off small{color:#94A3B8}
+.mnu hr{border:0;border-top:1px solid #F1F5F9;margin:4px 6px}
+.osc .mnu{background:#121828;border-color:#2A3350}.osc .mnu .mi{color:#E2E8F0}.osc .mnu .mi.rj{color:#F87171}.osc .mnu .mi.off,.osc .mnu .mi.off small{color:#64748B}.osc .mnu hr{border-color:#222A40}
+/* panel lateral */
+.lado{position:absolute;right:16px;top:16px;bottom:16px;border-radius:22px;z-index:9;display:flex;flex-direction:column;overflow:hidden}
+/* campos con error */
+.in.err{border-color:#EF4444;box-shadow:0 0 0 3px rgba(239,68,68,.12)}
+.erm{font-size:12px;color:#B91C1C;margin-top:5px;display:flex;gap:5px;align-items:center}
+.osc .erm{color:#F87171}.osc .in.err{border-color:#F87171}
+.cnt2{font-size:11.5px;color:#94A3B8;font-variant-numeric:tabular-nums;margin-left:auto}
+/* teléfono: navegación y acción en cápsulas flotantes (MarcoMovil, PM 3 dic) */
+.mfr{height:100%;display:flex;flex-direction:column;position:relative}
+.mfr .mcont{flex:1;min-height:0;overflow:auto;padding:0 12px 150px;display:flex;flex-direction:column;gap:10px}
+.mfr .mcont>*{flex:0 0 auto}
+.cnav{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;display:flex;gap:2px;padding:5px;border-radius:999px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border:1px solid #E6E8F0;box-shadow:0 10px 30px rgba(15,23,42,.14);z-index:6}
+.cnav span{width:54px;height:46px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:600;color:#64748B;position:relative}
+.cnav span.on{color:#4338CA;background:#EEF2FF}.cnav span.vd{color:#fff;background:#15803D}
+.cnav .pt{position:absolute;top:6px;right:14px;width:7px;height:7px;border-radius:999px;background:#06B6D4}
+.cacc{position:absolute;left:12px;right:12px;bottom:74px;display:flex;gap:8px;z-index:6}
+.cacc .btn{flex:1;justify-content:center;height:48px;font-size:14.5px;box-shadow:0 10px 24px rgba(15,23,42,.18)}
+.cacc .btn.o{flex:0 0 auto;background:#fff}
+.mcd{background:#fff;border:1px solid #E7EAEE;border-radius:18px;display:flex;flex-direction:column;overflow:hidden}
+.mcd .ml:last-child{border-bottom:0}
+.idn.m{bottom:132px;height:48px;font-size:13.5px;padding:0 6px 0 16px}
+.osc .cnav{background:rgba(18,24,40,.85);border-color:#222A40}.osc .cnav span{color:#94A3B8}.osc .cnav span.on{background:#1E2440;color:#C7D2FE}
+.osc .cacc .btn.o{background:#121828!important}
+.osc .mcd{background:#121828;border-color:#222A40}
+/* filas de tabla compactas */
+.tr{display:grid;gap:12px;padding:11px 18px;border-bottom:1px solid #F1F5F9;align-items:center;font-size:13px;min-width:0}
+.tr.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.osc .tr{border-color:#1A2235}.osc .tr.on{background:#18213A;box-shadow:inset 3px 0 0 #818CF8}
+.ped{font-size:11.5px;font-weight:600;color:#6D28D9;background:#F5F3FF;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.osc .ped{background:#2A2145;color:#C4B5FD}
+.kpi2{background:#F3F5F7;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.kpi2 span{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}.kpi2 b{font-size:22px;font-variant-numeric:tabular-nums}
+.osc .kpi2{background:#0F1424}.osc .kpi2 span{color:#94A3B8}
+
+.sub2{display:block;font-size:12px;color:#64748B;font-weight:500;line-height:1.35;margin-top:1px}
+.osc .sub2{color:#94A3B8}
+.vacio2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:36px 28px;min-height:0}
+.vacio2 .ico{width:52px;height:52px;border-radius:16px}
+.vacio2 p{margin:0;max-width:440px;font-size:13px;line-height:1.55;color:#475569}.osc .vacio2 p{color:#CBD5E1}
+.sk{display:block;border-radius:8px;background:linear-gradient(90deg,#EEF0F5 0%,#F6F7FA 50%,#EEF0F5 100%);height:12px}
+.osc .sk{background:linear-gradient(90deg,#1A2235 0%,#222B40 50%,#1A2235 100%)}
+.ta{border:1px solid #CBD5E1;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;color:#0F172A;background:#fff;min-height:64px}
+.ta.err{border-color:#EF4444;box-shadow:0 0 0 3px rgba(239,68,68,.12)}
+.osc .ta{background:#0F1524;border-color:#334155;color:#E2E8F0}
+.kpis{display:flex;gap:10px;padding:0 18px 12px;flex:0 0 auto}
+.tach{text-decoration:line-through;color:#94A3B8!important}
+.lr.anu{background:#FAFAFB}.osc .lr.anu{background:#0F1524}
+.mnu{display:flex}
+.npm{position:absolute;z-index:6;background:#fff;border:1px solid #C7D2FE;box-shadow:inset 4px 0 0 #4F46E5,0 16px 36px -10px rgba(16,24,40,.28);border-radius:14px;padding:12px 14px 12px 18px;font-size:12.5px;line-height:1.5;color:#334155}
+.npm b{color:#3730A3}.npm .rec{display:block;margin-top:6px;color:#166534}
+.osc .npm{background:#121828;border-color:#2A3350;color:#CBD5E1}.osc .npm b{color:#C7D2FE}.osc .npm .rec{color:#86EFAC}
+.tbs{display:flex;align-items:center;gap:8px;padding:0 18px 12px;flex-wrap:wrap;flex:0 0 auto}
+.ab{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;height:12px;border-radius:999px;overflow:hidden}
+.ab i{display:block;height:100%}
+.leyb{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#475569}.leyb span{display:inline-flex;gap:6px;align-items:center}.leyb i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.osc .leyb{color:#94A3B8}
+.tot{font-weight:700;background:#F8F9FA}.osc .tot{background:#0F1424}
+.grupo{display:grid;gap:12px;padding:10px 18px;background:#F8FAFC;border-bottom:1px solid #EEF0F5;align-items:center;font-size:13px}
+.osc .grupo{background:#0F1524;border-color:#1E2638}
+.dq{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1.5px solid #CBD5E1;color:#64748B;font-size:10.5px;font-weight:700;margin-left:4px}
+.osc .dq{border-color:#2A3550;color:#CBD5E1}
+.opc3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.opc3 .orig{padding:10px 12px}
+.orig.off{opacity:.55}
+.mbar2{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.met{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border-radius:14px;border:1.5px solid #E2E8F0;font-size:13px;font-weight:600;color:#334155;background:#fff;font-family:inherit}
+.met.on{border-color:#4F46E5;background:#EEF2FF;color:#3730A3;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.osc .met{background:#0F1524;border-color:#2A3550;color:#CBD5E1}.osc .met.on{background:rgba(129,140,248,.14);border-color:#818CF8;color:#C7D2FE}
+.apl{padding:10px 0;border-top:1px solid #F1F5F9;display:flex;flex-direction:column;gap:2px;font-size:13px}.apl:first-child{border-top:0}.osc .apl{border-color:#1A2235}
+.fx3{display:grid;grid-template-columns:22px minmax(0,1fr) 110px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #F1F5F9;font-size:13px}
+.fx3:first-child{border-top:0}.osc .fx3{border-color:#1A2235}
+
+.ni{display:flex;align-items:center;gap:10px;padding:0 10px;height:32px;border-radius:9px;font-size:13px;color:#334155;white-space:nowrap}
+.ni svg{color:#64748B;flex:0 0 auto}.ni.on{background:#EEF2FF;color:#3730A3;font-weight:600}.ni.on svg{color:#4F46E5}
+.ng{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;padding:12px 10px 4px}
+.osc .ni{color:#CBD5E1}.osc .ni svg{color:#94A3B8}.osc .ni.on{background:rgba(129,140,248,.16);color:#C7D2FE}.osc .ni.on svg{color:#A5B4FC}.osc .ng{color:#94A3B8}
+.eq2{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #F1F5F9;font-size:13px}.eq2:first-child{border-top:0}.osc .eq2{border-color:#1A2235}
+.sx{display:flex;flex-direction:column;gap:10px;padding:14px 18px;border-top:1px solid #EEF0F5;flex:0 0 auto}
+.sx:first-child{border-top:0}.osc .sx{border-color:#1E2638}
+.sx .st{display:flex;align-items:center;gap:8px}
+.sx .st b{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}
+.osc .sx .st b{color:#94A3B8}
+.kvr{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:12px;align-items:center;font-size:13px;padding:8px 0;border-bottom:1px solid #F1F5F9;min-height:22px}
+.kvr:last-child{border-bottom:0}.osc .kvr{border-color:#1A2235}
+.kvr>span:first-child{color:#64748B}.osc .kvr>span:first-child{color:#94A3B8}
+.kvr small{display:block;font-size:11.5px;color:#64748B;font-weight:500}.osc .kvr small{color:#94A3B8}
+.msk{font-family:ui-monospace,Menlo,monospace;letter-spacing:.12em;color:#475569}.osc .msk{color:#CBD5E1}
+.dos{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0;flex:1;min-height:0}
+.dos>div{min-width:0;display:flex;flex-direction:column}
+.dos>div+div{border-left:1px solid #EEF0F5}.osc .dos>div+div{border-color:#1E2638}
+.cnx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cnx .kpi2 b{font-size:20px}.cnx .kpi2 small{font-size:11.5px;color:#64748B}.osc .cnx .kpi2 small{color:#94A3B8}
+.franja{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid #EEF0F5;flex:0 0 auto}
+.osc .franja{border-color:#1E2638}
+.sec{display:flex;flex-direction:column;gap:2px;padding:14px 0;border-top:1px solid #EEF0F5}
+.osc .sec{border-color:#1E2638}
+.dif{display:inline-flex;align-items:center;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;background:#F1F5F9;color:#475569;margin:1px 4px 1px 0}
+.osc .dif{background:#1E2638;color:#CBD5E1}
+.secr{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:14px;background:#0F172A;color:#F8FAFC}
+.secr .mono{color:#A5F3FC;font-size:14px;word-break:break-all}
+.fsec{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;padding:18px 0;border-top:1px solid #EEF0F5}
+.fsec:first-child{border-top:0}.osc .fsec{border-color:#1E2638}
+.fsec .ft b{display:block;font-size:14.5px}.fsec .ft span{display:block;font-size:12.5px;color:#64748B;line-height:1.45;margin-top:3px}
+.osc .fsec .ft span{color:#94A3B8}
+.step{display:inline-flex;align-items:center;border:1px solid #CBD5E1;border-radius:12px;overflow:hidden;background:#fff}
+.step span{width:38px;height:40px;display:flex;align-items:center;justify-content:center;color:#475569;font-weight:700}
+.step b{min-width:46px;text-align:center;font-size:17px;border-left:1px solid #E2E8F0;border-right:1px solid #E2E8F0;height:40px;display:flex;align-items:center;justify-content:center}
+.osc .step{background:#0F1524;border-color:#334155}.osc .step b{border-color:#334155}.osc .step span{color:#CBD5E1}
+.grp{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #F1F5F9;font-size:13px}
+.grp:last-child{border-bottom:0}.osc .grp{border-color:#1A2235}
+.grpc{border:1px solid #E2E8F0;border-radius:14px;overflow:hidden}.osc .grpc{border-color:#2A3550}
+.grpc .gh{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#F8FAFC;border-bottom:1px solid #EEF0F5;font-size:13px;color:#94A3B8}
+.osc .grpc .gh{background:#0F1524;border-color:#1E2638}
+.qd{background:#F8FAFC;border-left:1px solid #EEF0F5;padding:18px;display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0}
+.osc .qd{background:#0F1424;border-color:#1E2638}
+.qc{background:#fff;border:1px solid #E7EAEE;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.osc .qc{background:#121828;border-color:#222A40}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;border:1.5px solid #E2E8F0;background:#fff;cursor:pointer}
+.opt .rd{width:18px;height:18px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;margin-top:2px;box-sizing:border-box}
+.opt.on{border-color:#4F46E5;background:#F5F7FF}.opt.on .rd{border:6px solid #4F46E5}
+.opt.off{opacity:.55}
+.opt b{display:block;font-size:14px}.opt small{display:block;font-size:12px;color:#64748B;line-height:1.4;margin-top:2px}
+.osc .opt{background:#0F1524;border-color:#2A3550}.osc .opt.on{background:rgba(129,140,248,.12);border-color:#818CF8}.osc .opt.on .rd{border-color:#818CF8}
+.osc .opt small{color:#94A3B8}
+.mrow{display:grid;gap:14px;padding:12px 18px;border-bottom:1px solid #F1F5F9;align-items:center;font-size:13px}
+.mrow>*{min-width:0}.osc .mrow{border-color:#1A2235}
+.ruta{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#334155;background:#F1F5F9;border-radius:8px;padding:3px 7px;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.osc .ruta{background:#1A2235;color:#CBD5E1}
+.vv{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
+.vv .mono{font-size:12px}
+.dis{opacity:.5;pointer-events:none}
+.grp .ck{width:20px;height:20px;border-radius:6px;border:2px solid #CBD5E1;display:flex;align-items:center;justify-content:center;color:#fff;box-sizing:border-box}
+.grp .ck.on{background:#4F46E5;border-color:#4F46E5}.osc .grp .ck{border-color:#475569}.osc .grp .ck.on{background:#818CF8;border-color:#818CF8;color:#0B0F1A}
+.grp.bor{background:#FEF2F2}.osc .grp.bor{background:rgba(248,113,113,.10)}
+.nt{font-size:11.5px;color:#64748B;font-style:italic}.osc .nt{color:#94A3B8}
+</style>
+</helmet>
+<div style="width:100%;height:100vh;min-height:560px;background:radial-gradient(1200px 500px at 20% -10%,#E0E7FF 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#CFFAFE 0%,transparent 55%),#F4F6FB;position:relative;overflow:hidden">
+<div class="tema {{tema}}"><nav class="isla" aria-label="Menú principal compacto" style="position:absolute;left:16px;top:16px;bottom:16px;width:76px;border-radius:22px;padding:12px 10px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:2">
+    <div style="width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,#4F46E5,#06B6D4);margin-bottom:10px"></div><span title="Expandir menú" aria-label="Expandir menú" role="button" style="position:absolute;right:-14px;top:24px;width:28px;height:28px;border-radius:999px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 4px 12px rgba(15,23,42,.12);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#4338CA;z-index:3"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/></svg>Día a día</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/></svg>Facturas</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="14" width="20" height="7" rx="2"/></svg>Red</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/></svg>Inventario</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V10l7-5 7 5v11"/></svg>Finanzas</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg>Reportes</a>
+    <a class="rail on" href="#" style="margin-top:auto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Ajustes</a></nav><header style="position:absolute;left:108px;right:16px;top:16px;height:44px;display:flex;align-items:center;gap:10px;z-index:2">
+ <div class="capx"><span class="cb bus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Buscar…<span style="margin-left:auto;font-size:11px">Ctrl K</span></span><span class="cb vd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>Cobrar</span><span class="cb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/></svg>Cliente</span><span class="cb ic" title="Más accesos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span></div>
+ <span style="flex:1"></span>
+ <div class="capx"><span class="cb ic" title="Caja"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg><span class="pt" style="background:#16A34A"></span></span><span class="cb ic" title="Sistema"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="pt" style="background:#F59E0B"></span></span><span class="cb ic" title="Avisos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg><span class="pt" style="background:#06B6D4"></span></span><span class="cb av">AC</span></div>
+</header><main style="position:absolute;left:108px;right:16px;top:70px;bottom:16px;display:flex;flex-direction:column;gap:10px;min-height:0;padding:0 4px">
+<div class="migas">Ajustes › Comunicación e integraciones › Integraciones › <b>Nodo (IPTV)</b></div>
+<div style="display:flex;gap:12px;flex:1;min-height:0"><aside class="isla" style="width:250px;flex:0 0 auto;border-radius:20px;padding:14px 10px 0;display:flex;flex-direction:column;min-height:0;overflow:hidden" aria-label="Ajustes">
+<b style="font-size:18px;padding:0 8px 10px">Ajustes</b><div class="busca" style="margin:0 4px 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Buscar un ajuste…</div><div class="sc" style="flex:1"><div style="padding-bottom:12px"><div class="ng">Empresa y fiscal</div><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg><span class="el" style="flex:1">Empresas</span></span><div class="ng">Facturación y cobro</div><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/></svg><span class="el" style="flex:1">Plantillas de facturación</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg><span class="el" style="flex:1">Conceptos y adicionales</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg><span class="el" style="flex:1">Cajas y efectivo</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg><span class="el" style="flex:1">Reglas de cobro y libro</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h18L12 4zM5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg><span class="el" style="flex:1">Bancos</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="el" style="flex:1">Proveedores de cobro</span></span><div class="ng">Clientes y portal</div><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/></svg><span class="el" style="flex:1">Campos personalizados</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6"/></svg><span class="el" style="flex:1">Portal del cliente</span></span><div class="ng">Red y equipos</div><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg><span class="el" style="flex:1">Corte, caídas y retiro</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/></svg><span class="el" style="flex:1">Inventario</span></span><div class="ng">Comunicación e integraciones</div><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg><span class="el" style="flex:1">Avisos</span></span><span class="ni on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></svg><span class="el" style="flex:1">Integraciones</span></span><div class="ng">Usuarios y seguridad</div><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="el" style="flex:1">Usuarios</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span class="el" style="flex:1">Roles y permisos</span></span><span class="ni "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg><span class="el" style="flex:1">Tokens de API</span></span></div></div></aside><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px"><section class="isla pan" style="flex:1;position:relative;min-height:0">
+ <div class="ph2"><button class="ib f" aria-label="Atrás" title="Atrás" style="width:36px;height:36px;border-radius:999px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div style="flex:1;min-width:0"><b style="font-size:17px">Nodo (IPTV)</b><div class="m2">Conector con la plataforma de TV · por empresa</div></div><span class="selp"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg>Redes del Valle<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><button class="ib f" title="Ayuda del manual" aria-label="Ayuda" style="width:36px;height:36px;border-radius:999px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg></button></div>
+ <div style="display:{{cardOk}};flex-direction:column;flex:1;min-height:0">
+  <div class="franja">
+ <span class="ico cy" style="width:44px;height:44px;border-radius:14px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="m8 2 4 4 4-4M8 21h8"/></svg></span>
+ <div style="flex:1;min-width:0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:17px">Nodo</b><span class="b {{cC}}">{{cI}}{{cT}}</span><span class="m2">la plataforma de TV por internet (IPTV)</span></div>
+  <div class="m2" style="margin-top:3px">{{cX}}</div></div>
+ <div style="display:flex;align-items:center;gap:8px"><span class="m2">Encendido</span><span class="tg {{cTg}}" role="switch" aria-label="Encendido" style="{{pmTg}}"><i></i></span></div>
+ <button class="btn p" style="display:{{pmB}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Probar conexión</button>
+</div>
+  <div style="padding:12px 18px 10px;flex:0 0 auto;display:{{tabsV}}"><div class="segb" style="display:inline-flex"><button class="ts {{t.conexion.cls}}" onClick="{{t.conexion.ir}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></svg>Conexión</button><button class="ts {{t.envios.cls}}" onClick="{{t.envios.ir}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>Envíos<span class="c rj">{{kEnv}}</span></button><button class="ts {{t.conciliacion.cls}}" onClick="{{t.conciliacion.ir}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg>Conciliación</button><button class="ts {{t.acceso.cls}}" onClick="{{t.acceso.ir}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>Acceso de Nodo<span class="c ">1</span></button><button class="ts {{t.entrega.cls}}" onClick="{{t.entrega.ir}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Entrega de la clave</button></div></div>
+  <div style="display:{{pmL}};padding:0 18px 12px;flex:0 0 auto"><div class="av2 ne" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><div style="flex:1;min-width:0"><b>Solo puedes ver.</b> Cambiar la conexión, reintentar envíos, conciliar o generar tokens necesita los permisos de Nodo (nodo.configurar, nodo.reintentar_envio, nodo.conciliar, nodo.generar_token).</div></div></div>
+  <div style="display:{{t.conexion.v}};flex-direction:column;flex:1;min-height:0">
+<div class="sc" style="flex:1"><div class="dos" style="min-height:100%">
+ <div>
+  <div class="sx"><div class="st"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><b>Cómo habla Argos con Nodo</b><span style="flex:1"></span><span class="m2">de Redes del Valle</span></div>
+   <div class="kvr"><span>Dirección de Nodo (URL)<small>La da el equipo de Nodo</small></span><span class="mono el">{{url}}</span><button class="btn o sm" style="display:{{pmB}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Cambiar</button></div>
+   <div class="kvr"><span>Token de Nodo<small>Argos lo manda en cada llamada</small></span><span class="msk">{{tok}}</span><button class="btn o sm" style="display:{{pmB}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Cambiar</button></div>
+   <div class="kvr"><span>Secreto de salida<small>Lo genera Nodo; Argos firma con él</small></span><span class="msk">{{sal}}</span><button class="btn o sm" style="display:{{pmB}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Cambiar</button></div>
+   <div class="kvr"><span>Secreto de entrada<small>Lo genera Argos; Nodo firma con él</small></span><span class="msk">{{ent}}</span><button class="btn o sm" style="display:{{pmB}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Regenerar</button></div>
+   <div class="ay" style="margin:0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Los secretos y el token se guardan cifrados y nunca se vuelven a mostrar. «Cambiar» escribe uno nuevo encima.</div>
+  </div>
+  <div class="sx"><div class="st"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg><b>Última prueba</b></div>
+   <div class="kvr"><span>Resultado</span><span class="b {{pC}}">{{pI}}{{pT}}</span><span></span></div>
+   <div class="kvr"><span>Respondió en</span><span>{{pLat}}</span><span></span></div>
+   <div class="kvr"><span>Grupos de canales que leyó</span><span>{{pGr}}</span><span></span></div>
+   <div class="kvr"><span>Cuándo</span><span>{{pCu}}</span><span></span></div>
+   <div style="display:{{pErr}}"><div class="av2 er" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><div style="flex:1;min-width:0"><b>Nodo respondió 401: «firma_invalida».</b> El secreto de salida no coincide con el que tiene Nodo. Pídelo otra vez al equipo de Nodo y pégalo en «Cambiar».</div></div></div>
+  </div>
+ </div>
+ <div>
+  <div class="sx"><div class="st"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg><b>Empresas que comparten este Nodo</b></div>
+   <span class="m2" style="font-size:12.5px;line-height:1.5">Las empresas cuya URL apunta al mismo Nodo. Entre ellas el <b>usuario de TV no se repite</b>: el inicio de sesión de la TV no lleva empresa.</span>
+   <div style="display:{{compSi}};flex-direction:column">
+    <div class="eq2"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg></span><div style="flex:1;min-width:0"><b>Redes del Valle</b><span class="sub2">esta empresa</span></div></div>
+    <div class="eq2"><span class="ico ne" style="width:32px;height:32px;border-radius:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg></span><div style="flex:1;min-width:0"><b>Fibra Norte</b><span class="sub2">misma URL</span></div></div>
+    <div class="eq2"><span class="ico ne" style="width:32px;height:32px;border-radius:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><div style="flex:1;min-width:0"><b class="m2" style="font-size:13px">Y 1 empresa más</b><span class="sub2">no tienes acceso a ella</span></div></div>
+   </div>
+   <div style="display:{{compNo}}" class="m2">Solo Redes del Valle usa este Nodo.</div>
+  </div>
+  <div class="sx"><div class="st"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg><b>Lo que va a Nodo</b></div>
+   <span class="m2" style="font-size:12.5px;line-height:1.55">Argos manda el abonado, su estado, su usuario y contraseña de TV y los planes. Si Nodo no responde, se reintenta a 1 min, 5 min, 30 min, 2 h y 12 h. <b>La TV nunca se corta por falta de comunicación.</b></span>
+   <div class="cnx" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="kpi2"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>En cola</span><b>{{kPen}}</b></div><div class="kpi2"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>Rechazados</span><b>{{kRec}}</b></div><div class="kpi2"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>No respondió</span><b>{{kFal}}</b></div></div>
+   <button class="lnk sm" style="align-self:flex-start">Ver envíos</button>
+  </div>
+ </div>
+</div></div></div><div style="display:{{t.envios.v}};flex-direction:column;flex:1;min-height:0">
+ <div class="tbs" style="padding-top:2px"><span class="sgm"><span class="{{f.rev.cls}}" onClick="{{f.rev.ir}}">Por revisar · 2</span><span class="{{f.col.cls}}" onClick="{{f.col.ir}}">En cola · 2</span><span class="{{f.tod.cls}}" onClick="{{f.tod.ir}}">Todos</span></span><span style="flex:1"></span><div class="busca" style="height:36px;width:260px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Buscar por servicio o plan…</div></div>
+ <div style="display:{{e.ok.v}};flex-direction:column;flex:1;min-height:0"><div class="lh" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span>Estado</span><span>Qué se mandó</span><span>A quién</span><span>Qué pasó</span><span></span></div><div class="sc" style="flex:1"><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px;display:{{f_rev}};align-items:start"><span><span class="b er"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>Rechazado</span></span>
+ <div><b class="el" style="display:block">Alta del abonado</b><span class="sub2">1 intento · hoy 10:02</span></div>
+ <div><b class="el" style="display:block">S-000977 · Sala <span class="ped" title="Necesita API nueva">◆ código</span></b><span class="sub2 el">Ana Lucía Morales</span></div>
+ <span class="m2" style="font-size:12.5px;line-height:1.45">Nodo: «iptv_usuario_ocupado» (422). No se reintenta solo.</span>
+ <button class="btn o sm" style="display:{{pmB}};justify-self:end"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Reintentar</button></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px;display:{{f_rev}};align-items:start"><span><span class="b er"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>No respondió</span></span>
+ <div><b class="el" style="display:block">Cambio de estado · corte</b><span class="sub2">último hoy 07:12</span></div>
+ <div><b class="el" style="display:block">S-001310 · Casa </b><span class="sub2 el">Pedro Xicará</span></div>
+ <span class="m2" style="font-size:12.5px;line-height:1.45">6 intentos en 15 h. La TV sigue con su último estado.</span>
+ <button class="btn o sm" style="display:{{pmB}};justify-self:end"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Reintentar</button></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px;display:{{f_col}};align-items:start"><span><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>En cola</span></span>
+ <div><b class="el" style="display:block">Contraseña nueva</b><span class="sub2">reintento 2 de 5</span></div>
+ <div><b class="el" style="display:block">S-000980 · Tienda </b><span class="sub2 el">Comercial Ixchel</span></div>
+ <span class="m2" style="font-size:12.5px;line-height:1.45">Nodo no respondió (503). Vuelve a intentar a las 10:47.</span>
+ <span></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px;display:{{f_col}};align-items:start"><span><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>En cola</span></span>
+ <div><b class="el" style="display:block">Plan «TV Plus»</b><span class="sub2">reintento 1 de 5</span></div>
+ <div><b class="el" style="display:block">Plan </b><span class="sub2 el">4 pantallas · 7 grupos</span></div>
+ <span class="m2" style="font-size:12.5px;line-height:1.45">Espera a que salga el envío anterior del mismo plan.</span>
+ <span></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px;display:{{f_tod}};align-items:start"><span><span class="b ne"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>Descartado</span></span>
+ <div><b class="el" style="display:block">Cambio de estado · activo</b><span class="sub2">ayer 18:20</span></div>
+ <div><b class="el" style="display:block">S-000655 · Casa </b><span class="sub2 el">Marta Gómez</span></div>
+ <span class="m2" style="font-size:12.5px;line-height:1.45">Nodo estaba apagado al salir. Lo corrige la conciliación.</span>
+ <span></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px;display:{{f_tod}};align-items:start"><span><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Enviado</span></span>
+ <div><b class="el" style="display:block">Alta del abonado</b><span class="sub2">hoy 09:58</span></div>
+ <div><b class="el" style="display:block">S-001044 · Sala </b><span class="sub2 el">Luis Tum</span></div>
+ <span class="m2" style="font-size:12.5px;line-height:1.45">Nodo respondió 200.</span>
+ <span></span></div></div></div>
+<div style="display:{{e.cargando.v}};flex-direction:column;flex:1;min-height:0" aria-busy="true"><div class="lh" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span>Estado</span><span>Qué se mandó</span><span>A quién</span><span>Qué pasó</span><span></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span class="sk" style="width:60%"></span><span class="sk" style="width:80%"></span><span class="sk" style="width:70%"></span><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span class="sk" style="width:80%"></span><span class="sk" style="width:70%"></span><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span><span class="sk" style="width:20%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span class="sk" style="width:70%"></span><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span><span class="sk" style="width:20%"></span><span class="sk" style="width:40%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span><span class="sk" style="width:20%"></span><span class="sk" style="width:40%"></span><span class="sk" style="width:40%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span class="sk" style="width:55%"></span><span class="sk" style="width:20%"></span><span class="sk" style="width:40%"></span><span class="sk" style="width:40%"></span><span class="sk" style="width:60%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1.6fr) 118px"><span class="sk" style="width:20%"></span><span class="sk" style="width:40%"></span><span class="sk" style="width:40%"></span><span class="sk" style="width:60%"></span><span class="sk" style="width:80%"></span></div></div>
+<div style="display:{{e.vacio.v}};flex-direction:column;flex:1;min-height:0"><div class="vacio2"><span class="ico ne"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span><b style="font-size:15px">Nada por revisar</b><p>Todos los envíos a Nodo llegaron. Los rechazados y los que Nodo no respondió aparecen aquí con «Reintentar».</p></div></div>
+<div style="display:{{e.error.v}};flex-direction:column;flex:1;min-height:0;padding:4px 18px 16px;gap:10px"><div class="av2 er" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><div style="flex:1;min-width:0"><b>No se pudieron leer los envíos a Nodo.</b> No se muestra ningún estado hasta leerlos.</div><button class="btn o sm" style="flex:0 0 auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Reintentar</button></div></div>
+</div><div style="display:{{t.conciliacion.v}};flex-direction:column;flex:1;min-height:0">
+ <div class="tbs" style="padding-top:2px"><span class="m2" style="font-size:12.5px;max-width:560px;line-height:1.45">Argos compara lo que tiene cada servicio con TV contra lo que tiene Nodo y manda otra vez lo que no coincide. Corre <b>cada noche a las 02:50</b>. Los abonados propios de Nodo no entran.</span><span style="flex:1"></span>
+  <button class="btn p {{concDis}}" style="display:{{pmCon}}" title="{{concTit}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg>Conciliar ahora</button></div>
+ <div style="display:{{concOff}};padding:0 18px 10px"><div class="av2 ne" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg></span><div style="flex:1;min-width:0"><b>Nodo está apagado.</b> La corrida de cada noche se salta y «Conciliar ahora» no se puede usar (503 nodo_no_configurado). Enciéndelo y prueba la conexión primero.</div></div></div>
+ <div style="display:{{e.ok.v}};flex:1;min-height:0;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)" class="dos">
+  <div style="min-height:0"><div class="lh" style="grid-template-columns:128px minmax(0,1fr) 18px"><span>Cuándo</span><span>Resultado</span><span></span></div><div class="sc" style="flex:1"><div style="display:{{encurso}}"><div class="lr" style="grid-template-columns:128px minmax(0,1fr) 18px;background:#F0F9FF"><div><b style="display:block">Ahora</b><span class="sub2">Ana Cruz · «Conciliar ahora»</span></div><div style="display:flex;flex-direction:column;gap:4px"><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>En curso</span><span class="m2">Lote 2 · 200 revisados</span><span class="bar"><i style="width:48%;background:#0EA5E9"></i></span></div><span></span></div></div><div class="lr on" style="grid-template-columns:128px minmax(0,1fr) 18px"><div><b style="display:block">Hoy 02:50</b><span class="sub2 el">Cada noche</span></div><div style="display:flex;flex-direction:column;gap:3px;align-items:flex-start"><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Completa</span><span class="m2 el" style="max-width:100%">412 revisados · 405 iguales · 5 reenviados · 2 en cola</span></div><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div class="lr " style="grid-template-columns:128px minmax(0,1fr) 18px"><div><b style="display:block">Ayer 15:12</b><span class="sub2 el">Ana Cruz · «Conciliar ahora»</span></div><div style="display:flex;flex-direction:column;gap:3px;align-items:flex-start"><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>Con fallos</span><span class="m2 el" style="max-width:100%">410 revisados · 6 reenviados · 3 sin leer</span></div><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div class="lr " style="grid-template-columns:128px minmax(0,1fr) 18px"><div><b style="display:block">16 dic 02:50</b><span class="sub2 el">Cada noche</span></div><div style="display:flex;flex-direction:column;gap:3px;align-items:flex-start"><span class="b er"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>Interrumpida</span><span class="m2 el" style="max-width:100%">2 de 5 lotes · se reinició el servidor</span></div><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div class="lr " style="grid-template-columns:128px minmax(0,1fr) 18px"><div><b style="display:block">15 dic 02:50</b><span class="sub2 el">Cada noche</span></div><div style="display:flex;flex-direction:column;gap:3px;align-items:flex-start"><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Completa</span><span class="m2 el" style="max-width:100%">409 revisados · todo igual</span></div><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div></div></div>
+  <div style="min-height:0"><div class="sc" style="flex:1">
+   <div class="sx" style="border-top:0"><div class="st"><b>Hoy 02:50 · cada noche</b><span style="flex:1"></span><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Completa</span></div>
+    <div class="cnx"><div class="kpi2"><span>Revisados</span><b>412</b><small>servicios con TV</small></div><div class="kpi2"><span>Iguales</span><b>405</b><small>Nodo tenía lo mismo</small></div><div class="kpi2"><span>Reenviados</span><b>5</b><small>se mandó otra vez</small></div><div class="kpi2"><span>Creados</span><b>0</b><small>sin clave de TV: alta</small></div><div class="kpi2"><span>En cola</span><b>2</b><small>ya iban a salir</small></div><div class="kpi2"><span>Clave puesta en Nodo</span><b>0</b><small>hace falta «Restablecer»</small></div><div class="kpi2"><span>Sin leer</span><b>0</b><small>Nodo no respondió</small></div><div class="kpi2"><span>Solo en Nodo</span><b>1</b><small>borrados en Argos</small></div></div></div>
+   <div class="sx" style="padding-bottom:4px"><div class="st"><b>Ejemplos</b><span class="m2">hasta 20 por corrida</span><span style="flex:1"></span><span class="ped" title="Necesita API nueva">◆ código y cliente</span></div></div>
+   <div class="lr" style="grid-template-columns:minmax(0,1fr) 124px minmax(0,1fr);align-items:start;padding:10px 18px"><div><b class="el" style="display:block">S-000977 · Sala</b><span class="sub2 el">Ana Lucía Morales</span></div><span><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>Reenviado</span></span><div><div><span class="dif">Estado</span><span class="dif">Aviso de mora</span></div><span class="m2" style="font-size:12px;line-height:1.4">Nodo lo tenía activo sin aviso; Argos dice activo con aviso de mora.</span></div></div><div class="lr" style="grid-template-columns:minmax(0,1fr) 124px minmax(0,1fr);align-items:start;padding:10px 18px"><div><b class="el" style="display:block">S-001102 · Casa</b><span class="sub2 el">Ferretería El Clavo</span></div><span><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>Reenviado</span></span><div><div><span class="dif">Plan</span></div><span class="m2" style="font-size:12px;line-height:1.4">Nodo tenía «TV Básica»; el servicio tiene «TV Plus».</span></div></div><div class="lr" style="grid-template-columns:minmax(0,1fr) 124px minmax(0,1fr);align-items:start;padding:10px 18px"><div><b class="el" style="display:block">S-000980 · Tienda</b><span class="sub2 el">Comercial Ixchel</span></div><span><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>En cola</span></span><div><div><span class="m2">—</span></div><span class="m2" style="font-size:12px;line-height:1.4">Tenía una llamada pendiente: no se leyó.</span></div></div><div class="lr" style="grid-template-columns:minmax(0,1fr) 124px minmax(0,1fr);align-items:start;padding:10px 18px"><div><b class="el" style="display:block">S-000318</b><span class="sub2 el">eliminado en Argos</span></div><span><span class="b ne"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>Solo en Nodo</span></span><div><div><span class="dif">No existe en Argos</span></div><span class="m2" style="font-size:12px;line-height:1.4">Nodo todavía lo tiene. No se toca: lo decide el equipo de Nodo.</span></div></div>
+  </div></div>
+ </div>
+ <div style="display:{{e.cargando.v}};flex-direction:column;flex:1;min-height:0" aria-busy="true"><div class="lr" style="grid-template-columns:128px minmax(0,1fr) 18px"><span class="sk" style="width:60%"></span><span class="sk" style="width:80%"></span><span class="sk" style="width:70%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1fr) 18px"><span class="sk" style="width:80%"></span><span class="sk" style="width:70%"></span><span class="sk" style="width:50%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1fr) 18px"><span class="sk" style="width:70%"></span><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1fr) 18px"><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span><span class="sk" style="width:20%"></span></div><div class="lr" style="grid-template-columns:128px minmax(0,1fr) 18px"><span class="sk" style="width:55%"></span><span class="sk" style="width:20%"></span><span class="sk" style="width:40%"></span></div></div>
+ <div style="display:{{e.vacio.v}};flex-direction:column;flex:1;min-height:0"><div class="vacio2"><span class="ico ne"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg></span><b style="font-size:15px">Todavía no hay conciliaciones</b><p>La primera corre esta noche a las 02:50. Puedes adelantarla con «Conciliar ahora».</p></div></div>
+ <div style="display:{{e.error.v}};flex-direction:column;padding:4px 18px 16px"><div class="av2 er" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><div style="flex:1;min-width:0"><b>No se pudieron leer las conciliaciones.</b> No se muestra ningún contador hasta leerlas.</div><button class="btn o sm" style="flex:0 0 auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Reintentar</button></div></div>
+</div><div style="display:{{t.acceso.v}};flex-direction:column;flex:1;min-height:0">
+ <div class="tbs" style="padding-top:2px;align-items:flex-start"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+  <span class="m2" style="font-size:12.5px;line-height:1.5;max-width:640px">Nodo usa este token para avisarle a Argos: decodificadores y apps que se activan, el primer ingreso, pedir que se restablezca una contraseña y ligar un abonado que ya existía. Es el usuario <b>«Nodo»</b>: pasa por los mismos permisos y la bitácora que una persona.</span>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="dif">Ver abonados (iptv.ver)</span><span class="dif">Reportar equipos (iptv.reportar)</span><span class="dif">Pedir restablecer y ligar (iptv.solicitar)</span></div></div>
+  <button class="btn p" style="display:{{pmB}};flex:0 0 auto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Generar token</button></div>
+ <div style="display:{{e.ok.v}};flex-direction:column;flex:1;min-height:0"><div class="lh" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 110px 104px"><span>Token</span><span>Último uso</span><span>Creado</span><span>Estado</span><span></span></div><div class="sc" style="flex:1"><div class="lr" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 110px 104px"><div><b class="el" style="display:block">Nodo IPTV</b><span class="sub2 mono" style="font-size:11.5px">atk_••••••</span></div><span class="m2">Último uso: hoy 10:02</span><span class="m2">12 dic · Ana Cruz</span><span><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Vigente</span></span><button class="btn r sm" style="display:{{pmB}};justify-self:end">Revocar</button></div><div class="lr" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 110px 104px"><div><b class="el" style="display:block">Nodo IPTV (prueba)</b><span class="sub2 mono" style="font-size:11.5px">atk_••••••</span></div><span class="m2">Último uso: hace 9 días</span><span class="m2">2 dic · Ana Cruz</span><span><span class="b ne"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>Revocado</span></span><span></span></div></div></div>
+<div style="display:{{e.cargando.v}};flex-direction:column;flex:1;min-height:0" aria-busy="true"><div class="lh" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 110px 104px"><span>Token</span><span>Último uso</span><span>Creado</span><span>Estado</span><span></span></div><div class="lr" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 110px 104px"><span class="sk" style="width:60%"></span><span class="sk" style="width:80%"></span><span class="sk" style="width:70%"></span><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span></div><div class="lr" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 110px 104px"><span class="sk" style="width:80%"></span><span class="sk" style="width:70%"></span><span class="sk" style="width:50%"></span><span class="sk" style="width:55%"></span><span class="sk" style="width:20%"></span></div></div>
+<div style="display:{{e.vacio.v}};flex-direction:column;flex:1;min-height:0"><div class="vacio2"><span class="ico ne"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg></span><b style="font-size:15px">Nodo todavía no tiene token</b><p>Sin token, Nodo no puede avisar de decodificadores ni pedir restablecer contraseñas. Genera uno y pásalo al equipo de Nodo por un canal seguro.</p><button class="btn p" style="display:{{pmB}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Generar token</button></div></div>
+<div style="display:{{e.error.v}};flex-direction:column;flex:1;min-height:0;padding:4px 18px 16px;gap:10px"><div class="av2 er" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><div style="flex:1;min-width:0"><b>No se pudieron leer los tokens de Nodo.</b> No se muestra ninguno hasta leerlos.</div><button class="btn o sm" style="flex:0 0 auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Reintentar</button></div></div>
+</div><div style="display:{{t.entrega.v}};flex-direction:column;flex:1;min-height:0"><div class="sc" style="flex:1"><div class="sx" style="border-top:0;max-width:760px">
+ <div class="st"><b>¿Cómo recibe el cliente su usuario y contraseña de TV?</b><span style="flex:1"></span><span class="ped" title="Necesita API nueva">◆ ajuste iptv.entrega_credenciales</span></div>
+ <span class="m2" style="font-size:12.5px;line-height:1.5">Vale para <b>Redes del Valle</b> en las altas nuevas y al restablecer la contraseña. La contraseña nunca viaja a Iris si la generó Argos.</span>
+ <div role="radiogroup" aria-label="Entrega" style="display:flex;flex-direction:column;gap:8px">
+  <div class="opt  " role="radio"><span class="rd"></span><div style="flex:1;min-width:0"><b>En persona</b><small>El técnico se la entrega al cliente al instalar. Argos no manda nada.</small></div></div><div class="opt  " role="radio"><span class="rd"></span><div style="flex:1;min-width:0"><b>Por Iris</b><small>Iris la manda por su WhatsApp. Solo cuando el técnico la escribió en Iris; si la generó Argos, se entrega en persona.</small><span class="b ok" style="margin-top:6px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Iris conectado</span></div></div><div class="opt on " role="radio"><span class="rd"></span><div style="flex:1;min-width:0"><b>Por Argos</b><small>Argos la manda por WhatsApp o correo, con los canales de Avisos de la empresa.</small><div class="av2 wa" style="margin-top:8px"><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg></span><div style="flex:1;min-width:0"><b>Falta el aviso «Datos de tu TV».</b> Actívalo en Ajustes › Avisos para que salga.</div><button class="lnk sm" style="flex:0 0 auto">Ir a Avisos</button></div></div></div>
+ </div>
+ <div class="ay" style="margin:0">Cambiarlo no vuelve a mandar nada a los clientes que ya tienen su clave.</div>
+</div></div>
+ <div class="pf" style="display:{{pmF}}"><span class="m2" style="flex:1">Queda en la bitácora.</span><button class="btn g">Descartar</button><button class="btn p"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg>Guardar</button></div>
+</div>
+ </div>
+ <div style="display:{{scV}};flex-direction:column;flex:1;min-height:0"><div class="vacio2"><span class="ico ne"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="m8 2 4 4 4-4M8 21h8"/></svg></span><b style="font-size:15px">Nodo todavía no está configurado</b>
+<p>Pide al equipo de Nodo la URL, el token y el secreto de salida. Argos genera el secreto de entrada para que Nodo lo use. Mientras tanto, los servicios de TV se crean y se cobran igual.</p>
+<button class="btn p" style="display:{{pmB}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></svg>Configurar Nodo</button></div></div><div style="display:{{errN}};flex-direction:column;padding:16px 18px"><div class="av2 er" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><div style="flex:1;min-width:0"><b>No se pudo leer la configuración de Nodo.</b> No se muestra el estado ni los contadores hasta leerla.</div><button class="btn o sm" style="flex:0 0 auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Reintentar</button></div></div><div style="display:{{carN}};flex-direction:column;gap:12px;padding:18px" aria-busy="true"><span class="sk" style="width:40%;height:16px"></span><span class="sk" style="width:70%"></span><span class="sk" style="width:60%"></span><span class="sk" style="width:65%"></span></div>
+</section></div></div>
+</main><div class="velo2" style="display:{{velo_m}}"></div><div class="md" role="dialog" aria-label="¿Regenerar el secreto de entrada?" style="display:{{m.regenerar.v}};width:540px">
+ <div class="mh"><span class="ico wa" style="width:40px;height:40px;border-radius:12px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg></span><div style="flex:1;min-width:0;padding-top:8px"><b style="font-size:16.5px">¿Regenerar el secreto de entrada?</b></div><button class="ib" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+ <div class="mb"><div class="res2"><span>Empresa</span><b>Redes del Valle</b><span>Lo usa</span><b>Nodo, para firmar sus avisos a Argos</b><span>El de ahora</span><b>deja de valer al momento</b></div><div class="pn" style="flex-direction:row;gap:10px;align-items:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span style="font-size:12.5px;line-height:1.5">Hasta que el equipo de Nodo pegue el nuevo, sus avisos (decodificadores, primer ingreso, restablecer) se rechazan con 401. <b>Se muestra una sola vez.</b></span></div></div>
+ <div class="mf"><span style="flex:1"></span><button class="btn g">Volver</button><button class="btn rr">Regenerar secreto</button></div>
+</div><div class="md" role="dialog" aria-label="Copia el secreto de entrada ahora" style="display:{{m.secreto.v}};width:540px">
+ <div class="mh"><span class="ico ok" style="width:40px;height:40px;border-radius:12px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg></span><div style="flex:1;min-width:0;padding-top:8px"><b style="font-size:16.5px">Copia el secreto de entrada ahora</b></div><button class="ib" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+ <div class="mb"><div class="secr"><span style="font-size:12px;color:#94A3B8">Secreto de entrada · Redes del Valle</span><span class="mono">nsk_7Qm2v9Xc4LrT8pWz1Hn6Bd3Ke5Ya0Fs</span>
+<div style="display:flex;gap:8px"><span class="bt o" style="display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1px solid #334155;font-weight:600;font-size:13px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copiar</span></div></div>
+<span class="m2" style="font-size:12.5px;line-height:1.5">Pásalo al equipo de Nodo por un canal seguro (nunca por chat de grupo). Al cerrar esta ventana ya no se puede volver a ver: si se pierde, se regenera.</span></div>
+ <div class="mf"><span style="flex:1"></span><button class="btn p"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Ya lo copié</button></div>
+</div><div class="md" role="dialog" aria-label="¿Apagar Nodo en Redes del Valle?" style="display:{{m.apagar.v}};width:540px">
+ <div class="mh"><span class="ico wa" style="width:40px;height:40px;border-radius:12px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg></span><div style="flex:1;min-width:0;padding-top:8px"><b style="font-size:16.5px">¿Apagar Nodo en Redes del Valle?</b></div><button class="ib" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+ <div class="mb"><div class="res2"><span>Servicios con TV</span><b>412</b><span>En cola ahora</span><b>2 envíos</b><span>La TV</span><b>sigue como está</b></div><div class="pn" style="flex-direction:row;gap:10px;align-items:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span style="font-size:12.5px;line-height:1.5">Mientras esté apagado, los cortes, reconexiones y altas <b>no llegan a la TV</b>, y lo que está en cola se descarta. Al encender, «Conciliar ahora» manda el estado completo.</span></div></div>
+ <div class="mf"><span style="flex:1"></span><button class="btn g">Volver</button><button class="btn rr">Apagar Nodo</button></div>
+</div><div class="md" role="dialog" aria-label="Generar un token para Nodo" style="display:{{m.generar.v}};width:520px">
+ <div class="mh"><span class="ico nf" style="width:40px;height:40px;border-radius:12px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg></span><div style="flex:1;min-width:0;padding-top:8px"><b style="font-size:16.5px">Generar un token para Nodo</b></div><button class="ib" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+ <div class="mb"><div><div class="lb">Nombre<span class="req">*</span></div><div class="in   ">Nodo IPTV</div><div class="ay">Para reconocerlo en la lista.</div></div><div class="res2"><span>Usuario</span><b>Nodo (integración)</b><span>Puede</span><b>ver abonados, reportar equipos, pedir restablecer y ligar</b><span>Empresas</span><b>las que comparten este Nodo</b></div></div>
+ <div class="mf"><span style="flex:1"></span><button class="btn g">Cancelar</button><button class="btn p"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>Generar token</button></div>
+</div><div class="md" role="dialog" aria-label="Copia el token ahora" style="display:{{m.token.v}};width:540px">
+ <div class="mh"><span class="ico ok" style="width:40px;height:40px;border-radius:12px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg></span><div style="flex:1;min-width:0;padding-top:8px"><b style="font-size:16.5px">Copia el token ahora</b></div><button class="ib" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+ <div class="mb"><div class="secr"><span style="font-size:12px;color:#94A3B8">Token «Nodo IPTV»</span><span class="mono">atk_4f9K2mQx7Lp1Vt8Rz3Nw6Hb0Yc5Ds2Ga</span>
+<div style="display:flex;gap:8px"><span style="display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1px solid #334155;font-weight:600;font-size:13px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copiar</span></div></div>
+<span class="m2" style="font-size:12.5px;line-height:1.5">Se muestra una sola vez. Pásalo al equipo de Nodo por un canal seguro. Si ya había otro vigente, sigue valiendo hasta que lo revoques.</span></div>
+ <div class="mf"><span style="flex:1"></span><button class="btn p"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Ya lo copié</button></div>
+</div><div class="md" role="dialog" aria-label="¿Revocar el token «Nodo IPTV»?" style="display:{{m.revocar.v}};width:540px">
+ <div class="mh"><span class="ico er" style="width:40px;height:40px;border-radius:12px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><div style="flex:1;min-width:0;padding-top:8px"><b style="font-size:16.5px">¿Revocar el token «Nodo IPTV»?</b></div><button class="ib" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+ <div class="mb"><div class="res2"><span>Último uso</span><b>hoy 10:02</b><span>Creado</span><b>12 dic · Ana Cruz</b><span>Otro vigente</span><b>ninguno</b></div><div class="av2 er" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg></span><div style="flex:1;min-width:0"><b>Nodo deja de poder avisar a Argos.</b> Los decodificadores nuevos y los pedidos de restablecer se rechazan hasta que generes otro token.</div></div><div><div class="lb">Motivo<span class="req">*</span></div><div class="ta ">Se rotó por cambio de personal en Nodo.</div><div class="ay">Queda en la bitácora junto con tu nombre. Mínimo 3 letras.</div></div><span class="ped" title="Necesita API nueva">◆ motivo en revocar</span></div>
+ <div class="mf"><span style="flex:1"></span><button class="btn g">Volver</button><button class="btn rr">Revocar token</button></div>
+</div><div style="display:{{m.probado.v}}"><div class="idn " role="status" aria-live="polite" style="left:calc(50% + 46px)"><span class="ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span><span>Nodo respondió en 180 ms · leyó 14 grupos de canales</span></div></div><div style="display:{{m.conflicto.v}}"><div class="idn " role="status" aria-live="polite" style="left:calc(50% + 46px)"><span class="er"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg></span><span>No se guardó: otra persona cambió la conexión hace un momento.</span><span class="bt p"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Volver a cargar</span></div></div><div style="display:{{m.reintentado.v}}"><div class="idn " role="status" aria-live="polite" style="left:calc(50% + 46px)"><span class="ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span><span>Se volvió a mandar a Nodo: <b>Alta de S-000977</b></span><span class="bt o">Ver</span></div></div><div style="display:{{m.conciliando.v}}"><div class="idn " role="status" aria-live="polite" style="left:calc(50% + 46px)"><span class="dt" style="background:#22D3EE"></span><span>Conciliando con Nodo · 200 revisados</span><span class="barr"><i style="width:48%"></i></span></div></div><div style="display:{{m.encurso.v}}"><div class="idn " role="status" aria-live="polite" style="left:calc(50% + 46px)"><span class="er"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg></span><span>Ya hay una conciliación corriendo (la de las 02:50). Espera a que termine.</span><span class="bt o">Ver</span></div></div><div style="display:{{m.guardado.v}}"><div class="idn " role="status" aria-live="polite" style="left:calc(50% + 46px)"><span class="ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span><span>Guardado · desde ahora la clave de TV se manda <b>por Argos</b></span><span class="bt o"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Deshacer</span></div></div><div style="display:{{verNotas}}"><div class="nota" style="left:auto;right:28px;top:auto;bottom:28px;width:330px"><b>Ventanas e islas</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="fc {{m.no.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.no.ir}}">Pantalla</button><button class="fc {{m.regenerar.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.regenerar.ir}}">Regenerar secreto</button><button class="fc {{m.secreto.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.secreto.ir}}">Secreto (una vez)</button><button class="fc {{m.apagar.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.apagar.ir}}">Apagar</button><button class="fc {{m.probado.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.probado.ir}}">Probado (isla)</button><button class="fc {{m.conflicto.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.conflicto.ir}}">Conflicto 409</button><button class="fc {{m.reintentado.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.reintentado.ir}}">Reintentado</button><button class="fc {{m.conciliando.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.conciliando.ir}}">Conciliando</button><button class="fc {{m.encurso.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.encurso.ir}}">Ya en curso 409</button><button class="fc {{m.generar.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.generar.ir}}">Generar token</button><button class="fc {{m.token.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.token.ir}}">Token (una vez)</button><button class="fc {{m.revocar.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.revocar.ir}}">Revocar</button><button class="fc {{m.guardado.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.guardado.ir}}">Entrega guardada</button></div></div><div class="nota" style="left:auto;right:28px;top:auto;bottom:328px;width:330px"><b>Conector</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="fc {{c.operativo.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{c.operativo.ir}}">Conectado</button><button class="fc {{c.sinprobar.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{c.sinprobar.ir}}">Sin probar</button><button class="fc {{c.falla.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{c.falla.ir}}">Falló la prueba</button><button class="fc {{c.apagado.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{c.apagado.ir}}">Apagado</button><button class="fc {{c.sinconf.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{c.sinconf.ir}}">Sin configurar</button></div></div><div class="nota" style="left:auto;right:28px;top:auto;bottom:492px;width:330px"><b>Pestaña</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="fc {{t.conexion.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{t.conexion.ir}}">Conexión</button><button class="fc {{t.envios.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{t.envios.ir}}">Envíos</button><button class="fc {{t.conciliacion.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{t.conciliacion.ir}}">Conciliación</button><button class="fc {{t.acceso.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{t.acceso.ir}}">Acceso</button><button class="fc {{t.entrega.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{t.entrega.ir}}">Entrega</button></div></div><div class="nota" style="left:auto;right:28px;top:auto;bottom:622px;width:330px"><b>Datos</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="fc {{e.ok.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{e.ok.ir}}">Con datos</button><button class="fc {{e.vacio.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{e.vacio.ir}}">Vacío</button><button class="fc {{e.error.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{e.error.ir}}">Error</button><button class="fc {{e.cargando.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{e.cargando.ir}}">Cargando</button></div></div><div class="nota" style="left:auto;right:28px;top:auto;bottom:752px;width:330px"><b>Permiso</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="fc {{pm.todo.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pm.todo.ir}}">Con permiso</button><button class="fc {{pm.lectura.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pm.lectura.ir}}">Solo lectura</button></div></div><div class="npm" style="left:130px;top:150px;width:470px;max-height:640px;overflow:auto"><b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg> Preguntas para el PM (cada una con su recomendación)</b><div style="margin-top:8px"><b>1. Dónde va «Entrega de la clave»</b> Es un ajuste de cada empresa, no de la conexión.<span class="rec"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg> Recomiendo: como pestaña de Nodo (es donde se piensa en la TV), y la misma opción se ve en Ajustes › Empresas como solo lectura con enlace aquí.</span></div><div style="margin-top:8px"><b>2. «Conciliar ahora»</b> Solo vuelve a mandar lo que no coincide; no corta ni borra nada.<span class="rec"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg> Recomiendo: sin confirmación (nivel 0): la isla muestra el avance y se puede seguir trabajando.</span></div><div style="margin-top:8px"><b>3. Regenerar el secreto de entrada</b> Mientras Nodo no pegue el nuevo, sus avisos se rechazan.<span class="rec"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg> Recomiendo: confirmar con resumen y botón rojo (nivel 1), y mostrar el secreto una sola vez con «Copiar».</span></div><div style="margin-top:8px"><b>4. Revocar el token de Nodo</b> La regla pide motivo para revocar, pero la API no lo recibe todavía.<span class="rec"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg> Recomiendo: pedir el motivo (nivel 2) y que la API lo guarde (◆); mientras tanto, solo la confirmación.</span></div><div style="margin-top:8px"><b>5. Abonados que solo están en Nodo</b> La conciliación los cuenta pero no los toca.<span class="rec"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg> Recomiendo: mostrarlos como «Solo en Nodo» sin botón: los decide el equipo de Nodo.</span></div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const G = {"t": {"ids": ["conexion", "envios", "conciliacion", "acceso", "entrega"], "def": "conexion"}, "c": {"ids": ["operativo", "sinprobar", "falla", "apagado", "sinconf"], "def": "operativo"}, "f": {"ids": ["rev", "col", "tod"], "def": "rev"}, "m": {"ids": ["no", "regenerar", "secreto", "apagar", "probado", "conflicto", "reintentado", "conciliando", "encurso", "generar", "token", "revocar", "guardado"], "def": "no"}, "e": {"ids": ["ok", "vacio", "error", "cargando"], "def": "ok"}, "pm": {"ids": ["todo", "lectura"], "def": "todo"}};
+const L = {};
+const out = {};
+const cur = (g) => (st[g] === undefined ? G[g].def : st[g]);
+Object.keys(G).forEach((g) => {
+const c = cur(g); const o = {};
+G[g].ids.forEach((id) => { o[id] = { cls: id === c ? 'on' : '', v: id === c ? 'flex' : 'none', b: id === c ? 'block' : 'none', ir: () => this.setState({ [g]: id }) }; });
+out[g] = o; out[g + 'On'] = c !== G[g].def ? 'block' : 'none';
+});
+Object.keys(L).forEach((n) => {
+let rows = L[n].rows;
+if (L[n].por) { const c = cur(L[n].por); rows = rows.filter((r) => c === L[n].todos || String(r.g || '').split(' ').includes(c)); }
+const k = 's_' + n; const s = st[k] === undefined ? L[n].def : st[k];
+out[n] = rows.map((r) => ({ ...r, cls: r.id === s ? 'on' : '', ver: () => this.setState({ [k]: r.id }) }));
+out[n + 'Sel'] = L[n].rows.find((r) => r.id === s) || L[n].rows[0];
+out[n + 'N'] = rows.length;
+out[n + 'Vacio'] = rows.length ? 'none' : 'block';
+});
+out.tema = st.tema === 'osc' ? 'osc' : '';
+out.tTema = () => this.setState({ tema: st.tema === 'osc' ? 'claro' : 'osc' });
+out.verNotas = st.notas === 'no' ? 'none' : 'block'; const _lec = (st.pm || 'todo') === 'lectura'; out.pmB = _lec ? 'none' : 'inline-flex'; out.pmF = _lec ? 'none' : 'flex'; out.pmL = _lec ? 'flex' : 'none'; const _e = st.e || 'ok'; out.okF = _e === 'ok' ? 'flex' : 'none'; out.okB = _e === 'ok' ? 'block' : 'none'; out.okI = _e === 'ok' ? 'inline' : 'none';out.velo_m = ["regenerar", "secreto", "apagar", "generar", "token", "revocar"].some((i) => out.m[i] && out.m[i].v === 'flex') ? 'block' : 'none'; const c = st.c || 'operativo'; const D = {"operativo": {"cC": "ok", "cI": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 12 5 5L20 7\"/></svg>", "cT": "Conectado", "cTg": "on", "cX": "Respondió en 180 ms · hoy 09:41 · Ana Cruz · 14 grupos de canales"}, "sinprobar": {"cC": "wa", "cI": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg>", "cT": "Encendido, sin probar", "cTg": "on", "cX": "Guardaste cambios y todavía no se probó. Nada sale a Nodo hasta que la prueba salga bien."}, "falla": {"cC": "er", "cI": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m9 9 6 6M15 9l-6 6\"/></svg>", "cT": "La prueba falló", "cTg": "on", "cX": "Nodo respondió 401: «firma_invalida». Revisa el secreto de salida."}, "apagado": {"cC": "ne", "cI": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 9v6M14 9v6\"/></svg>", "cT": "Apagado", "cTg": "", "cX": "No se encola nada: los cambios de abonados y planes no salen. Al encender, «Conciliar ahora» manda el estado completo."}, "sinconf": {"cC": "ne", "cI": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7.5h.01\"/></svg>", "cT": "Sin configurar", "cTg": "", "cX": "Falta la URL, el token y el secreto de salida."}}; Object.assign(out, D[c]); const lec = (st.pm || 'todo') === 'lectura'; const e = st.e || 'ok'; const sc = c === 'sinconf'; out.pmTg = lec ? 'opacity:.5' : ''; out.pmCon = lec ? 'none' : 'inline-flex'; out.cardOk = (sc || (e === 'error' && (st.t || 'conexion') === 'conexion') || (e === 'cargando' && (st.t || 'conexion') === 'conexion')) ? 'none' : 'flex'; out.scV = sc ? 'flex' : 'none'; out.tabsV = 'block'; out.errN = (!sc && e === 'error' && (st.t || 'conexion') === 'conexion') ? 'flex' : 'none'; out.carN = (!sc && e === 'cargando' && (st.t || 'conexion') === 'conexion') ? 'flex' : 'none'; out.url = 'https://nodo.ejemplo.gt/integracion'; out.tok = '•••••••••'; out.sal = '•••••••••'; out.ent = '•••••••••'; const P = {operativo: ['ok', 'check', 'Respondió bien', '180 ms', '14', 'hoy 09:41 · Ana Cruz', 'none'], sinprobar: ['ne', 'reloj', 'Sin probar desde el último cambio', '—', '—', 'cambiado hoy 10:15', 'none'], falla: ['er', 'x', 'Falló', '240 ms', '—', 'hoy 10:16 · Ana Cruz', 'block'], apagado: ['ok', 'check', 'Respondió bien', '210 ms', '14', 'hace 3 días', 'none'], sinconf: ['ne', 'info', 'Nunca', '—', '—', '—', 'none']}[c]; out.pC = P[0]; out.pI = {"check": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 12 5 5L20 7\"/></svg>", "reloj": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg>", "x": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m9 9 6 6M15 9l-6 6\"/></svg>", "info": "<svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7.5h.01\"/></svg>"}[P[1]]; out.pT = P[2]; out.pLat = P[3]; out.pGr = P[4]; out.pCu = P[5]; out.pErr = P[6]; out.compSi = 'flex'; out.compNo = 'none'; out.kPen = e === 'ok' ? '2' : '—'; out.kRec = e === 'ok' ? '1' : '—'; out.kFal = e === 'ok' ? '1' : '—'; out.kEnv = (e === 'ok' || e === 'cargando') ? '2' : ''; const f = st.f || 'rev'; out.f_rev = 'grid'; out.f_col = (f === 'col' || f === 'tod') ? 'grid' : 'none'; out.f_tod = f === 'tod' ? 'grid' : 'none'; if (f === 'col') { out.f_rev = 'none'; } const off = c === 'apagado'; out.concOff = off ? 'block' : 'none'; out.concDis = off ? 'dis' : ''; out.concTit = off ? 'Nodo está apagado' : 'Conciliar ahora'; out.encurso = (st.m === 'conciliando') ? 'block' : 'none';
+return out;
+}
+}
+</script>
+</body>
+</html>

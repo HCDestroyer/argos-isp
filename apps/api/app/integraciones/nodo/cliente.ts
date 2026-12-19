@@ -336,9 +336,23 @@ export async function leerGruposCanalesNodo(empresaId: number): Promise<GrupoCan
         : json && typeof json === 'object' && Array.isArray((json as { data?: unknown }).data)
           ? (json as { data: unknown[] }).data
           : []
-    return lista.filter(
-        (g): g is GrupoCanalesNodo => Boolean(g) && typeof g === 'object' && 'id' in (g as object),
-    )
+    return lista
+        .filter((g): g is GrupoCanalesNodo => Boolean(g) && typeof g === 'object' && 'id' in (g as object))
+        .map((g) => ({ ...g, canales: cantidadCanales(g) }))
+}
+
+/**
+ * Cuántos canales trae un grupo del catálogo, si Nodo lo informa (◆6 del diseño «Configuración de TV»).
+ * El contrato no fija el campo (pregunta abierta a Nodo en `a6.md`): se acepta `canales` numérico o
+ * lista, `canales_total` o `total_canales`. Sin ninguno, null.
+ */
+export function cantidadCanales(grupo: Record<string, unknown>): number | null {
+    for (const clave of ['canales', 'canales_total', 'total_canales']) {
+        const v = grupo[clave]
+        if (Array.isArray(v)) return v.length
+        if (typeof v === 'number' && Number.isInteger(v) && v >= 0) return v
+    }
+    return null
 }
 
 /** Equipo activo del abonado en Nodo (0.4.1). */
