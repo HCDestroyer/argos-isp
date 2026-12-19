@@ -88,8 +88,16 @@ export async function crearCliente(datos: DatosCliente = {}): Promise<number> {
     return fila!.id
 }
 
-/** `empresaId` por defecto es la principal (1): con varias empresas activas el trigger exige una. */
-export async function crearServicio(clienteId: number, plan = unico('Plan'), empresaId = 1): Promise<number> {
+/**
+ * `empresaId` por defecto es la principal (1): con varias empresas activas el trigger exige una.
+ * `tipo` arma el plan (y el servicio, que lo copia) de ese tipo simple; por defecto `internet`.
+ */
+export async function crearServicio(
+    clienteId: number,
+    plan = unico('Plan'),
+    empresaId = 1,
+    tipo: 'internet' | 'iptv' = 'internet',
+): Promise<number> {
     const nasIp = await nasIpUnica()
     const [router] = (await db
         .table('network.routers')
@@ -97,7 +105,14 @@ export async function crearServicio(clienteId: number, plan = unico('Plan'), emp
         .returning('id')) as Array<{ id: number }>
     const [planFila] = (await db
         .table('network.planes')
-        .insert({ nombre: plan, precio: '150.00', bajada_kbps: 10_000, subida_kbps: 5000 })
+        .insert({
+            nombre: plan,
+            precio: '150.00',
+            bajada_kbps: 10_000,
+            subida_kbps: 5000,
+            tipo_servicio: tipo,
+            componentes: [tipo],
+        })
         .returning('id')) as Array<{ id: number }>
     const [servicio] = (await db
         .table('core.servicios')
@@ -108,6 +123,7 @@ export async function crearServicio(clienteId: number, plan = unico('Plan'), emp
             user_ppp: unico('ppp'),
             pass_ppp: 'cifrada',
             empresa_id: empresaId,
+            tipo_servicio: tipo,
         })
         .returning('id')) as Array<{ id: number }>
     return servicio!.id

@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { origenContrasenaIptv } from '#core/iptv'
 import { configPara } from '#notify/configuracion'
 import {
     bloquearOrigen,
@@ -13,7 +14,6 @@ import {
     EVENTO_DATOS_TV,
     contrasenaTv,
     debeAvisarDatosTv,
-    origenContrasenaTv,
     leerEntregaIptv,
     type PlantillaDatosTv,
 } from '#notify/datos_tv'
@@ -65,7 +65,7 @@ export default class ProgramarDatosTv extends DomainAction<
         t.fijarEmpresa(empresaId)
         if (servicio.estado === 'retirado') return nada('servicio_retirado')
         const ajuste = await leerEntregaIptv(empresaId, t.trx)
-        if (!debeAvisarDatosTv(ajuste, await origenContrasenaTv(t.trx, input.servicio_id))) {
+        if (!debeAvisarDatosTv(ajuste, await origenContrasenaIptv(t.trx, input.servicio_id))) {
             return nada(ajuste === 'iris' ? 'contrasena_en_iris' : 'entrega_no_argos')
         }
         const credenciales = await contrasenaTv(t.trx, input.servicio_id)

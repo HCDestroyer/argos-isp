@@ -21,6 +21,11 @@ async function envios(servicioId: number) {
         .orderBy('id')) as Array<Record<string, any>>
 }
 
+async function idsEnvios(servicioId: number) {
+    const lista = await envios(servicioId)
+    return lista.map((e) => Number(e.id))
+}
+
 async function ultimoEnvio(servicioId: number) {
     const lista = await envios(servicioId)
     return lista.at(-1)!
@@ -536,6 +541,79 @@ test.group('Nodo · conciliación Argos → Nodo (§8)', (group) => {
                 ['g-nuevo', null],
             ],
         )
+    })
+
+    test('envíos: q busca por código o nombre del servicio, titular o plan, solo en la empresa activa', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicioEntregado(client)
+        const nombreServicio = unico('Casa Q')
+        await db.from('core.servicios').where('id', s.id).update({ nombre: nombreServicio })
+        const servicio = await db.from('core.servicios').where('id', s.id).first()
+        const plan = await db.from('network.planes').where('id', planId).first()
+        const propios = await idsEnvios(s.id)
+        assert.isNotEmpty(propios)
+        const listar = (q: string, empresa = E) =>
+            client
+                .get(`/api/v1/integraciones/nodo/envios?q=${encodeURIComponent(q)}`)
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(empresa))
+        const ids = (r: any) => r.body().data.map((e: any) => Number(e.id))
+        const encontrados = async (q: string, empresa = E): Promise<number[]> =>
+            ids(await estado(listar(q, empresa), 200))
+
+        // código, nombre del servicio y titular (en minúsculas y a medias): solo los envíos del servicio
+        for (const q of [servicio.codigo, nombreServicio.toLowerCase(), s.nombre.slice(4).toUpperCase()]) {
+            const r = await estado(listar(q), 200)
+            assert.sameMembers(ids(r), propios, `q=${q}`)
+            assert.containsSubset(r.body().data[0], {
+                servicio_codigo: servicio.codigo,
+                servicio_nombre: nombreServicio,
+                cliente_nombre: s.nombre,
+            })
+        }
+        // nombre del plan: los del servicio (su plan actual) y los paquetes de ese plan
+        const porPlan = await estado(listar(plan.nombre), 200)
+        assert.includeMembers(ids(porPlan), propios)
+        for (const e of porPlan.body().data) {
+            assert.isTrue(e.servicio_id === s.id || e.plan_id === planId, JSON.stringify(e))
+            assert.equal(e.plan_nombre, plan.nombre)
+        }
+        // se combina con los demás filtros
+        const conEstado = await estado(
+            client
+                .get(
+                    `/api/v1/integraciones/nodo/envios?q=${encodeURIComponent(nombreServicio)}&estado=rechazado`,
+                )
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(E)),
+            200,
+        )
+        assert.deepEqual(conEstado.body().data, [])
+
+        // sin coincidencias; `%` y `_` se buscan literales
+        for (const q of ['zz-no-existe-zz', '%', '_']) {
+            const r = await estado(listar(q), 200)
+            assert.deepEqual(r.body().data, [], `q=${q}`)
+            assert.isNull(r.body().nextCursor)
+        }
+        await estado(listar('x'.repeat(101)), 422)
+
+        // alcance por empresa: el titular de otra empresa no aparece en la activa, y al revés
+        const primera = E
+        E = await empresaNueva(unico('Conciliar B'))
+        empresas.push(E)
+        await conectorListoEn(E, nodo.url)
+        const otro = await servicioEntregado(client)
+        const deOtro = await idsEnvios(otro.id)
+        assert.deepEqual(await encontrados(otro.nombre, primera), [])
+        assert.sameMembers(await encontrados(otro.nombre, E), deOtro)
+        assert.deepEqual(await encontrados(nombreServicio, E), [])
+        const ana = await estado(listar('Ana', primera), 200)
+        for (const e of ana.body().data) assert.equal(e.empresa_id, primera)
+        assert.includeMembers(ids(ana), propios)
+        assert.notIncludeMembers(ids(ana), deOtro)
     })
 
     test('permisos: lectura ve las corridas pero no concilia; técnico no ve ni concilia', async ({

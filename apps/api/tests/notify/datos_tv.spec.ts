@@ -1,12 +1,17 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { cifrar } from '#shared/cifrado'
 import { contextoSistema } from '#shared/contexto'
+import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { filaIptv, origenContrasenaIptv } from '#core/iptv'
+import { ejecutarPasoNodo } from '#core/iptv_aprovisionamiento'
+import RestablecerCredencialesIptv from '#core/actions/restablecer_credenciales_iptv'
+import VincularAbonadoIptv from '#core/actions/vincular_abonado_iptv'
+import RetirarServicio from '#core/actions/retirar_servicio'
 import EnviarNotificacion from '#notify/actions/enviar_notificacion'
 import { ConsumidorNotify } from '#notify/consumidor'
 import { registrarCanal, reiniciarCanales } from '#notify/canales/registro'
 import { EVENTO_DATOS_TV, debeAvisarDatosTv, entregaPorArgos, fijarLectorEntregaIptv } from '#notify/datos_tv'
-import { estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { contextoPrueba, estado, soloEmpresaPrincipal, unico, usuarioConRoles } from '#tests/ayudas'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import { CanalFalso, ColaFalsa, crearCliente, crearServicio, eventoOutbox } from '#tests/notify/ayudas_notify'
 
@@ -19,21 +24,55 @@ import { CanalFalso, ColaFalsa, crearCliente, crearServicio, eventoOutbox } from
 
 const CLAVE = 'Tv-Secreta-8231'
 
+/**
+ * La contraseña la escribe el técnico en Iris: el paso Nodo de la activación (`ejecutarPasoNodo`, el mismo
+ * que corren `servicios.aprovisionar` y `servicios.activar_instalacion` con el token de Iris). Sin
+ * conector con Nodo no encola nada; deja `origen_contrasena = iris`, su diff `***` y su evento.
+ */
+class PasoNodoDeIris extends DomainAction<{ servicio_id: number; contrasena: string }, null> {
+    readonly nombre = 'pruebas.paso_nodo_iris'
+    protected async handle(input: { servicio_id: number; contrasena: string }, t: Transaccion) {
+        t.fijarEntidad('servicio', input.servicio_id)
+        await ejecutarPasoNodo(t, input.servicio_id, { contrasena: input.contrasena }, 'iris')
+        return null
+    }
+}
+
+/** Liga el servicio a un abonado propio de Nodo (`iptv.vincular`): la contraseña queda en Nodo. */
+async function ligarEnNodo(servicioId: number, empresaId: number) {
+    await new VincularAbonadoIptv().execute(
+        { servicio_id: servicioId, usuario: `tvnodo${servicioId}`, abonado_id: `ab-${servicioId}` },
+        { ...contextoSistema('api'), empresaId },
+    )
+}
+
+/**
+ * Servicio con IPTV y credenciales de TV armadas por las acciones de A1: `argos` con «Restablecer» (con
+ * la contraseña dada), `nodo` ligando un abonado de Nodo e `iris` por el paso Nodo de Iris.
+ */
 async function servicioConTv(
-    datos: { email?: string | null; origen?: 'argos' | 'nodo'; empresaId?: number } = {},
+    datos: { email?: string | null; origen?: 'argos' | 'nodo' | 'iris'; empresaId?: number } = {},
 ) {
+    const empresaId = datos.empresaId ?? 1
     const clienteId = await crearCliente({
         email: datos.email === undefined ? 'tv@prueba.local' : datos.email,
     })
-    const servicioId = await crearServicio(clienteId, undefined, datos.empresaId ?? 1)
-    const nodo = datos.origen === 'nodo'
-    await db.table('core.servicios_iptv').insert({
-        servicio_id: servicioId,
-        usuario: `tvusr${servicioId}`,
-        contrasena_cifrada: nodo ? null : cifrar(CLAVE),
-        origen_contrasena: nodo ? 'nodo' : 'argos',
-    })
-    return { clienteId, servicioId }
+    const servicioId = await crearServicio(clienteId, undefined, empresaId, 'iptv')
+    const origen = datos.origen ?? 'argos'
+    if (origen === 'argos') {
+        await new RestablecerCredencialesIptv().execute(
+            { id: servicioId, contrasena: CLAVE },
+            contextoPrueba(),
+        )
+    } else if (origen === 'nodo') {
+        await ligarEnNodo(servicioId, empresaId)
+    } else {
+        await new PasoNodoDeIris().execute({ servicio_id: servicioId, contrasena: CLAVE }, contextoPrueba())
+    }
+    const leido = await origenContrasenaIptv(db.connection(), servicioId)
+    if (leido !== origen) throw new Error(`origen_contrasena ${leido}, se esperaba ${origen}`)
+    const { usuario } = (await filaIptv(servicioId))!
+    return { clienteId, servicioId, usuario }
 }
 
 async function cambioCredenciales(servicioId: number, campos = ['credenciales_iptv'], empresaId = 1) {
@@ -50,6 +89,9 @@ const enviar = (envioId: number) =>
 
 test.group('notify · Datos de tu TV (◆1)', (group) => {
     let correo: CanalFalso
+
+    // las empresas que crean las pruebas del ajuste no quedan activas para las suites que siguen
+    group.teardown(() => soloEmpresaPrincipal())
 
     group.each.setup(() => {
         correo = new CanalFalso('correo')
@@ -87,7 +129,7 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
             pedidos.push(empresaId)
             return 'argos'
         })
-        const { servicioId, clienteId } = await servicioConTv()
+        const { servicioId, clienteId, usuario } = await servicioConTv()
         const { envios, cola, id, payload } = await cambioCredenciales(servicioId)
         assert.include(pedidos, 1)
         assert.lengthOf(envios, 1)
@@ -100,7 +142,7 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
             cliente_id: clienteId,
         })
         assert.deepEqual(cola.ids, [Number(envio.id)])
-        assert.include(envio.cuerpo, `tvusr${servicioId}`)
+        assert.include(envio.cuerpo, usuario)
         assert.include(envio.cuerpo, 'Contraseña: ***')
         assert.notInclude(JSON.stringify(envio), CLAVE)
 
@@ -117,7 +159,7 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         assert.equal(r.estado, 'enviado')
         assert.lengthOf(correo.enviados, 1)
         assert.equal(correo.enviados[0]!.asunto, 'Datos de tu TV')
-        assert.include(correo.enviados[0]!.cuerpo, `Usuario: tvusr${servicioId}`)
+        assert.include(correo.enviados[0]!.cuerpo, `Usuario: ${usuario}`)
         assert.include(correo.enviados[0]!.cuerpo, `Contraseña: ${CLAVE}`)
         const despues = await db.from('notify.envios').where('id', envio.id).first()
         assert.equal(despues.estado, 'enviado')
@@ -146,7 +188,7 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         const enNodo = await servicioConTv({ origen: 'nodo' })
         const deNodo = await cambioCredenciales(enNodo.servicioId)
         assert.lengthOf(deNodo.envios, 0)
-        await db.from('core.servicios').where('id', servicioId).update({ estado: 'retirado' })
+        await new RetirarServicio().execute({ id: servicioId, motivo: 'baja' }, contextoPrueba())
         const retirado = await cambioCredenciales(servicioId)
         assert.lengthOf(retirado.envios, 0)
     })
@@ -157,10 +199,8 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         fijarLectorEntregaIptv(async () => 'argos')
         const { servicioId } = await servicioConTv()
         const { envios } = await cambioCredenciales(servicioId)
-        await db
-            .from('core.servicios_iptv')
-            .where('servicio_id', servicioId)
-            .update({ origen_contrasena: 'nodo', contrasena_cifrada: null })
+        // el operador liga el servicio a un abonado de Nodo: la contraseña deja de estar en Argos
+        await ligarEnNodo(servicioId, 1)
         const r = await enviar(Number(envios[0]!.id))
         assert.equal(r.estado, 'omitido')
         assert.lengthOf(correo.enviados, 0)
@@ -247,28 +287,19 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         assert.include(conArgos.envios[0].cuerpo, 'Contraseña: ***')
         assert.notInclude(JSON.stringify(conArgos.envios), CLAVE)
 
-        // contraseña escrita en Iris (origen `iris`, que trae #480 de A1): no se manda. Mientras #480 no
-        // está, la prueba abre la restricción de la columna solo para esta fila y la deja como estaba.
-        const deIris = await servicioConTv({ empresaId: empresa })
-        await db.rawQuery(`
-            ALTER TABLE core.servicios_iptv DROP CONSTRAINT IF EXISTS servicios_iptv_origen_contrasena_check;
-            ALTER TABLE core.servicios_iptv DROP CONSTRAINT IF EXISTS servicios_iptv_check;
-        `)
-        try {
-            await db
-                .from('core.servicios_iptv')
-                .where('servicio_id', deIris.servicioId)
-                .update({ origen_contrasena: 'iris' })
-            const conIris = await cambioCredenciales(deIris.servicioId, ['credenciales_iptv'], empresa)
-            assert.lengthOf(conIris.envios, 0)
-        } finally {
-            await db.from('core.servicios_iptv').where('origen_contrasena', 'iris').delete()
-            await db.rawQuery(`
-                ALTER TABLE core.servicios_iptv ADD CONSTRAINT servicios_iptv_origen_contrasena_check
-                    CHECK (origen_contrasena IN ('argos', 'nodo'));
-                ALTER TABLE core.servicios_iptv ADD CONSTRAINT servicios_iptv_check
-                    CHECK ((origen_contrasena = 'argos') = (contrasena_cifrada IS NOT NULL));
-            `)
-        }
+        // contraseña escrita en Iris (origen `iris`, por el paso Nodo de la activación): no se manda
+        const deIris = await servicioConTv({ empresaId: empresa, origen: 'iris' })
+        const conIris = await cambioCredenciales(deIris.servicioId, ['credenciales_iptv'], empresa)
+        assert.lengthOf(conIris.envios, 0)
+
+        // «Restablecer» desde Argos: la contraseña vuelve a ser de Argos y el aviso sale
+        await new RestablecerCredencialesIptv().execute(
+            { id: deIris.servicioId, contrasena: CLAVE },
+            contextoPrueba(),
+        )
+        assert.equal(await origenContrasenaIptv(db.connection(), deIris.servicioId), 'argos')
+        const restablecida = await cambioCredenciales(deIris.servicioId, ['credenciales_iptv'], empresa)
+        assert.lengthOf(restablecida.envios, 1)
+        assert.notInclude(JSON.stringify(restablecida.envios), CLAVE)
     })
 })

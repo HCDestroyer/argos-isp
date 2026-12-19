@@ -81,23 +81,6 @@ export function debeAvisarDatosTv(ajuste: unknown, origenContrasena: string | nu
     return false
 }
 
-/**
- * `origen_contrasena` del servicio, leído directo de `core.servicios_iptv` (tolerante: cualquier valor o
- * null). Adaptador mientras llega `origenContrasenaIptv` de A1 (#480, que suma el origen `iris`); antes
- * de #480 nunca vale `iris`, así que con el ajuste `iris` Argos manda el aviso.
- */
-export async function origenContrasenaTv(
-    cliente: QueryClientContract,
-    servicioId: number,
-): Promise<string | null> {
-    const fila = (await cliente
-        .from('core.servicios_iptv')
-        .where('servicio_id', servicioId)
-        .select('origen_contrasena')
-        .first()) as { origen_contrasena: unknown } | null
-    return typeof fila?.origen_contrasena === 'string' ? fila.origen_contrasena : null
-}
-
 /** El evento cambió el usuario o la contraseña de TV. */
 export function esCambioCredencialesTv(evento: string, payload: Record<string, unknown>): boolean {
     return (

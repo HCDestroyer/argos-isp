@@ -55,9 +55,8 @@ audit.outbox ──relay (A1)──▶ ConsumidorNotify.procesar({ id, evento, p
 - **Cuándo:** `servicio.config_cambiada` con `credenciales_iptv` (alta de credenciales de TV o
   «Restablecer») y el ajuste `iptv.entrega_credenciales` de la empresa (A1, `core.iptv_ajustes`) lo pide
   (`debeAvisarDatosTv`): `argos` siempre; `iris` salvo que la contraseña la haya escrito el técnico en Iris
-  (`origen_contrasena = iris`, que trae #480 de A1; pedido de Iris del 18 dic: si la generó Argos, Iris
-  no la tiene). El origen se lee directo de `core.servicios_iptv` (`origenContrasenaTv`, tolerante: otro
-  valor o null cuenta como no-Iris) hasta que esté `origenContrasenaIptv` de A1. Lo lee
+  (`origen_contrasena = iris`, #480 de A1; pedido de Iris del 18 dic: si la generó Argos, Iris no la
+  tiene). El origen lo da `origenContrasenaIptv` de A1 (`#core/iptv`). El ajuste lo lee
   `LECTOR_AJUSTE_NUCLEO`, conectado de fábrica en todos los procesos; sin fila vale `ninguno` y no sale
   nada. `fijarLectorEntregaIptv` solo para pruebas. Solo si Argos tiene la contraseña (no la puesta en
   Nodo) y el servicio no está retirado.

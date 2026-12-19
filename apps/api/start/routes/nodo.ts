@@ -39,7 +39,7 @@ import {
 import { vistaConectorNodo } from '#integraciones/nodo/panel'
 import { TABLA_ENVIOS_NODO, vistaEnvio, type FilaEnvioNodo } from '#integraciones/nodo/envios'
 import { leerGruposCanalesNodo } from '#integraciones/nodo/cliente'
-import { conNombres } from '#integraciones/nodo/nombres'
+import { conNombres, filtroNombres } from '#integraciones/nodo/nombres'
 
 const mascara = nulable(enumerado(['***']))
 
@@ -298,7 +298,7 @@ const rutas: Ruta[] = [
             'Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), ' +
             '`rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al ' +
             'entregar). Las rechazadas y fallidas llevan `reintentable: true`. `estado` acepta varios separados por coma ' +
-            '(`rechazado,fallido` = «Por revisar»). Cada fila trae el código y nombre del servicio, el titular y el plan. ' +
+            '(`rechazado,fallido` = «Por revisar»); `q` busca por código o nombre del servicio, titular o plan. Cada fila trae el código y nombre del servicio, el titular y el plan. ' +
             'Nunca la contraseña de TV.',
         etiqueta: 'integraciones',
         permiso: 'nodo.ver',
@@ -312,6 +312,7 @@ const rutas: Ruta[] = [
                 .if(query.estado?.length, (q) => q.whereIn('estado', query.estado!))
                 .if(query.servicio_id, (q) => q.where('servicio_id', query.servicio_id!))
                 .if(query.plan_id, (q) => q.where('plan_id', query.plan_id!))
+                .if(query.q, (q) => q.whereRaw(...filtroNombres(TABLA_ENVIOS_NODO, query.q!)))
                 .select('*')
             const r = await paginar<FilaEnvioNodo>(consulta, query)
             return { data: await conNombres(r.data.map(vistaEnvio)), nextCursor: r.nextCursor }
