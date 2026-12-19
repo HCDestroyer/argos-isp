@@ -8,6 +8,12 @@ export type DatosCliente = paths['/api/v1/clientes']['post']['requestBody']['con
 export type CambiosCliente = paths['/api/v1/clientes/{id}']['put']['requestBody']['content']['application/json']
 export type DatosVerificarNit = paths['/api/v1/clientes/{id}/verificar-nit']['post']['requestBody']['content']['application/json']
 export type NitVerificado = Schema<'NitVerificado'>
+export type PaginaClientes = Schema<'PaginaClientes'>
+export type CoincidenciaCliente = Schema<'CoincidenciaCliente'>
+export type FacturaExactaCliente = Schema<'FacturaExactaCliente'>
+type ConsultaExportar = NonNullable<paths['/api/v1/clientes/exportar']['get']['parameters']['query']>
+export type FormatoExportarClientes = NonNullable<ConsultaExportar['formato']>
+export type ColumnaExportarClientes = NonNullable<ConsultaExportar['columnas']>[number]
 
 /** Tamaño de página de la lista de clientes. */
 export const LIMITE_CLIENTES = 20
@@ -16,7 +22,7 @@ export const LIMITE_CLIENTES = 20
 export function useClientes() {
     const api = useApi()
 
-    function listar(filtros: FiltrosClientes = {}, cursor?: string): Promise<Resultado<Pagina<Cliente>>> {
+    function listar(filtros: FiltrosClientes = {}, cursor?: string): Promise<Resultado<PaginaClientes>> {
         const query: FiltrosClientes & { cursor?: string } = { limit: LIMITE_CLIENTES, ...filtros }
         if (cursor) {
             query.cursor = cursor
@@ -25,6 +31,27 @@ export function useClientes() {
             delete query.q
         }
         return resolver(api.GET('/api/v1/clientes', { params: { query } }))
+    }
+
+    /**
+     * `GET /clientes/contar` (búsqueda avanzada): cuántos clientes cumplen los filtros sin traer
+     * filas («Ver 37 clientes»). Saldo y días de deuda piden `clientes.estado_cuenta` (403 sin él).
+     */
+    async function contar(filtros: FiltrosClientes = {}): Promise<Resultado<number>> {
+        const query: FiltrosClientes = { ...filtros }
+        delete query.limit
+        const resultado = await resolver(api.GET('/api/v1/clientes/contar', { params: { query } }))
+        return resultado.ok ? { ok: true, data: resultado.data.total } : resultado
+    }
+
+    /**
+     * `GET /clientes/exportar` (`clientes.exportar`): el archivo con los mismos filtros de la lista.
+     * Más de 20,000 filas responde 422 `exportacion_muy_grande` (afinar los criterios).
+     */
+    function exportar(filtros: FiltrosClientes, formato: FormatoExportarClientes, columnas: ColumnaExportarClientes[]): Promise<Resultado<Blob>> {
+        const query: ConsultaExportar = { ...filtros, formato, columnas }
+        delete (query as FiltrosClientes).limit
+        return resolver(api.GET('/api/v1/clientes/exportar', { params: { query }, parseAs: 'blob' }))
     }
 
     function ver(id: number): Promise<Resultado<Cliente>> {
@@ -103,5 +130,5 @@ export function useClientes() {
         return resolver(api.POST('/api/v1/clientes/{id}/verificar-nit', { params: { path: { id } }, body: datos }))
     }
 
-    return { listar, ver, crear, editar, verificarNit, estadoCuenta, dependientes, asignarResponsable, quitarResponsable, vincularTelegram, desvincularTelegram }
+    return { listar, contar, exportar, ver, crear, editar, verificarNit, estadoCuenta, dependientes, asignarResponsable, quitarResponsable, vincularTelegram, desvincularTelegram }
 }

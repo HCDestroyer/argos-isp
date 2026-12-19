@@ -279,9 +279,14 @@ pruebas de axe (`tests/e2e/accesibilidad.spec.ts`) recorren las pantallas princi
 
 ## Clientes (fase 2 del rediseño)
 
-- **Lista** (NuevoClientes): contadores que filtran (`data-contador`), tarjeta con buscador, pestañas
-  «Todos / Al día / Con deuda / Suspendidos» y «Más filtros»; cada fila con «Cobrar» y «⋯» (mismo
-  menú del clic derecho, `useMenuFila().itemsDe`). Vista rápida **flotante** (`VistaRapida`:
+- **Lista** (NuevoClientes y búsqueda avanzada del 16 dic): `ListaFija` con pestañas «Todos / Al día /
+  Con deuda / Suspendidos» (`#antes`), la caja que encuentra también por dirección y factura (ayuda al
+  enfocarla vacía, `ClientesAyudaBusqueda`; por qué coincidió, `ClienteCoincidencia`; la factura exacta
+  arriba), «Guardadas» y «Búsqueda avanzada» (`#junto`; panel `ClientesBusquedaAvanzada`, que en el
+  teléfono es la hoja de «Filtros (n)»), chips con contador, Limpiar, Guardar, Compartir y Exportar
+  (`ClientesCriteriosBarra`) y el vacío que dice qué criterio quitar (`ClientesSinResultados`). Las 4
+  tarjetas de arriba y «Más filtros» se quitaron (recomendación 8 del PM). Cada fila con «Cobrar» y «⋯»
+  (mismo menú del clic derecho, `useMenuFila().itemsDe`). Vista rápida **flotante** (`VistaRapida`:
   `USlideover` en recuadro, sin velo ni bloqueo, título y descripción en sus slots para no perder el
   nombre accesible).
 - **Ficha** (NuevoClienteFicha): `ClienteFranja` fija arriba que se compacta al bajar (centinela con
