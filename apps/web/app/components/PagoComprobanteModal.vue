@@ -106,6 +106,7 @@ async function confirmar() {
                     <ComprobanteAdjuntoCampo
                         v-model:adjunto="adjunto"
                         v-model:subiendo="subiendo"
+                        :modo="modo"
                         :ayuda="ayudaComprobante(pago.metodo)"
                         ayuda-listo=""
                         ayuda-error="Reintenta la subida o elige otro archivo."

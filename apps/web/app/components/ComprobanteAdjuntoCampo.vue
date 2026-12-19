@@ -12,10 +12,13 @@ import type { Problem } from '@argosisp/contracts'
  *
  * En el teléfono: «Tomar foto» abre la cámara trasera y «Elegir archivo», la galería o los archivos.
  *
- * Subir pide `pagos.registrar` (el permiso de `POST /pagos/adjuntos`): sin él, el campo lo dice y no
- * ofrece elegir archivo (el cobro y «Agregar comprobante» de los roles base ya lo traen).
+ * `POST /pagos/adjuntos` acepta `pagos.registrar`, `pagos.adjuntar_comprobante` o
+ * `pagos.reemplazar_comprobante`; el campo pide el de su uso (`modo`). Sin él no ofrece elegir
+ * archivo: en el cobro lo dice aquí; en «Agregar» y «Reemplazar» ya lo dice la ventana del pago.
  */
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
+    /** Uso del campo: alta del pago (`cobro`), agregar o reemplazar el comprobante de un pago ya registrado. */
+    modo?: 'cobro' | 'agregar' | 'reemplazar'
     /** Ayuda bajo el campo vacío (depende del método). */
     ayuda?: string
     /** Texto bajo el archivo listo («Se guarda con el pago al cobrar.»). */
@@ -25,6 +28,7 @@ withDefaults(defineProps<{
     /** «Listo» o «Listo para agregar». */
     textoListo?: string
 }>(), {
+    modo: 'cobro',
     ayuda: undefined,
     ayudaListo: 'Se guarda con el pago al cobrar.',
     ayudaError: 'Puedes cobrar sin él y agregarlo después desde el pago.',
@@ -42,7 +46,16 @@ const conError = defineModel<boolean>('conError', { default: false })
 
 const telefono = useTelefono()
 const { puede } = usePermisos()
-const puedeSubir = computed(() => puede('pagos.registrar'))
+/** El permiso de la acción que lleva el archivo: registrar el pago, agregar o reemplazar su comprobante. */
+const puedeSubir = computed(() => {
+    if (props.modo === 'agregar') {
+        return puede('pagos.adjuntar_comprobante')
+    }
+    if (props.modo === 'reemplazar') {
+        return puede('pagos.reemplazar_comprobante')
+    }
+    return puede('pagos.registrar')
+})
 
 type Estado = 'vacio' | 'subiendo' | 'listo' | 'error_red' | 'error_tipo' | 'error_tamano'
 const estado = ref<Estado>(adjunto.value ? 'listo' : 'vacio')
@@ -179,14 +192,16 @@ defineExpose({ limpiar })
         data-prueba="campo-comprobante"
         :data-estado="estado"
     >
-        <UAlert
-            v-if="!puedeSubir"
-            color="neutral"
-            variant="subtle"
-            icon="i-lucide-lock"
-            description="Para subir el comprobante hace falta el permiso «Registrar pagos»."
-            data-prueba="comprobante-sin-permiso"
-        />
+        <template v-if="!puedeSubir">
+            <UAlert
+                v-if="modo === 'cobro'"
+                color="neutral"
+                variant="subtle"
+                icon="i-lucide-lock"
+                description="Para subir el comprobante hace falta el permiso «Registrar pagos»."
+                data-prueba="comprobante-sin-permiso"
+            />
+        </template>
         <!-- Vacío o con error de tipo/tamaño: arrastrar o elegir (teléfono: cámara o archivo). -->
         <template v-else-if="estado === 'vacio' || estado === 'error_tipo' || estado === 'error_tamano'">
             <div
