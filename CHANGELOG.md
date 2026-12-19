@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.44.0](https://github.com/HCDestroyer/argos-isp/compare/v1.43.1...v1.44.0) (2026-12-19)
+
+
+### Funcionalidades
+
+* **integraciones:** filtro q en envíos a Nodo y prueba de Datos de tu TV sin quitar restricciones ([#486](https://github.com/HCDestroyer/argos-isp/issues/486)) ([cbe823a](https://github.com/HCDestroyer/argos-isp/commit/cbe823ab95b6a5e2fe961ee413918f2d5bcc9e7f))
+
 ## [1.43.1](https://github.com/HCDestroyer/argos-isp/compare/v1.43.0...v1.43.1) (2026-12-19)
 
 
