@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.43.0](https://github.com/HCDestroyer/argos-isp/compare/v1.42.0...v1.43.0) (2026-12-19)
+
+
+### Funcionalidades
+
+* **billing:** estado de cuenta para la TV de Nodo (N-A4) ([#473](https://github.com/HCDestroyer/argos-isp/issues/473)) ([7df57f4](https://github.com/HCDestroyer/argos-isp/commit/7df57f425345e919d8a0e9c59da2c1580f40eaee))
+* configuración de TV (Nodo y cable por modelo), API y pantallas ([#479](https://github.com/HCDestroyer/argos-isp/issues/479)) ([1f72890](https://github.com/HCDestroyer/argos-isp/commit/1f728903c3e0952d617319c2f644de340d797db7))
+* **core:** alta de TV en Nodo desde la activación de Iris (N-A6, Iris 0.17.0) ([#480](https://github.com/HCDestroyer/argos-isp/issues/480)) ([e461574](https://github.com/HCDestroyer/argos-isp/commit/e461574d9f90e17ad615c18dd975564a5935665d))
+* **core:** API del rediseño de Redes (◆1, ◆3–◆6) ([#464](https://github.com/HCDestroyer/argos-isp/issues/464)) ([9934487](https://github.com/HCDestroyer/argos-isp/commit/99344876e08fb354b4304e3fe72a84518672b778))
+* **core:** Nodo IPTV N-A2 a N-A5, cable sin router y datos de la pestaña Servicios ([#470](https://github.com/HCDestroyer/argos-isp/issues/470)) ([2f53d97](https://github.com/HCDestroyer/argos-isp/commit/2f53d97d04db8bbc33365ee1090d4c10ce0ddd08))
+* **core:** pendientes del 18 dic (eliminar red, T2 cable, entrega de clave TV y otros) ([#478](https://github.com/HCDestroyer/argos-isp/issues/478)) ([068dd79](https://github.com/HCDestroyer/argos-isp/commit/068dd79241810c25242b4f1a9995c68fe721f5a5))
+* **integraciones:** conciliación de Argos hacia Nodo ([#476](https://github.com/HCDestroyer/argos-isp/issues/476)) ([9455ab3](https://github.com/HCDestroyer/argos-isp/commit/9455ab3004bee0752260f76e0f4d3a9c2473c048))
+* **integraciones:** corte de CATV por SmartOLT y GenieACS (T3b, T3c) ([#468](https://github.com/HCDestroyer/argos-isp/issues/468)) ([1d0e368](https://github.com/HCDestroyer/argos-isp/commit/1d0e368a9b96ec00bbeacf722bf06f03cb4de5a6))
+* **integraciones:** N-A1 conector Nodo IPTV y cola saliente ([#463](https://github.com/HCDestroyer/argos-isp/issues/463)) ([5b3b273](https://github.com/HCDestroyer/argos-isp/commit/5b3b273d34a91d64e22da4f4562d10fb4a07e2a7))
+* **ledger:** datos para las pantallas de caja, cuentas de ingreso y pagos ([#469](https://github.com/HCDestroyer/argos-isp/issues/469)) ([6f0a8c0](https://github.com/HCDestroyer/argos-isp/commit/6f0a8c095a2639a610107a27f8691a80c2d00fb7))
+* **notify:** aviso de caja abierta con diferencia y demo con certificación en caja ([#462](https://github.com/HCDestroyer/argos-isp/issues/462)) ([8cb09f8](https://github.com/HCDestroyer/argos-isp/commit/8cb09f82f27556c8030d3da154f915357804ef09))
+* **web:** abrir y cerrar caja coherentes (diseño del 16 dic) ([#466](https://github.com/HCDestroyer/argos-isp/issues/466)) ([cb3e0bb](https://github.com/HCDestroyer/argos-isp/commit/cb3e0bbf1e19ef4b5ef3bd7683db35c4887139f7))
+* **web:** búsqueda avanzada de clientes ([#474](https://github.com/HCDestroyer/argos-isp/issues/474)) ([3d8f1ac](https://github.com/HCDestroyer/argos-isp/commit/3d8f1ac474e5a8f2967882164951a2917d1ffde9))
+* **web:** Cobrar combinado (adjunto y certificación) y Pagos ([#471](https://github.com/HCDestroyer/argos-isp/issues/471)) ([787b519](https://github.com/HCDestroyer/argos-isp/commit/787b519a7b8e1ea850173865b2cf611cabb6c49b))
+* **web:** pantalla de cuentas de ingreso ([#465](https://github.com/HCDestroyer/argos-isp/issues/465)) ([4934de8](https://github.com/HCDestroyer/argos-isp/commit/4934de89b9cb37b277a020265fed91e1e0db7d83))
+* **web:** pestaña Servicios del cliente y alta por tipo (cable, IPTV, mixto) ([#477](https://github.com/HCDestroyer/argos-isp/issues/477)) ([4f5390b](https://github.com/HCDestroyer/argos-isp/commit/4f5390b454dbbbb8afff2c2b39a045f17d7659a4))
+* **web:** rediseño de Redes (aprobado 17 dic) ([#467](https://github.com/HCDestroyer/argos-isp/issues/467)) ([6c2035f](https://github.com/HCDestroyer/argos-isp/commit/6c2035ff4e0e27bdb11740ed34eeafdaa15d2d28))
+
+
+### Correcciones
+
+* **web:** la isla de un panel lateral vuelve a flotar abajo al desplazarse ([#472](https://github.com/HCDestroyer/argos-isp/issues/472)) ([b043bf6](https://github.com/HCDestroyer/argos-isp/commit/b043bf6a2c531093c94270bb67bd5a4031bafa11))
+
 ## [1.42.0](https://github.com/HCDestroyer/argos-isp/compare/v1.41.0...v1.42.0) (2026-12-17)
 
 
