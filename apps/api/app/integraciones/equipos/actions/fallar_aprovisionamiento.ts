@@ -16,8 +16,15 @@ export async function terminarFallido(
     t: Transaccion,
     fila: FilaAprovisionamiento,
     pasos: Paso[],
-    r: { causa: CausaAprovisionamiento; reintentable: boolean; detalle: string | null },
+    r: {
+        causa: CausaAprovisionamiento
+        reintentable: boolean
+        detalle: string | null
+        /** 0.17.0: `code` de Nodo (o del rechazo propio equivalente) con `nodo_rechazo` */
+        codigoNodo?: string | null
+    },
 ): Promise<void> {
+    const codigoNodo = r.causa === 'nodo_rechazo' ? (r.codigoNodo ?? null) : null
     const detalle = r.detalle ? r.detalle.slice(0, 500) : null
     await t.trx
         .from('integraciones.aprovisionamientos')
@@ -32,12 +39,15 @@ export async function terminarFallido(
             acs_device_id: fila.acs_device_id,
             wifi_ssid_cifrado: null,
             wifi_clave_cifrada: null,
+            iptv_contrasena_cifrada: null,
+            codigo_nodo: codigoNodo,
             proximo_intento_en: null,
             terminado_en: new Date(),
             updated_at: new Date(),
         })
     await t.emit('instalacion.fallida', {
         aprovisionamiento_id: fila.id,
+        tipo: fila.tipo ?? 'instalacion',
         servicio_id: fila.servicio_id,
         empresa_id: fila.empresa_id,
         cliente_id: fila.cliente_id,
@@ -47,6 +57,7 @@ export async function terminarFallido(
         causa: r.causa,
         reintentable: r.reintentable,
         detalle,
+        ...(r.causa === 'nodo_rechazo' ? { codigo_nodo: codigoNodo } : {}),
     })
 }
 
@@ -62,6 +73,11 @@ export function causaDeCodigo(codigo: string | null): {
             return { causa: 'servicio_no_pendiente', reintentable: false }
         case 'unidad_en_comodato':
             return { causa: 'equipo_en_uso', reintentable: false }
+        // 0.17.0 (paso Nodo): el usuario de TV se ocupó entre aceptar y activar; Argos lo trata igual que
+        // el rechazo de Nodo (`contratos/nodo-iptv.md` §7)
+        case 'iptv_usuario_ocupado':
+        case 'credenciales_invalidas':
+            return { causa: 'nodo_rechazo', reintentable: false }
         default:
             return { causa: 'otro', reintentable: false }
     }
@@ -92,11 +108,12 @@ export default class FallarAprovisionamiento extends DomainAction<
         t.fijarEmpresa(fila.empresa_id)
         t.fijarEntidad('aprovisionamiento', fila.id)
         const { causa, reintentable } = causaDeCodigo(input.codigo)
-        const paso = causa === 'sin_ip_disponible' ? 'ip' : 'activacion'
+        const paso = causa === 'sin_ip_disponible' ? 'ip' : causa === 'nodo_rechazo' ? 'iptv' : 'activacion'
         await terminarFallido(t, fila, marcarPaso(fila.pasos, paso, 'fallido'), {
             causa,
             reintentable,
             detalle: input.detalle,
+            codigoNodo: causa === 'nodo_rechazo' ? input.codigo : null,
         })
         return { estado: 'fallido' }
     }

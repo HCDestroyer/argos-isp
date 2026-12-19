@@ -84,24 +84,23 @@ test('lista: «Ver 25 / 50 / 100» pide otra página y queda recordado', async (
     await expect(filas).toHaveCount(25)
 })
 
-test('teléfono: la búsqueda queda a la vista y los filtros se pliegan en «Filtros (n)»', async ({ page }) => {
+test('teléfono: la búsqueda queda a la vista y «Filtros (n)» abre la hoja de criterios', async ({ page }) => {
     test.skip(!esTelefono(page), 'Solo en el teléfono')
     await entrar(page, 'admin@argos.test')
     await page.goto('/clientes')
     await expect(page.locator('[data-prueba="lista-fija-filas"] tbody tr')).toHaveCount(29)
     const boton = page.locator('[data-prueba="filtros-telefono"]')
     await expect(boton).toHaveText('Filtros')
-    // Los accesos rápidos de la tarjeta (no los contadores de arriba) van plegados.
-    const conDeuda = page.locator('#lista-fija-accesos').getByRole('button', { name: 'Con deuda', exact: true })
-    await expect(conDeuda).toBeHidden()
+    // Las pestañas de escritorio no se ven: van dentro de la hoja (tablero `Busqueda1216Movil`).
+    await expect(page.locator('[data-prueba="pestanas-clientes"]')).toBeHidden()
 
     await boton.click()
-    await expect(boton).toHaveAttribute('aria-expanded', 'true')
-    await conDeuda.click()
+    const hoja = page.getByRole('dialog', { name: 'Búsqueda avanzada' })
+    await hoja.getByRole('radiogroup', { name: 'Facturas vencidas' }).getByRole('radio', { name: 'Con deuda' }).click()
+    await hoja.locator('[data-prueba="avanzada-ver"]').click()
+    await expect(hoja).toBeHidden()
     await expect(page).toHaveURL(/deuda=1/)
     await expect(boton).toHaveText('Filtros (1)')
-    await boton.click()
-    await expect(conDeuda).toBeHidden()
     await expect(page.getByLabel(/Buscar clientes/)).toBeInViewport()
     await sinScrollHorizontal(page)
 })
@@ -127,7 +126,7 @@ test('ficha y vista rápida con datos largos: nada se desborda', async ({ page }
     await sinRecorte(desplazable, 'tabla sin scroll horizontal')
 
     // Vista rápida: el nombre en dos líneas dentro de la tarjeta.
-    await fila.locator('td').last().click({ position: { x: 4, y: 4 } })
+    await fila.locator('td:visible').last().click({ position: { x: 4, y: 4 } })
     const vista = page.getByRole('dialog', { name: /Cooperativa Integral/ })
     // Espera a que termine de entrar (se desliza desde la derecha).
     await expect(vista).toBeInViewport({ ratio: 1 })

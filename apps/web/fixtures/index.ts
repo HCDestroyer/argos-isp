@@ -33,6 +33,7 @@ import { rutasCompras } from './compras/rutas'
 import { rutasBonificaciones } from './bonificaciones/rutas'
 import { rutasAnuncios } from './anuncios/rutas'
 import { rutasAdicionales } from './adicionales/rutas'
+import { rutasBusquedas } from './busquedas/rutas'
 import { rutasClientes } from './clientes/rutas'
 import { rutasComprobantes } from './comprobantes/rutas'
 import { rutasDocumentos } from './documentos/rutas'
@@ -58,6 +59,7 @@ import { rutasChecksCierre, rutasCorridasFacturacion } from './libro/checks'
 import { empresaActivaDe, empresaNoPermitida, problemaTipado, sinSesion, usuariosPorToken } from './comun'
 import { CANJES_SIN_VINCULAR, TICKET_SIN_VINCULAR, TICKET_VINCULADO } from './horus/datos'
 import { rutasHorus } from './horus/rutas'
+import { rutasTvConfig } from './tvConfig/rutas'
 import { rutasIris } from './iris/rutas'
 import { rutasPlantillasIris } from './iris/plantillasWhatsapp'
 import { rutasImplementacionesPlan } from './planes/implementaciones'
@@ -636,6 +638,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasCuentasIngreso,
     ...rutasContactos,
     ...rutasTitularesEmpresa,
+    ...rutasBusquedas,
     ...rutasClientes,
     // Antes que servicios: `GET /servicios/ip-publica-pendiente/resumen`.
     ...rutasPuntosAcceso,
@@ -692,6 +695,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasReportes,
     ...rutasEgresos,
     ...rutasHorus,
+    ...rutasTvConfig,
     ...rutasIris,
     ...rutasPlantillasIris,
     ...rutasSmartoltTraer,

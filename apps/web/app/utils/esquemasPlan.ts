@@ -51,7 +51,19 @@ export const esquemaPlan = z.object({
     tamano_prefijo_delegado: z.union([z.literal(64), z.literal(56), z.literal(48)]),
     global: z.boolean(),
     activo: z.boolean(),
+    /**
+     * Tipo de servicio (`contratos/tipos-servicio.md` §2, `validarPlanPorTipo` de A1): internet (por
+     * defecto), cable (sin router ni velocidad), iptv o mixto con 2 o 3 componentes y el desglose de
+     * la factura (`precio_cable`, `precio_iptv`; internet es el resto). Vacío = la línea no se desglosa.
+     */
+    tipo_servicio: z.enum(['internet', 'cable', 'iptv', 'mixto']),
+    componentes: z.array(z.enum(['internet', 'cable', 'iptv'])),
+    precio_cable: z.string().trim().refine(v => v === '' || MONTO.test(v), 'Escribe un monto con hasta 2 decimales (ej. 60.00)'),
+    precio_iptv: z.string().trim().refine(v => v === '' || MONTO.test(v), 'Escribe un monto con hasta 2 decimales (ej. 60.00)'),
 }).superRefine((datos, ctx) => {
+    for (const problema of problemasTipoPlan(datos)) {
+        ctx.addIssue({ code: 'custom', path: [problema.campo], message: problema.mensaje })
+    }
     if (!datos.garantia_automatica && datos.garantizado_pct === null) {
         ctx.addIssue({ code: 'custom', path: ['garantizado_pct'], message: 'Escribe el % garantizado o usa el automático' })
     }
@@ -59,6 +71,76 @@ export const esquemaPlan = z.object({
         ctx.addIssue({ code: 'custom', path: ['rafaga_bajada_kbps'], message: 'Escribe la ráfaga de bajada, de subida o ambas' })
     }
 })
+
+/**
+ * Espejo de `validarPlanPorTipo` (A1): el mixto con dos o tres componentes; el desglose solo de los
+ * componentes que trae; con internet, `precio_cable + precio_iptv` menor que el precio (la línea de
+ * internet es el resto) y, sin internet, no mayor.
+ */
+export function problemasTipoPlan(datos: { tipo_servicio: string, componentes: readonly string[], precio: string, precio_cable: string, precio_iptv: string }): { campo: 'componentes' | 'precio_cable' | 'precio_iptv', mensaje: string }[] {
+    if (datos.tipo_servicio !== 'mixto') {
+        return []
+    }
+    const problemas: { campo: 'componentes' | 'precio_cable' | 'precio_iptv', mensaje: string }[] = []
+    if (datos.componentes.length < 2) {
+        problemas.push({ campo: 'componentes', mensaje: 'Un paquete combina dos o tres: internet, cable e IPTV' })
+    }
+    const cable = datos.precio_cable.trim()
+    const iptv = datos.precio_iptv.trim()
+    if (cable && !datos.componentes.includes('cable')) {
+        problemas.push({ campo: 'precio_cable', mensaje: 'El plan no trae el componente cable' })
+    }
+    if (iptv && !datos.componentes.includes('iptv')) {
+        problemas.push({ campo: 'precio_iptv', mensaje: 'El plan no trae el componente IPTV' })
+    }
+    const precio = datos.precio.trim()
+    if (MONTO.test(precio) && (cable || iptv) && [cable || '0', iptv || '0'].every(m => MONTO.test(m))) {
+        const suma = new Decimal(cable || '0').plus(iptv || '0')
+        const conInternet = datos.componentes.includes('internet')
+        if (conInternet ? suma.gte(precio) : suma.gt(precio)) {
+            problemas.push({ campo: 'precio_cable', mensaje: conInternet ? 'Cable + IPTV debe ser menor que el precio: el resto es la línea de internet' : 'Cable + IPTV no puede superar el precio del plan' })
+        }
+    }
+    return problemas
+}
+
+type Componente = 'internet' | 'cable' | 'iptv'
+
+/** Componentes efectivos: los del mixto o el propio tipo. */
+export function componentesDePlan(tipo: 'internet' | 'cable' | 'iptv' | 'mixto', componentes: readonly Componente[]): Componente[] {
+    return tipo === 'mixto' ? [...componentes] : [tipo]
+}
+
+/** El plan lleva router y velocidad: todo salvo el cable solo (`requiereVelocidad` de A1). */
+export function planConVelocidad(datos: { tipo_servicio: 'internet' | 'cable' | 'iptv' | 'mixto', componentes: readonly Componente[] }): boolean {
+    return componentesDePlan(datos.tipo_servicio, datos.componentes).some(c => c !== 'cable')
+}
+
+/** El plan lleva TV por internet (sección «Televisión» y envío a Nodo). */
+export function planConIptv(datos: { tipo_servicio: 'internet' | 'cable' | 'iptv' | 'mixto', componentes: readonly Componente[] }): boolean {
+    return componentesDePlan(datos.tipo_servicio, datos.componentes).includes('iptv')
+}
+
+/** Lo que queda en cada línea de la factura de un mixto (internet es el resto); null si no cuadra. */
+export function lineasMixto(datos: { tipo_servicio: 'internet' | 'cable' | 'iptv' | 'mixto', componentes: readonly Componente[], precio: string, precio_cable: string, precio_iptv: string }): { componente: Componente, monto: string }[] | null {
+    const precio = datos.precio.trim()
+    if (datos.tipo_servicio !== 'mixto' || problemasTipoPlan(datos).length || !MONTO.test(precio)) {
+        return null
+    }
+    const cable = new Decimal(datos.precio_cable.trim() || '0')
+    const iptv = new Decimal(datos.precio_iptv.trim() || '0')
+    const conInternet = datos.componentes.includes('internet')
+    return datos.componentes.map((c) => {
+        if (c === 'internet') {
+            return { componente: c, monto: new Decimal(precio).minus(cable).minus(iptv).toFixed(2) }
+        }
+        // Sin internet, la IPTV es el resto (`contratos/tipos-servicio.md` §2).
+        if (c === 'iptv' && !conInternet) {
+            return { componente: c, monto: new Decimal(precio).minus(cable).toFixed(2) }
+        }
+        return { componente: c, monto: (c === 'cable' ? cable : iptv).toFixed(2) }
+    })
+}
 
 export type EntradaPlan = z.input<typeof esquemaPlan>
 export type SalidaPlan = z.output<typeof esquemaPlan>
@@ -106,6 +188,10 @@ export function entradaPlanVacia(): EntradaPlan {
         tamano_prefijo_delegado: 56,
         global: true,
         activo: true,
+        tipo_servicio: 'internet',
+        componentes: [],
+        precio_cable: '',
+        precio_iptv: '',
     }
 }
 
@@ -114,6 +200,10 @@ export function entradaPlanVacia(): EntradaPlan {
  * número entero: sin datos completos no se pide (ni se muestra) ninguna cadena.
  */
 export function cuerpoVistaPrevia(datos: EntradaPlan, activos: number | null): DatosVistaPreviaPlan | null {
+    // Un plan de cable no tiene velocidad: no hay rate-limit que mostrar.
+    if (!planConVelocidad(datos)) {
+        return null
+    }
     const enteros = [datos.bajada_kbps, datos.subida_kbps, datos.bajada_limitada_kbps, datos.subida_limitada_kbps, datos.reuso, datos.rafaga_umbral_pct, datos.rafaga_segundos, datos.prioridad]
     if (!enteros.every(n => typeof n === 'number' && Number.isInteger(n) && n > 0)) {
         return null
@@ -158,16 +248,33 @@ export function entradaDesdePlan(plan: Plan): EntradaPlan {
         tamano_prefijo_delegado: plan.tamano_prefijo_delegado,
         global: plan.global,
         activo: plan.activo,
+        tipo_servicio: plan.tipo_servicio ?? 'internet',
+        componentes: plan.tipo_servicio === 'mixto' ? [...(plan.componentes ?? [])] : [],
+        precio_cable: plan.precio_cable ?? '',
+        precio_iptv: plan.precio_iptv ?? '',
     }
 }
 
 /** Cuerpo de `POST /planes`. */
 export function cuerpoPlan(datos: SalidaPlan): DatosPlan {
+    const mixto = datos.tipo_servicio === 'mixto'
+    const tipo = {
+        tipo_servicio: datos.tipo_servicio,
+        // En los tipos simples va vacío (la API lo completa con el propio tipo).
+        componentes: mixto ? [...datos.componentes] : [],
+        precio_cable: mixto && datos.precio_cable ? new Decimal(datos.precio_cable).toFixed(2) : null,
+        precio_iptv: mixto && datos.precio_iptv ? new Decimal(datos.precio_iptv).toFixed(2) : null,
+    }
+    // El cable no tiene velocidad ni direcciones: no se mandan (la API los deja en null).
+    if (!planConVelocidad(datos)) {
+        return { nombre: datos.nombre, tipo: datos.tipo, precio: new Decimal(datos.precio).toFixed(2), ...tipo, global: datos.global, activo: datos.activo }
+    }
     const velocidad = velocidadDeFormulario(datos)
     return {
         nombre: datos.nombre,
         tipo: datos.tipo,
         precio: new Decimal(datos.precio).toFixed(2),
+        ...tipo,
         bajada_kbps: datos.bajada_kbps,
         subida_kbps: datos.subida_kbps,
         bajada_limitada_kbps: datos.bajada_limitada_kbps,
@@ -188,7 +295,8 @@ export function cuerpoPlan(datos: SalidaPlan): DatosPlan {
 
 /** Cuerpo de `PUT /planes/:id`: todos los campos con la `version` leída. */
 export function cambiosPlan(datos: SalidaPlan, version: number): CambiosPlan {
-    return { ...cuerpoPlan(datos), version }
+    // Al pasar a cable, la velocidad queda en null (`editarPlanValidator` lo admite solo en cable).
+    return planConVelocidad(datos) ? { ...cuerpoPlan(datos), version } : { ...cuerpoPlan(datos), bajada_kbps: null, subida_kbps: null, version }
 }
 
 export const PRIORIDADES: { label: string, value: number }[] = Array.from({ length: 8 }, (_, i) => ({

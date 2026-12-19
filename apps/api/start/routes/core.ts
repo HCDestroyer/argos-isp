@@ -41,6 +41,7 @@ import RetirarServicio from '#core/actions/retirar_servicio'
 import EliminarServicio from '#core/actions/eliminar_servicio'
 import { servicioEliminable } from '#core/eliminacion'
 import ActivarInstalacionServicio from '#core/actions/activar_instalacion_servicio'
+import { conIptvEnCuerpo } from '#core/iptv_aprovisionamiento'
 import { rechazarSiPendiente } from '#core/instalacion'
 import VerCredencialesServicio from '#core/actions/ver_credenciales_servicio'
 import CambiarEmpresaServicio from '#core/actions/cambiar_empresa_servicio'
@@ -146,6 +147,7 @@ import {
     ServiciosPorEstado,
     Rol,
     Servicio,
+    ServicioActivado,
     Sesion,
     SesionPanel,
     TokenApi,
@@ -1147,17 +1149,31 @@ const servicios: Ruta[] = [
             'viene y no coincide, 409 `conflicto_version`. Fija `instalado_en` (o ahora) y emite ' +
             '`servicio.estado_cambiado` con `motivo: instalacion` y el origen. 409 `servicio_no_pendiente` si ' +
             'el servicio ya no está `pendiente_instalacion` (una clave nueva sobre uno ya activo; se revisa antes ' +
-            'que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta.',
+            'que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta. ' +
+            'Contrato Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV ' +
+            'crea un aprovisionamiento `tipo: iptv` del paso Nodo (devuelve su `aprovisionamiento_id`; resultado por ' +
+            '`instalacion.aprovisionada` / `.fallida` y reintentable con `POST /aprovisionamientos/:id/reintentar-iptv`) ' +
+            '(422 credenciales_invalidas, iptv_usuario_ocupado, servicio_sin_iptv; 409 aprovisionamiento_en_curso; con `iptv`, ' +
+            'la misma clave con otro cuerpo es 409 clave_reutilizada). La contraseña nunca vuelve.',
         etiqueta: 'servicios',
         permiso: 'servicios.activar_instalacion',
         cuerpo: v.activarInstalacionValidator,
         versionada: true,
         idempotente: 'obligatoria',
-        respuesta: { status: 200, descripcion: 'Servicio activo con instalado_en', esquema: Servicio },
+        reutilizada409Si: conIptvEnCuerpo,
+        respuesta: {
+            status: 200,
+            descripcion:
+                'Servicio activo con instalado_en (y, con `iptv`, el aprovisionamiento del paso Nodo)',
+            esquema: ServicioActivado,
+        },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             await exigirServicio(ctx, id)
-            return new ActivarInstalacionServicio().execute({ ...cuerpo, id }, ctx.contextoAccion())
+            return new ActivarInstalacionServicio().execute(
+                { ...cuerpo, id, idempotency_key: ctx.request.header('idempotency-key') ?? null },
+                ctx.contextoAccion(),
+            )
         },
     }),
     definirRuta({

@@ -32,6 +32,8 @@ import * as v from '#integraciones/equipos/validators'
 import { estadoEquipo, gestionEquipoServicio } from '#integraciones/equipos/equipos'
 import { exigirServicio } from '#core/acceso_empresa'
 import AprovisionarServicio from '#integraciones/equipos/actions/aprovisionar_servicio'
+import ReintentarPasoIptv from '#integraciones/equipos/actions/reintentar_paso_iptv'
+import { conIptvEnCuerpo } from '#core/iptv_aprovisionamiento'
 import CambiarWifiServicio from '#integraciones/equipos/actions/cambiar_wifi_servicio'
 import ConfigurarAcs from '#integraciones/equipos/actions/configurar_acs'
 import ProbarAcs from '#integraciones/equipos/actions/probar_acs'
@@ -73,7 +75,10 @@ import { diagnosticoInalambrico } from '#integraciones/equipos/inalambrico'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
 import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
-import { catvDeServicio, modelosCatvDeEmpresa } from '#integraciones/equipos/catv'
+import { catvDeServicio, modelosCatvDeEmpresa, modelosVistosSinRuta } from '#integraciones/equipos/catv'
+import { acsDeEmpresa } from '#integraciones/equipos/acs'
+import { clasesDeProducto } from '#integraciones/equipos/genieacs'
+import { ErrorEquipos } from '#integraciones/equipos/http'
 import ReintentarCatv from '#integraciones/equipos/actions/reintentar_catv'
 import GuardarModeloCatvAcs from '#integraciones/equipos/actions/guardar_modelo_catv_acs'
 import EliminarModeloCatvAcs from '#integraciones/equipos/actions/eliminar_modelo_catv_acs'
@@ -187,34 +192,63 @@ const CatvServicio = definirEsquema(
 
 const ModeloCatvAcs = definirEsquema(
     'ModeloCatvAcs',
-    objeto({
-        id: idEsquema,
-        empresa_id: idEsquema,
-        modelo: texto,
-        ruta: texto,
-        valor_encendido: texto,
-        valor_apagado: texto,
-        tipo_valor: enumerado(['xsd:boolean', 'xsd:unsignedInt', 'xsd:int', 'xsd:string']),
-        nota: nulable(texto),
-        probado_en: nulable(instante),
-        prueba_ok: nulable(booleano),
-        prueba_error: nulable(texto),
-        prueba_valor: nulable(texto),
-        version: entero,
-    }),
+    objeto(
+        {
+            id: idEsquema,
+            empresa_id: idEsquema,
+            modelo: texto,
+            ruta: texto,
+            valor_encendido: texto,
+            valor_apagado: texto,
+            tipo_valor: enumerado(['xsd:boolean', 'xsd:unsignedInt', 'xsd:int', 'xsd:string']),
+            nota: nulable(texto),
+            probado_en: nulable(instante),
+            prueba_ok: nulable(booleano),
+            prueba_error: nulable(texto),
+            prueba_valor: nulable(texto),
+            version: entero,
+            servicios_cable: {
+                ...entero,
+                description:
+                    'Servicios de cable (con el componente `cable`, no retirados) de la empresa con una ONU de este modelo: ' +
+                    'los que dejan de cortarse solos si se quita la ruta. Solo en la lista',
+            },
+        },
+        ['servicios_cable'],
+    ),
 )
+
+const camposPruebaCatv = {
+    ok: booleano,
+    dispositivo: nulable(texto),
+    valor: nulable(texto),
+    estado: nulable(enumerado(['encendido', 'apagado', 'otro'])),
+    escribible: nulable(booleano),
+    en_vivo: booleano,
+    error: nulable(texto),
+    clase_producto: {
+        ...nulable(texto),
+        description: 'Clase de producto del equipo leído en el ACS (para ver si coincide con el modelo)',
+    },
+}
 
 const PruebaModeloCatv = definirEsquema(
     'PruebaModeloCatv',
+    objeto({ ...camposPruebaCatv, modelo: ModeloCatvAcs }, ['clase_producto']),
+)
+
+const PruebaRutaCatv = definirEsquema('PruebaRutaCatv', objeto(camposPruebaCatv, ['clase_producto']))
+
+const ModeloVistoAcs = definirEsquema(
+    'ModeloVistoAcs',
     objeto({
-        ok: booleano,
-        dispositivo: nulable(texto),
-        valor: nulable(texto),
-        estado: nulable(enumerado(['encendido', 'apagado', 'otro'])),
-        escribible: nulable(booleano),
-        en_vivo: booleano,
-        error: nulable(texto),
-        modelo: ModeloCatvAcs,
+        modelo: { ...texto, description: 'Clase de producto (`_ProductClass`) tal como la informa el ACS' },
+        fabricante: nulable(texto),
+        equipos: { ...entero, description: 'Equipos de esa clase en el ACS (de la muestra leída)' },
+        servicios_cable: {
+            ...entero,
+            description: 'Servicios de cable no retirados de la empresa con una ONU de ese modelo',
+        },
     }),
 )
 
@@ -258,7 +292,7 @@ const Aprovisionamiento = definirEsquema(
             estado: enumerado(['en_proceso', 'listo', 'fallido']),
             pasos: lista(
                 objeto({
-                    paso: enumerado(['ip', 'equipo', 'wifi', 'activacion']),
+                    paso: enumerado(['ip', 'equipo', 'wifi', 'activacion', 'iptv']),
                     estado: enumerado(['pendiente', 'hecho', 'fallido', 'no_aplica']),
                     en: nulable(instante),
                 }),
@@ -268,7 +302,11 @@ const Aprovisionamiento = definirEsquema(
             detalle: nulable(texto),
             servicio_estado: texto,
             equipo: objeto({
-                tipo: enumerado(['ont', 'cpe_wireless', 'router_tr069']),
+                tipo: {
+                    ...nulable(enumerado(['ont', 'cpe_wireless', 'router_tr069'])),
+                    description:
+                        'null solo en el paso Nodo de `activar-instalacion` (0.17.0) cuando Argos no conoce el equipo del servicio',
+                },
                 serie: nulable(texto),
                 mac: nulable(texto),
                 unidad_id: nulable(idEsquema),
@@ -278,11 +316,50 @@ const Aprovisionamiento = definirEsquema(
             senal: nulable(
                 objeto({ rx_dbm: nulable({ type: 'number' }), tx_dbm: nulable({ type: 'number' }) }),
             ),
+            tipo: {
+                ...enumerado(['instalacion', 'iptv']),
+                description:
+                    '0.17.0: `iptv` = reintento solo del paso Nodo (sin ONU, comodato ni activación)',
+            },
+            iptv: {
+                ...nulable(
+                    objeto({
+                        usuario: nulable(texto),
+                        estado: nulable(texto),
+                        equipos: lista(
+                            objeto({
+                                equipo_id: texto,
+                                mac: nulable(texto),
+                                serie: nulable(texto),
+                                modo: nulable(enumerado(['stb', 'app'])),
+                                tipo: nulable(texto),
+                            }),
+                        ),
+                    }),
+                ),
+                description:
+                    '0.17.0 (paso Nodo): usuario de TV, estado del abonado en Nodo y decodificadores; nunca la contraseña. null sin paso Nodo',
+            },
+            codigo_nodo: {
+                ...nulable(texto),
+                description: '0.17.0: el `code` del problema de Nodo con la causa `nodo_rechazo`',
+            },
             creado_en: instante,
             actualizado_en: instante,
         },
         // 0.14.3: para un aprovisionamiento que no inició ese conector la respuesta se recorta
-        ['pasos', 'reintentable', 'detalle', 'servicio_estado', 'equipo', 'senal', 'creado_en'],
+        [
+            'pasos',
+            'reintentable',
+            'detalle',
+            'servicio_estado',
+            'equipo',
+            'senal',
+            'tipo',
+            'iptv',
+            'codigo_nodo',
+            'creado_en',
+        ],
     ),
 )
 
@@ -1507,11 +1584,18 @@ const rutas: Ruta[] = [
             '`422 capacidad_no_disponible`; la unidad se busca por `unidad_id`, `serie` o `mac` en todo el inventario: ' +
             'con `tecnico` (vínculo I1 en la empresa, si no `403 actor_desconocido`) en su bodega personal o de cuadrilla, ' +
             'o ya asignada al servicio; sin `tecnico`, ya asignada; en otro lugar `409 unidad_en_otra_bodega` sin decir ' +
-            'dónde. Desde el panel de Argos: `origen_tipo: argos_panel`, `origen_id: null` y sin `instalacion.*` a Iris.',
+            'dónde. Desde el panel de Argos: `origen_tipo: argos_panel`, `origen_id: null` y sin `instalacion.*` a Iris. ' +
+            'Contrato Iris 0.17.0 (paso Nodo, `contratos/nodo-iptv.md` §7): en un servicio con IPTV (con el token de Iris, ' +
+            'si manda `iptv` o habla ≥ 0.17.0) se suma el paso `iptv`: alta del abonado en Nodo con `iptv { usuario?, contrasena? }` ' +
+            '(sin ellos, los de Argos). `422 credenciales_invalidas` o `iptv_usuario_ocupado` en `iptv.usuario` / `iptv.contrasena`; ' +
+            '`422 servicio_sin_iptv` en `iptv`; con `iptv` en el cuerpo, la misma clave con otro cuerpo es `409 clave_reutilizada`. ' +
+            'Causas nuevas `nodo_no_disponible` (reintentable: `POST /aprovisionamientos/:id/reintentar-iptv`) y `nodo_rechazo` ' +
+            '(con `codigo_nodo`). La contraseña nunca vuelve ni se audita.',
         etiqueta: 'servicios',
         permiso: 'servicios.aprovisionar',
         cuerpo: v.aprovisionarValidator,
         idempotente: 'obligatoria',
+        reutilizada409Si: conIptvEnCuerpo,
         respuesta: {
             status: 202,
             descripcion: 'Aprovisionamiento aceptado',
@@ -1573,6 +1657,59 @@ const rutas: Ruta[] = [
                 return vistaAprovisionamientoAjeno(fila)
             }
             return vistaAprovisionamiento(fila)
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/aprovisionamientos/:id/reintentar-iptv',
+        operacion: 'aprovisionamientosReintentarIptv',
+        resumen: 'Reintentar solo el paso Nodo de un aprovisionamiento (contrato Iris 0.17.0 §12.2)',
+        descripcion:
+            'Para un aprovisionamiento `fallido` con `nodo_no_disponible` o `nodo_rechazo` (si no, `409 reintento_iptv_no_aplica`): ' +
+            'vuelve a dar de alta el abonado en Nodo **sin** repetir la ONU, el comodato ni la activación. Crea otro ' +
+            'aprovisionamiento (`tipo: iptv`, con su propio `instalacion.aprovisionada` / `.fallida`) y responde `202 { ' +
+            'aprovisionamiento_id, estado }`. `iptv { usuario?, contrasena? }` opcional, con las reglas de `aprovisionar` ' +
+            '(`422 credenciales_invalidas`, `iptv_usuario_ocupado`; la misma clave con otras credenciales, `409 clave_reutilizada`). ' +
+            '`Idempotency-Key` obligatoria (`iris:aprovisionar-iptv:<orden_id>:<intento>`). Otro en curso: `409 aprovisionamiento_en_curso`. ' +
+            'Fuera de las empresas del token o iniciado por el panel de Argos (token de Iris): `404`.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.aprovisionar',
+        cuerpo: v.reintentarPasoIptvValidator,
+        idempotente: 'obligatoria',
+        reutilizada409Si: () => true,
+        respuesta: {
+            status: 202,
+            descripcion: 'Reintento del paso Nodo aceptado',
+            esquema: AprovisionamientoAceptado,
+        },
+        releerRepeticion: async (guardada) => {
+            const id = Number(
+                (guardada.body as { aprovisionamiento_id?: unknown } | null)?.aprovisionamiento_id,
+            )
+            const fila = Number.isSafeInteger(id) && id > 0 ? await leerAprovisionamiento(id) : null
+            if (!fila || fila.estado === 'en_proceso') return null
+            return { status: 200, body: await vistaAprovisionamiento(fila) }
+        },
+        handler: async (ctx, { cuerpo, params }) => {
+            exigirActorIris(ctx, { sinAsistente: true })
+            const fila = await leerAprovisionamiento(Number(params.id))
+            const contexto = ctx.contextoAccion()
+            if (
+                !fila ||
+                (contexto.empresasPermitidas && !contexto.empresasPermitidas.includes(fila.empresa_id)) ||
+                (esTokenIris(ctx) && iniciadoPor(fila.origen_tipo) !== 'iris')
+            ) {
+                throw new NoEncontrado(`El aprovisionamiento ${String(params.id)} no existe`)
+            }
+            exigirAccesoEmpresa(contexto, fila.empresa_id)
+            return new ReintentarPasoIptv().execute(
+                {
+                    aprovisionamiento_id: fila.id,
+                    iptv: cuerpo.iptv ?? null,
+                    idempotency_key: ctx.request.header('idempotency-key') ?? null,
+                },
+                contexto,
+            )
         },
     }),
     definirRuta({
@@ -1714,7 +1851,8 @@ const rutas: Ruta[] = [
         resumen: 'Modelos de ONU con la ruta TR-069 del CATV en el ACS de la empresa activa (T3c)',
         descripcion:
             'La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo ' +
-            'real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`).',
+            'real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`). Cada modelo trae ' +
+            '`servicios_cable`: cuántos servicios de cable lo usan (la lista de ellos: `GET /servicios?modelo_onu=`).',
         etiqueta: 'integraciones',
         permiso: 'acs.ver',
         respuesta: { status: 200, descripcion: 'Modelos', esquema: objeto({ data: lista(ModeloCatvAcs) }) },
@@ -1766,6 +1904,79 @@ const rutas: Ruta[] = [
         respuesta: { status: 204, descripcion: 'Modelo quitado' },
         handler: async (ctx, { params }) => {
             await new EliminarModeloCatvAcs().execute({ id: Number(params.id) }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/acs/modelos-catv/probar',
+        operacion: 'acsModelosCatvProbarSinGuardar',
+        resumen: 'Probar una ruta TR-069 del CATV antes de guardarla, sin cambiar nada',
+        descripcion:
+            'Lo mismo que `…/:id/probar` con la ruta del cuerpo (modelo, ruta, valores y tipo): con `servicio_id`, ' +
+            '`getParameterValues` al equipo de ese servicio y lectura; sin él, lo que el ACS guarda de un equipo de ' +
+            'la clase `modelo`. **No guarda nada** ni escribe en el equipo. Mismos `422` que al crear (`ruta`, ' +
+            '`valor_apagado`), `409 acs_no_operativo` y `422 equipo_sin_acs`. Auditada como `acs.probar_modelo_catv`.',
+        etiqueta: 'integraciones',
+        permiso: 'acs.probar_modelo_catv',
+        cuerpo: v.probarRutaCatvValidator,
+        respuesta: { status: 200, descripcion: 'Resultado de la prueba', esquema: PruebaRutaCatv },
+        handler: async (ctx, { cuerpo }) => {
+            if (cuerpo.servicio_id) await exigirServicio(ctx, cuerpo.servicio_id)
+            const { servicio_id: servicioId, ...sinGuardar } = cuerpo
+            const prueba: Partial<Awaited<ReturnType<ProbarModeloCatvAcs['execute']>>> =
+                await new ProbarModeloCatvAcs().execute(
+                    { sin_guardar: sinGuardar, servicio_id: servicioId ?? null },
+                    ctx.contextoAccion(),
+                )
+            delete prueba.modelo
+            return prueba
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/acs/modelos-vistos',
+        operacion: 'acsModelosVistos',
+        resumen: 'Modelos de ONU que el ACS conoce y aún no tienen la ruta del CATV',
+        descripcion:
+            'Lee en el momento las clases de producto de los equipos del ACS de la empresa activa (hasta ' +
+            '`GENIEACS_MUESTRA_CLASES` equipos, 5000; `truncado` si hay más) y quita las que ya tienen ruta (sin ' +
+            'mayúsculas). Con cuántos servicios de cable de la empresa tienen ese modelo; los que más, primero. ' +
+            '`409 acs_no_operativo`; el ACS no respondió: `502 acs_no_responde`. Solo lee.',
+        etiqueta: 'integraciones',
+        permiso: 'acs.ver',
+        respuesta: {
+            status: 200,
+            descripcion: 'Modelos sin ruta',
+            esquema: objeto({
+                data: lista(ModeloVistoAcs),
+                leidos: { ...entero, description: 'Equipos del ACS leídos' },
+                truncado: { ...booleano, description: 'El ACS tiene más equipos que la muestra' },
+            }),
+        },
+        handler: async (ctx) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const acs = await acsDeEmpresa(empresaId)
+            if (!acs.operativo || !acs.genieacs) {
+                throw new Problema(
+                    409,
+                    'acs_no_operativo',
+                    'ACS no operativo',
+                    'El ACS de la empresa está apagado o sin probar',
+                )
+            }
+            try {
+                const r = await clasesDeProducto(acs.genieacs)
+                return {
+                    data: await modelosVistosSinRuta(empresaId, r.clases),
+                    leidos: r.leidos,
+                    truncado: r.truncado,
+                }
+            } catch (error) {
+                if (error instanceof ErrorEquipos) {
+                    throw new Problema(502, 'acs_no_responde', 'El ACS no respondió', error.message)
+                }
+                throw error
+            }
         },
     }),
     definirRuta({

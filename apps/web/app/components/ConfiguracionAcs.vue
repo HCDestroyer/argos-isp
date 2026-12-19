@@ -13,7 +13,7 @@ const emit = defineEmits<{ cambio: [acs: ConfigAcs] }>()
 
 const route = useRoute()
 const toast = useToast()
-const { puede } = usePermisos()
+const { puede, enlace } = usePermisos()
 const { eleccion, empresaId, empresa } = useEmpresaActiva()
 const enTodas = computed(() => eleccion.value === 'todas' || empresaId.value === null)
 
@@ -42,13 +42,17 @@ async function cargar() {
         return
     }
     cargando.value = true
-    const r = await useAcs().ver()
+    const [r, rModelos] = await Promise.all([useAcs().ver(), useModelosCatv().listar()])
     cargando.value = false
     problema.value = r.ok ? null : r.problema
     if (r.ok) {
         rellenar(r.data)
     }
+    modelosCatv.value = rModelos.ok ? rModelos.data.data : null
 }
+
+/** «Cable por modelo · 4 modelos · 1 falló» (pregunta 9 del PM): la fila que abre la página propia. */
+const modelosCatv = shallowRef<ModeloCatv[] | null>(null)
 
 /** Un cambio corto (encender, PPPoE por ACS) sin pasar por el formulario. */
 async function cambiar(cambios: CambiosAcs, mensaje: string) {
@@ -526,6 +530,21 @@ onMounted(cargar)
                             aria-label="PPPoE por ACS"
                             data-prueba="acs-pppoe-vista"
                             @update:model-value="v => cambiar({ pppoe_por_acs: v }, v ? 'PPPoE por ACS encendido' : 'PPPoE por ACS apagado')"
+                        />
+                    </ConfiguracionFila>
+                    <ConfiguracionFila
+                        etiqueta="Cable por modelo"
+                        :ayuda="modelosCatv ? resumenModelosCatv(modelosCatv) : 'Cómo apagar y encender el cable de cada modelo de ONU'"
+                        fuerte
+                    >
+                        <UButton
+                            label="Abrir"
+                            icon="i-lucide-arrow-right"
+                            trailing
+                            variant="link"
+                            size="sm"
+                            :to="enlace('/configuracion/integraciones/acs/cable-por-modelo')"
+                            data-prueba="acs-cable-por-modelo"
                         />
                     </ConfiguracionFila>
                     <UAlert

@@ -117,7 +117,7 @@ function validarNombreYUrl(cuerpo: Record<string, unknown>, empresaId: number | 
     return { errores, url }
 }
 
-function vistaAcs(empresaId: number): Acs {
+export function vistaAcs(empresaId: number): Acs {
     const acs = op().acs[empresaId] ?? acsVacio(empresaId)
     const secretos = op().secretosAcs[empresaId] ?? { clave: null, ca: null }
     return { ...acs, clave: secretos.clave ? '***' : null, ca: Boolean(secretos.ca), operativo: acs.activo && Boolean(acs.url) && acs.prueba_ok === true }

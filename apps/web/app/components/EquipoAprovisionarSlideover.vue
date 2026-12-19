@@ -21,6 +21,7 @@ const abierto = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ aceptado: [] }>()
 
 const { puede } = usePermisos()
+const toast = useToast()
 
 const esquema = z.object({
     tipo: z.enum(['ont', 'cpe_wireless', 'router_tr069']),
@@ -90,8 +91,6 @@ const resumenConfig = computed(() => {
     }
 })
 
-const PASOS = { ip: 'IP', equipo: 'Equipo', wifi: 'Wi-Fi inicial', activacion: 'Activación' } as const
-
 /** La isla sigue el aprovisionamiento en el servidor, en cualquier pantalla. */
 function seguir(id: number) {
     seguirProcesoIsla<Aprovisionamiento>({
@@ -104,10 +103,23 @@ function seguir(id: number) {
         },
         resultado: a => (a.estado === 'listo'
             ? `Listo · ${props.codigo} aprovisionado`
-            : `No se aprovisionó: ${a.detalle ?? a.causa ?? 'falló'}${a.pasos?.find(p => p.estado === 'fallido') ? ` (${PASOS[a.pasos.find(p => p.estado === 'fallido')!.paso]})` : ''}`),
+            : resultadoFalloAprovisionamiento(a)),
+        // El paso de la TV (N-A6) se reintenta solo con Nodo caído; el servicio ya quedó activo.
+        reintentoAlTerminar: a => (puedeReintentarIptv(a) && puede('servicios.aprovisionar')
+            ? { etiqueta: 'Reintentar TV', accion: () => void reintentarTv(a.aprovisionamiento_id) }
+            : null),
         ...(puede('servicios.ver') ? { ver: { etiqueta: 'Ver', to: `/servicios/${props.servicioId}?pestana=equipo` } } : {}),
         alTerminar: () => emit('aceptado'),
     })
+}
+
+async function reintentarTv(id: number) {
+    const r = await useEquipoGestionado().reintentarIptv(id, nuevaClaveIdempotencia())
+    if (!r.ok) {
+        toast.add({ title: 'No se pudo reintentar la TV', description: r.problema.detail ?? r.problema.title, color: 'error', icon: 'i-lucide-circle-x' })
+        return
+    }
+    seguir(r.data.aprovisionamiento_id)
 }
 
 async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {

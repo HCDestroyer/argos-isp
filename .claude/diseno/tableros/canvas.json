@@ -2758,6 +2758,176 @@
       "w": 1280,
       "x": 0,
       "y": 4000
+    },
+    "Busqueda1216Antes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · ANTES: la lista de clientes de hoy (contadores, pestañas, caja «Nombre, NIT, teléfono o IP» y «Más filtros»); buscar por dirección no encuentra nada (estado {\"a\":\"lista|dir\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Busqueda1216Simple.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 1 · La caja de Clientes busca también por dirección (del cliente y de cada servicio, sin tildes ni mayúsculas, por partes) y por número de factura (interno, serie y número del DTE, UUID, recibo, número de Mikrowisp). Cada fila dice por qué coincidió con la parte resaltada; la factura exacta sale arriba con «Abrir factura» (estado {\"q\":\"ayuda|dir|fac|nada\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Busqueda1216Avanzada.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 2 · «Búsqueda avanzada» de clientes en panel lateral (la lista queda detrás): criterios por secciones Dónde, Servicio, Cuenta, Contacto y datos, Empresa; todos se cumplen a la vez; cada sección dice cuántos tiene puestos; arriba los chips de lo elegido; el botón dice cuántos clientes va a mostrar antes de aplicar (estado {\"p\":\"vacio|lleno|contando\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Busqueda1216Resultados.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 3 · Resultado de la búsqueda avanzada: los criterios quedan como chips fijos arriba de la lista (cada uno con ×, «+2 más» y «+ Criterio»), el contador, Limpiar, Guardar (con nombre, mía o del equipo), Compartir (copia el enlace con los criterios en la dirección) y Exportar (según permiso); estados buscando, sin resultados con qué criterio quitar, error con Reintentar y muchos resultados (estado {\"s\":\"datos|cargando|vacio|error|muchos\"}, {\"m\":\"no|guardadas|guardar|exportar|compartido\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "Busqueda1216CtrlK.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 4 · Ctrl K deja de buscar solo secciones: encuentra clientes, servicios, facturas, pagos y secciones (máximo 5 por tipo, la empresa activa y tus permisos), dice por qué coincidió, Enter abre la ficha y «Ver todos en la lista» (Ctrl Enter) abre la lista con la búsqueda puesta; vacío muestra lo abierto hace poco y las búsquedas guardadas (estado {\"k\":\"recientes|fac|dir|nada\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "Busqueda1216Facturas.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 5 · Muestra en Facturas: la misma caja busca por cualquier número (DTE, interno, UUID, recibo, Mikrowisp) diciendo cuál coincidió, y el mismo panel de búsqueda avanzada con criterios de facturas (estado, SAT, tipo, periodo, vencida hace, saldo, emitida, cliente, zona, router o plan); chips, contador con el saldo total, Guardar, Compartir y Exportar (estado {\"s\":\"datos|panel|numero\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5000
+    },
+    "Busqueda1216Alcance.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 6 · Hasta dónde llevar la búsqueda avanzada: Clientes primero, Facturas y Pagos después, Servicios al final; criterios de cada una, lo que ya existe (YA) y lo que falta en la API (◆), y las reglas comunes (Y entre criterios, empresa y alcance, enlace, Ctrl K, exportar) ({\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 6000
+    },
+    "Busqueda1216Movil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 7 · Teléfono: la búsqueda queda fija arriba; «Filtros (7)» abre la hoja de criterios a pantalla completa con «Ver 37 clientes» fijo abajo; los chips se ven debajo y cada tarjeta dice por qué coincidió; la factura exacta sale primero con «Abrir factura» (estado {\"p\":\"lista|factura|filtros|vacio\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "Busqueda1216FacturasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "busqueda_1216",
+      "title": "Búsqueda 16 dic · 7 · Teléfono en Facturas: la misma búsqueda fija, «Filtros (4)» con los criterios de facturas, chips y el contador con el saldo total (estado {\"p\":\"lista|filtros\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "TvNodo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Ajustes › Integraciones › Nodo (IPTV): estado y «Probar conexión», encendido, pestañas Conexión (URL, token, secretos, «Regenerar» que se ve una sola vez, empresas que comparten el Nodo), Envíos con «Reintentar», Conciliación (corridas, contadores, ejemplos, «Conciliar ahora»), Acceso de Nodo (tokens: generar y revocar) y Entrega de la clave; vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "TvNodoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Nodo (IPTV) en el teléfono: conexión con secretos enmascarados y «Probar», el secreto nuevo una sola vez, envíos con «Reintentar», conciliaciones y su detalle, tokens de Nodo y la entrega de la clave (estado {\"p\":\"conexion|secreto|envios|conciliacion|corrida|acceso|token|entrega|error|cargando|lectura|sinconf\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "TvNodoPlan.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Formulario del plan con IPTV: pantallas a la vez, equipos máximos (lo de Nodo u otro número, 422 si es menor), grupos de canales del catálogo de Nodo (cargando, error, vacío, grupo borrado en Nodo) y «En Nodo» con su estado de sincronización y «Reintentar» o «Enviar a Nodo»",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "TvNodoPlanMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "El plan con IPTV en el teléfono: pantallas, equipos máximos, grupos de canales a pantalla completa y el estado en Nodo con «Reintentar» (estado {\"p\":\"tv|grupos|sinc|error\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "TvNodoFicha.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Lo que cambia en la vista rápida del servicio IPTV (el resto ya está en ServClienteIptv): primer ingreso, cómo se entrega la clave según el ajuste de la empresa, y «Restablecer» con «Que la genere Argos» o «Escribirla», con su error de formato",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "TvNodoFichaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Restablecer la contraseña de TV en el teléfono: que la genere Argos o escribirla, con la entrega según el ajuste (estado {\"r\":\"generar|escribir|hecho\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "TvCatvModelos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Ajustes › Integraciones › ACS (GenieACS) › Cable por modelo: modelos de ONU con su ruta TR-069, valores de encendido y apagado, tipo, nota y última prueba; agregar y editar en panel lateral (con version), «Probar» con lo que guarda el ACS o en vivo con un servicio (no cambia nada), 409 y 422, quitar con confirmación, ayuda corta; vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "TvCatvModelosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "tv_config_1218",
+      "title": "Cable por modelo en el teléfono: lista con ruta, valores y última prueba, agregar a pantalla completa con su 422, probar en vivo y el resultado (estado {\"p\":\"lista|form|e422|probar|resultado|vacio|error|cargando|lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
     }
   },
   "createdOnFiles": {
@@ -2788,7 +2958,8 @@
     "tituloAdjuntoCobro",
     "tituloRedes1216",
     "tituloCajaTurno",
-    "tituloPagos1216"
+    "tituloPagos1216",
+    "tituloTvConfig1218"
   ],
   "notes": {
     "titulo": {
@@ -2965,6 +3136,15 @@
       "maxW": 1800,
       "page": "pagos_1216",
       "text": "Facturación › Pagos · propuesta (16 dic), pendiente de aprobar",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloTvConfig1218": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "tv_config_1218",
+      "text": "Configuración de TV · propuesta (18 dic): Nodo (IPTV), plan con TV, clave de TV y cable por modelo de ONU",
       "w": 240,
       "x": 0,
       "y": -300
@@ -3252,7 +3432,24 @@
     "Pagos1216Ficha.dc.html",
     "Pagos1216Acciones.dc.html",
     "Pagos1216AccionesMovil.dc.html",
-    "Pagos1216Antes.dc.html"
+    "Pagos1216Antes.dc.html",
+    "Busqueda1216Antes.dc.html",
+    "Busqueda1216Simple.dc.html",
+    "Busqueda1216Avanzada.dc.html",
+    "Busqueda1216Resultados.dc.html",
+    "Busqueda1216CtrlK.dc.html",
+    "Busqueda1216Facturas.dc.html",
+    "Busqueda1216Alcance.dc.html",
+    "Busqueda1216Movil.dc.html",
+    "Busqueda1216FacturasMovil.dc.html",
+    "TvNodo.dc.html",
+    "TvNodoMovil.dc.html",
+    "TvNodoPlan.dc.html",
+    "TvNodoPlanMovil.dc.html",
+    "TvNodoFicha.dc.html",
+    "TvNodoFichaMovil.dc.html",
+    "TvCatvModelos.dc.html",
+    "TvCatvModelosMovil.dc.html"
   ],
   "pages": [
     {
@@ -3370,6 +3567,14 @@
     {
       "id": "pagos_1216",
       "name": "Pagos (propuesta 16 dic)"
+    },
+    {
+      "id": "busqueda_1216",
+      "name": "Búsqueda avanzada 16 dic (aprobado)"
+    },
+    {
+      "id": "tv_config_1218",
+      "name": "Configuración de TV (propuesta 18 dic, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"

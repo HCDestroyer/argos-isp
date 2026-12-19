@@ -14,6 +14,7 @@ import { EVENTO_BIENVENIDA } from '#notify/instalacion'
 import { seguirBienvenida } from '#notify/bienvenida'
 import { esEnvioAuto, respaldoDeAuto, type AvisoIrisGuardado } from '#notify/entrega_iris'
 import type { MotivoRelecturaIris } from '#integraciones/iris/capacidades_iris'
+import { EVENTO_DATOS_TV, cuerpoDatosTv } from '#notify/datos_tv'
 
 export interface EntradaEnviar {
     envioId: number
@@ -138,7 +139,16 @@ export default class EnviarNotificacion extends DomainAction<EntradaEnviar, Resu
                     ? await nombreRemitente(t.trx, await configPara(envio.empresa_id), envio.empresa_id)
                     : null
             const aviso = envio.canal === 'whatsapp' ? avisoIris(envio) : undefined
-            const resultado = await canal.enviar(envio.destino, envio.asunto, envio.cuerpo ?? '', {
+            let texto = { asunto: envio.asunto, cuerpo: envio.cuerpo ?? '' }
+            if (envio.evento === EVENTO_DATOS_TV) {
+                // «Datos de tu TV»: la contraseña se pone aquí, en memoria; nunca queda en el envío
+                const conClave = await cuerpoDatosTv(t.trx, envio.variables ?? {})
+                if (!conClave) {
+                    return this.omitir(t, envio.id, 'La contraseña de TV ya no está en Argos')
+                }
+                texto = conClave
+            }
+            const resultado = await canal.enviar(envio.destino, texto.asunto, texto.cuerpo, {
                 remitenteNombre,
                 aviso,
             })

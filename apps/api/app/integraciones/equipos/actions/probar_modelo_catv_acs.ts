@@ -1,5 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
-import { NoEncontrado, Problema } from '#shared/errores'
+import { NoEncontrado, Problema, ValidacionFallida } from '#shared/errores'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
 import { acsDeEmpresa } from '#integraciones/equipos/acs'
@@ -12,8 +12,20 @@ import {
     type VistaModeloCatv,
 } from '#integraciones/equipos/catv'
 
+/** La ruta a probar sin guardarla (◆7 del diseño «Configuración de TV»). */
+export interface RutaCatvSinGuardar {
+    modelo: string
+    ruta: string
+    valor_encendido: string
+    valor_apagado: string
+    tipo_valor: genieacs.TipoValorTr069
+}
+
 export interface EntradaProbarModeloCatvAcs {
-    id: number
+    /** el modelo guardado; sin él va `sin_guardar` */
+    id?: number
+    /** la ruta todavía sin guardar: se prueba igual y no se guarda nada */
+    sin_guardar?: RutaCatvSinGuardar
     /** un servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo */
     servicio_id?: number | null
 }
@@ -28,7 +40,10 @@ export interface SalidaProbarModeloCatvAcs {
     escribible: boolean | null
     en_vivo: boolean
     error: string | null
-    modelo: VistaModeloCatv
+    /** clase de producto del equipo leído (para ver si coincide con el modelo); null sin lectura */
+    clase_producto: string | null
+    /** el modelo guardado con su última prueba; null al probar sin guardar */
+    modelo: VistaModeloCatv | null
 }
 
 /**
@@ -37,6 +52,10 @@ export interface SalidaProbarModeloCatvAcs {
  * request) y lo lee; sin él, lee lo que el ACS guarda de un equipo de esa clase de producto. Guarda el
  * resultado en la fila (`probado_en`, `prueba_ok`, `prueba_error`, `prueba_valor`). No falla si el ACS
  * no responde: devuelve su error. Cada llamada queda en `audit.red`.
+ *
+ * Con `sin_guardar` (◆7, «Probar» al agregar un modelo) prueba la ruta del cuerpo con las mismas reglas
+ * que al guardarla (422 en `ruta` o `valor_apagado`) y **no guarda nada** ni emite eventos: solo la
+ * auditoría y `audit.red`. En ningún caso escribe en el equipo (solo `getParameterValues`).
  */
 export default class ProbarModeloCatvAcs extends DomainAction<
     EntradaProbarModeloCatvAcs,
@@ -50,14 +69,25 @@ export default class ProbarModeloCatvAcs extends DomainAction<
     ): Promise<SalidaProbarModeloCatvAcs> {
         const empresaId = exigirEmpresaActivaDelContexto(t.ctx)
         t.fijarEmpresa(empresaId)
-        const fila = (await t.trx
-            .from(TABLA_MODELOS_CATV)
-            .where('id', input.id)
-            .where('empresa_id', empresaId)
-            .forUpdate()
-            .first()) as FilaModeloCatv | null
-        if (!fila) throw new NoEncontrado('Modelo de CATV no encontrado')
-        t.fijarEntidad('modelo_catv', Number(fila.id))
+        let guardada: FilaModeloCatv | null = null
+        let fila: RutaCatvSinGuardar
+        if (input.id !== undefined) {
+            guardada = (await t.trx
+                .from(TABLA_MODELOS_CATV)
+                .where('id', input.id)
+                .where('empresa_id', empresaId)
+                .forUpdate()
+                .first()) as FilaModeloCatv | null
+            if (!guardada) throw new NoEncontrado('Modelo de CATV no encontrado')
+            t.fijarEntidad('modelo_catv', Number(guardada.id))
+            fila = guardada
+        } else if (input.sin_guardar) {
+            fila = validarRutaCatv(input.sin_guardar)
+        } else {
+            throw new ValidacionFallida([
+                { field: 'ruta', rule: 'required', message: 'Falta la ruta a probar' },
+            ])
+        }
         const acs = await acsDeEmpresa(empresaId, t.trx)
         if (!acs.operativo || !acs.genieacs) {
             throw new Problema(
@@ -131,9 +161,20 @@ export default class ProbarModeloCatvAcs extends DomainAction<
             error = `El valor leído (${valor}) no es ni el de encendido ni el de apagado`
         }
         const ok = error === null
+        const base: Omit<SalidaProbarModeloCatvAcs, 'modelo'> = {
+            ok,
+            dispositivo: lectura?.dispositivo ?? dispositivo,
+            valor,
+            estado,
+            escribible: lectura?.escribible ?? null,
+            en_vivo: enVivo,
+            error,
+            clase_producto: lectura?.clase_producto ?? null,
+        }
+        if (!guardada) return { ...base, modelo: null }
         const [actualizada] = (await t.trx
             .from(TABLA_MODELOS_CATV)
-            .where('id', fila.id)
+            .where('id', guardada.id)
             .update(
                 {
                     probado_en: new Date(),
@@ -145,7 +186,7 @@ export default class ProbarModeloCatvAcs extends DomainAction<
                 },
                 ['*'],
             )) as FilaModeloCatv[]
-        if (fila.prueba_ok !== ok) {
+        if (guardada.prueba_ok !== ok) {
             await t.emit('equipos.config_cambiada', {
                 sistema: 'acs',
                 empresa_id: empresaId,
@@ -153,19 +194,41 @@ export default class ProbarModeloCatvAcs extends DomainAction<
                 accion: 'modelo_catv',
                 campos: ['prueba_ok'],
                 operativa: true,
-                modelo_catv_id: Number(fila.id),
+                modelo_catv_id: Number(guardada.id),
                 cambio: 'probado',
             })
         }
-        return {
-            ok,
-            dispositivo: lectura?.dispositivo ?? dispositivo,
-            valor,
-            estado,
-            escribible: lectura?.escribible ?? null,
-            en_vivo: enVivo,
-            error,
-            modelo: vistaModeloCatv(actualizada!),
-        }
+        return { ...base, modelo: vistaModeloCatv(actualizada!) }
+    }
+}
+
+/**
+ * Las reglas de `acs.guardar_modelo_catv` para una ruta sin guardar: parámetro TR-098 o TR-181 sin
+ * comodines (422 en `ruta`) y valores distintos (422 en `valor_apagado`). Devuelve los campos recortados.
+ */
+export function validarRutaCatv(r: RutaCatvSinGuardar): RutaCatvSinGuardar {
+    const ruta = r.ruta.trim()
+    const errores = []
+    if (!genieacs.RUTA_TR069.test(ruta)) {
+        errores.push({
+            field: 'ruta',
+            rule: 'ruta_tr069',
+            message: 'Debe ser un parámetro que empiece con InternetGatewayDevice. o Device., sin comodines',
+        })
+    }
+    if (r.valor_encendido.trim() === r.valor_apagado.trim()) {
+        errores.push({
+            field: 'valor_apagado',
+            rule: 'distinto',
+            message: 'El valor de apagado debe ser distinto del de encendido',
+        })
+    }
+    if (errores.length > 0) throw new ValidacionFallida(errores)
+    return {
+        modelo: r.modelo.trim(),
+        ruta,
+        valor_encendido: r.valor_encendido.trim(),
+        valor_apagado: r.valor_apagado.trim(),
+        tipo_valor: r.tipo_valor,
     }
 }

@@ -645,6 +645,13 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Relacionado',
         ],
     },
+    '/configuracion/integraciones/acs/cable-por-modelo': {
+        titulo: 'Configuración de TV · Cable por modelo (CATV)',
+        resumen: 'En Configuración › Integraciones › ACS › Cable por modelo se indica, para cada modelo de ONU, la ruta del ACS que enciende o apaga el puerto de cable. Con esa ruta, el corte y la reconexión del cable son automáticos.',
+        pagina: 'integraciones/tv',
+        ancla: 'cable-por-modelo-catv',
+        temas: [],
+    },
     '/configuracion/integraciones/horus': {
         titulo: 'Horus Flow',
         resumen: 'Horus Flow mide el tráfico, la salud y la seguridad de tu red. Conectado con ArgosIsp, cada servicio muestra su consumo y su estado de seguridad, Horus le avisa a ArgosIsp de lo que detecta y los usuarios pasan de un sistema al otro sin volver a escribir su contraseña.',
@@ -672,6 +679,13 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Preguntas frecuentes y errores',
             'Relacionado',
         ],
+    },
+    '/configuracion/integraciones/nodo': {
+        titulo: 'Configuración de TV · Nodo (IPTV)',
+        resumen: 'En Configuración › Integraciones › Nodo (IPTV) se conecta ArgosIsp con Nodo para dar de alta, cortar y reconectar la TV de cada servicio con IPTV.',
+        pagina: 'integraciones/tv',
+        ancla: 'nodo-iptv',
+        temas: [],
     },
     '/configuracion/integraciones/smartolt/[id]': {
         titulo: 'Integraciones',

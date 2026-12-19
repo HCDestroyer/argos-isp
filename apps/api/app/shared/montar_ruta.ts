@@ -50,7 +50,7 @@ export function montarRuta(ruta: Ruta) {
                 releerRepeticion: ruta.releerRepeticion,
                 textos: ruta.textosIdempotencia,
                 // Nodo (`contratos/nodo-iptv.md` §4.2): otro cuerpo con la misma clave es 409 `clave_reutilizada`
-                reutilizada409: ruta.firmaNodo === true,
+                reutilizada409: ruta.firmaNodo === true ? true : ruta.reutilizada409Si,
             }),
         )
     }
