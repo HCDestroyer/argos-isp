@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.43.1](https://github.com/HCDestroyer/argos-isp/compare/v1.43.0...v1.43.1) (2026-12-19)
+
+
+### Correcciones
+
+* **billing:** POST /pagos/adjuntos acepta adjuntar o reemplazar comprobante como permisos alternos ([#482](https://github.com/HCDestroyer/argos-isp/issues/482)) ([4e4c958](https://github.com/HCDestroyer/argos-isp/commit/4e4c9581a928ff98bd4287956efecf19026c4874))
+* **web:** el campo de comprobante pide el permiso de su uso ([#484](https://github.com/HCDestroyer/argos-isp/issues/484)) ([127103d](https://github.com/HCDestroyer/argos-isp/commit/127103dd5e1858c2c38c8d6179e10af729ae12a2))
+
 ## [1.43.0](https://github.com/HCDestroyer/argos-isp/compare/v1.42.0...v1.43.0) (2026-12-19)
 
 
