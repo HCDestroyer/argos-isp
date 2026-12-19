@@ -6,6 +6,7 @@ import { afirmarLibroCuadrado } from '#tests/ledger/ayudas_libro'
 import { bancoId, cuentaBancariaPrueba, escenario, unicoBd } from '#tests/billing/ayudas_billing'
 import { archivosPagos } from '#billing/pagos_comprobantes'
 import LimpiarAdjuntosPago from '#billing/actions/limpiar_adjuntos_pago'
+import Usuario from '#core/models/usuario'
 
 /**
  * Comprobante adjunto al pago (diseño «Adjuntar comprobante al cobrar», aprobado por el PM el 16 dic
@@ -449,6 +450,47 @@ test.group('billing · comprobante adjunto al pago (16 dic)', () => {
         assert.match(vacio.body().detail, /no tiene comprobante/)
     })
 
+    test('subir con permisos alternos: adjuntar o reemplazar después sin pagos.registrar; sin ninguno 403', async ({
+        client,
+        assert,
+    }) => {
+        const { token: cajero } = await usuarioConRoles(['cajero'])
+        const soloAdjuntar = await rolConPermisos(['pagos.adjuntar_comprobante'])
+        const soloReemplazar = await rolConPermisos(['pagos.reemplazar_comprobante'])
+        const ninguno = await rolConPermisos(['pagos.ver_comprobante', 'clientes.ver'])
+        const pago = await creado(pagoBancario(client, cajero))
+
+        // agregar después: sube y liga sin pagos.registrar
+        const adj = await adjuntoId(client, soloAdjuntar)
+        const conComprobante = await estado(
+            client
+                .post(`/api/v1/pagos/${pago.id}/comprobante`)
+                .bearerToken(soloAdjuntar)
+                .header('Idempotency-Key', unico('agregar'))
+                .json({ adjunto_id: adj }),
+            200,
+        )
+        const vigente = conComprobante.body().comprobante.id as number
+
+        // reemplazar: sube y reemplaza sin pagos.registrar
+        const otro = await adjuntoId(client, soloReemplazar, PDF, 'buena.pdf')
+        await estado(
+            client
+                .post(`/api/v1/pagos/${pago.id}/comprobante/reemplazar`)
+                .bearerToken(soloReemplazar)
+                .header('Idempotency-Key', unico('reemplazo'))
+                .json({ adjunto_id: otro, comprobante_id: vigente, motivo: 'La foto salió borrosa' }),
+            200,
+        )
+
+        const sinPermiso = await estado(subir(client, ninguno, PNG), 403)
+        assert.include(
+            sinPermiso.body().detail,
+            'pagos.registrar o pagos.adjuntar_comprobante o pagos.reemplazar_comprobante',
+        )
+        await afirmarLibroCuadrado(assert)
+    })
+
     test('cron de huérfanos: borra los adjuntos sin usar de más de 24 h, nunca los ligados', async ({
         client,
         assert,
@@ -473,3 +515,26 @@ test.group('billing · comprobante adjunto al pago (16 dic)', () => {
         assert.exists(await db.from('billing.pagos_adjuntos').where('id', ligado).first())
     })
 })
+
+/** Usuario con un rol a la medida que solo tiene estos permisos. */
+async function rolConPermisos(permisos: string[]): Promise<string> {
+    const [rol] = (await db
+        .table('core.roles')
+        .insert({ nombre: await unicoBd('rol'), descripcion: 'a la medida' })
+        .returning('id')) as Array<{ id: number }>
+    const filas = (await db.from('core.permisos').whereIn('nombre', permisos).select('id')) as Array<{
+        id: number
+    }>
+    await db
+        .table('core.roles_permisos')
+        .multiInsert(filas.map((p) => ({ role_id: rol!.id, permiso_id: p.id })))
+    const usuario = await Usuario.create({
+        nombre: unico('Usuario'),
+        email: `${unico('u')}@prueba.local`,
+        password: 'clave-de-prueba',
+        activo: true,
+    })
+    await db.table('core.usuarios_roles').insert({ usuario_id: usuario.id, role_id: rol!.id })
+    const token = await Usuario.accessTokens.create(usuario)
+    return token.value!.release()
+}

@@ -14,7 +14,8 @@ import {
  * `pagos.subir_adjunto` (`POST /pagos/adjuntos`, multipart `archivo`): sube la foto o el PDF del
  * comprobante antes de ligarlo a un pago (diseño «Adjuntar comprobante al cobrar», 16 dic 2026). Así la
  * barra de avance y «Reintentar» no tocan el cobro. La ruta la abre `pagos.registrar` (adjuntar en el
- * cobro solo pide eso; quien agrega después también lo tiene).
+ * cobro) o, como alternos, `pagos.adjuntar_comprobante` y `pagos.reemplazar_comprobante` (agregar o
+ * reemplazar después; cada uso del adjunto vuelve a pedir su propio permiso).
  *
  * - Tipo por la firma (JPG, PNG, WebP o PDF; 422 `archivo_tipo_no_permitido`) y hasta 5 MB (422
  *   `archivo_muy_grande`). El navegador achica las fotos antes de subir (respuesta 2 del PM).

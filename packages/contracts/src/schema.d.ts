@@ -11322,7 +11322,7 @@ export interface paths {
         put?: never;
         /**
          * Subir la foto o el PDF del comprobante de un pago (antes de cobrar o de agregarlo)
-         * @description Acción pagos.subir_adjunto. Sube el archivo aparte para que la barra de avance y «Reintentar» no toquen el cobro; luego se liga con POST /pagos (comprobante_adjunto_id) o POST /pagos/:id/comprobante (adjunto_id). Queda a nombre del usuario y de la empresa activa: solo ese usuario lo liga y solo a un pago de esa empresa. Un adjunto que nadie liga en 24 h lo borra el cron billing.adjuntos_huerfanos. 422 archivo con rule required; 422 archivo_tipo_no_permitido (se revisa la firma: JPG, PNG, WebP o PDF, no la extensión); 422 archivo_muy_grande (más de 5 MB; el panel achica las fotos antes de subir).
+         * @description Acción pagos.subir_adjunto. Sube el archivo aparte para que la barra de avance y «Reintentar» no toquen el cobro; luego se liga con POST /pagos (comprobante_adjunto_id) o POST /pagos/:id/comprobante (adjunto_id). Queda a nombre del usuario y de la empresa activa: solo ese usuario lo liga y solo a un pago de esa empresa. Un adjunto que nadie liga en 24 h lo borra el cron billing.adjuntos_huerfanos. Abre con pagos.registrar, pagos.adjuntar_comprobante o pagos.reemplazar_comprobante (subir no liga nada: cada uso del adjunto pide su propio permiso). 422 archivo con rule required; 422 archivo_tipo_no_permitido (se revisa la firma: JPG, PNG, WebP o PDF, no la extensión); 422 archivo_muy_grande (más de 5 MB; el panel achica las fotos antes de subir).
          */
         post: operations["pagosSubirAdjunto"];
         delete?: never;
@@ -81295,7 +81295,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Sin el permiso pagos.registrar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            /** @description Sin el permiso pagos.registrar ni pagos.adjuntar_comprobante ni pagos.reemplazar_comprobante; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
             403: {
                 headers: {
                     [name: string]: unknown;
