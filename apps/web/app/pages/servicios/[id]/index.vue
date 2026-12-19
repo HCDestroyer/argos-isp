@@ -259,6 +259,28 @@ async function cargar() {
     void cargarRelacionados(resultado.data)
     void cargarSesion()
     void cargarPromesas()
+    abrirAccionPedida()
+}
+
+/**
+ * `?accion=cambiar_plan` o `?accion=retirar`: el menú ⋯ de la pestaña Servicios del cliente
+ * (tablero ServCliente) abre aquí la misma acción, con sus permisos y su confirmación.
+ */
+function abrirAccionPedida() {
+    const pedida = route.query.accion
+    if (typeof pedida !== 'string') {
+        return
+    }
+    const { accion: _quitada, ...resto } = route.query
+    void navigateTo({ query: resto }, { replace: true })
+    if (pedida === 'cambiar_plan' && puedeEditar.value) {
+        editando.value = true
+        return
+    }
+    const elegida = acciones.value.find(a => a.accion === pedida)
+    if (elegida) {
+        abrirAccion(elegida)
+    }
 }
 
 function alTerminar(actualizado: Servicio, accion: PresentacionAccionServicio) {

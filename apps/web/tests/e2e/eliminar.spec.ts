@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accionCliente, accionServicio, elegirRouter, entrar, escribirParaConfirmar, ir, pestanaRouter } from './ayudas'
+import { accionCliente, accionServicio, elegirRouter, elegirTipoYPlan, enlaceServicioCliente, entrar, escribirParaConfirmar, ir, pestanaRouter } from './ayudas'
 
 /**
  * Eliminar sin historial y las vistas «Retirados» / «Inactivos» (`contratos/eliminar.md`), en
@@ -69,8 +69,8 @@ test('servicio: «Retirados» aparte, el motivo de no eliminar y eliminar uno re
     await accionCliente(page, 'Nuevo servicio')
     const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
     await expect(alta).toBeVisible()
+    await elegirTipoYPlan(page)
     await elegirRouter(page, 'RB-Centro')
-    await alta.getByRole('radio', { name: /Hogar 10 Mbps/ }).click()
     // Conexión → Red y PPPoE → Instalación y cobro → Resumen.
     for (let i = 0; i < 3; i++) {
         await alta.getByRole('button', { name: 'Siguiente' }).click()
@@ -79,7 +79,7 @@ test('servicio: «Retirados» aparte, el motivo de no eliminar y eliminar uno re
     await alta.getByRole('button', { name: 'Crear servicio' }).click()
     await expect(alta).toBeHidden()
     await expect(page).toHaveURL(/\/clientes\/\d+\?tab=servicios/)
-    await page.getByRole('link', { name: /^mario\./ }).click()
+    await enlaceServicioCliente(page).click()
     await expect(page).toHaveURL(/\/servicios\/\d+$/)
 
     await accionServicio(page, 'Eliminar')

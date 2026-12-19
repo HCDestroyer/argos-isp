@@ -79,7 +79,8 @@ test('Plan con IPTV: grupos de canales, equipos «Lo de Nodo» y «En Nodo»; av
     await entrar(page, 'admin@argos.test')
     await elegirEmpresa(page, 'ArgosNet')
     await page.goto('/planes')
-    await expect(page.locator('[data-prueba="plan-sin-nodo"]').first()).toContainText('Nodo lo rechazó')
+    // El catálogo trae también planes de IPTV que aún no están en Nodo: se busca el rechazado.
+    await expect(page.locator('[data-prueba="plan-sin-nodo"]').filter({ hasText: 'Nodo lo rechazó' }).first()).toBeVisible()
     await page.goto('/planes/40/editar')
     await expect(page.locator('[data-prueba="plan-television"]')).toContainText('Nacionales')
     await expect(page.locator('[data-prueba="plan-tv-resumen"]')).toContainText('4 (Nodo)')

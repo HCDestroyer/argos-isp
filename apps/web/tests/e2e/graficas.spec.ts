@@ -23,8 +23,14 @@ test('Inicio compacto: dos gráficas en una fila en escritorio, una con Montos/C
     await expect(fila).toBeVisible()
     const montos = fila.locator('[data-prueba="grafica-montos"]')
     const conteos = fila.locator('[data-prueba="grafica-conteos"]')
-    const [a, b] = [await montos.boundingBox(), await conteos.boundingBox()]
-    expect(a && b && Math.abs(a.y - b.y)).toBe(0)
+    await expect(conteos).toBeVisible()
+    // Las dos tarjetas se miden en el mismo instante: Inicio sigue cargando otras tarjetas y la fila
+    // puede bajar unos píxeles entre dos `boundingBox()` seguidos (en CI, 4 px entre una y otra).
+    const desfase = await fila.evaluate((el) => {
+        const [a, b] = ['grafica-montos', 'grafica-conteos'].map(p => el.querySelector(`[data-prueba="${p}"]`)?.getBoundingClientRect())
+        return a && b ? Math.abs(a.top - b.top) : null
+    })
+    expect(desfase).toBe(0)
     // 150 px de gráfica, sin espacio vacío debajo.
     const grafica = await montos.locator('[data-prueba="grafica-columnas"]').boundingBox()
     expect(grafica?.height).toBe(150)

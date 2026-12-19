@@ -371,6 +371,8 @@ export interface BaseFixtures {
     adicionales: Schema<'Adicional'>[]
     motivosCortesia: Schema<'MotivoCortesia'>[]
     adicionalesServicio: Schema<'AdicionalServicio'>[]
+    /** Acceso a la TV por servicio (A1, `contratos/nodo-iptv.md` §7): el bloque y la contraseña en claro (la API la cifra). */
+    iptvServicios: Record<number, { iptv: Schema<'IptvServicio'>, contrasena: string | null }>
     /** Credencial en claro por asignación (la API la guarda cifrada y nunca la lista). */
     credencialesAdicionales: Record<number, string>
     planesAdicionales: PlanAdicionalFixture[]
@@ -564,6 +566,7 @@ function inicial(): BaseFixtures {
         adicionales,
         motivosCortesia,
         adicionalesServicio,
+        iptvServicios: {},
         credencialesAdicionales,
         planesAdicionales,
         bloqueosAdicionales,

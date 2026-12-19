@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
 import { bd } from '~~/fixtures/bd'
+import { planesIptv } from '~~/fixtures/tvConfig/datos'
 import { UApp } from '#components'
 import PaginaNodo from '~/pages/configuracion/integraciones/nodo.vue'
 import PaginaCable from '~/pages/configuracion/integraciones/acs/cable-por-modelo.vue'
@@ -66,7 +67,8 @@ describe('Nodo · textos', () => {
     })
 
     it('plan con IPTV: En Nodo, aviso en la lista y equipos «Lo de Nodo»', () => {
-        const [plus, basica] = bd.tv.envios.length ? bd.planes.filter(p => (p.componentes ?? []).includes('iptv')) : []
+        // Los dos planes de «Configuración de TV» (`planesIptv`); el catálogo de planes trae otros con IPTV.
+        const [plus, basica] = bd.tv.envios.length ? bd.planes.filter(p => planesIptv.some(t => t.id === p.id)) : []
         expect(estadoPlanNodo(plus!.nodo, true)?.etiqueta).toBe('En Nodo · al día')
         expect(estadoPlanNodo(basica!.nodo, true)).toMatchObject({ etiqueta: 'Nodo lo rechazó', reintentar: true })
         expect(estadoPlanNodo(null, true)?.etiqueta).toBe('Aún no está en Nodo')

@@ -127,6 +127,9 @@ const pestana = computed<string>({
     },
 })
 
+/** En la pestaña Servicios la barra del teléfono lleva «Agregar servicio» (con `servicios.crear`). */
+const enServicios = computed(() => pestana.value === 'servicios' && puede('servicios.crear'))
+
 /** Datos del cliente y fiscales: se abren desde el menú «Más» de la franja. */
 const datosAbiertos = computed<boolean>({
     get: () => route.query.datos === '1' || route.query.tab === 'datos' || route.query.tab === 'fiscal',
@@ -726,21 +729,14 @@ onMounted(cargar)
                         @reintentar-servicios="cargarServicios"
                     />
 
-                    <template v-else-if="pestana === 'servicios'">
-                        <ProblemaAlerta
-                            v-if="problemaServicios"
-                            :problema="problemaServicios"
-                            :reintentar="cargarServicios"
-                            :reintentando="cargandoServicios"
-                        />
-                        <ClienteServicios
-                            v-else
-                            :servicios="servicios"
-                            :cargando="cargandoServicios"
-                            :puede-agregar="puede('servicios.crear')"
-                            @agregar="altaServicioAbierta = true"
-                        />
-                    </template>
+                    <ClienteServicios
+                        v-else-if="pestana === 'servicios'"
+                        :servicios="serviciosLeidos ? servicios : null"
+                        :cargando="cargandoServicios"
+                        :problema="problemaServicios"
+                        @agregar="altaServicioAbierta = true"
+                        @reintentar="cargarServicios"
+                    />
 
                     <ClienteContactos
                         v-else-if="pestana === 'contactos'"
@@ -808,15 +804,37 @@ onMounted(cargar)
                 class="sm:hidden"
                 data-prueba="barra-cobro-cliente"
             >
+                <!-- Pestaña Servicios (tablero ServClienteMovil): «Cobrar» y «Agregar servicio», fijos abajo. -->
+                <template v-if="enServicios">
+                    <UButton
+                        v-if="puede('pagos.registrar')"
+                        :to="`/cobro?cliente=${cliente.id}`"
+                        :icon="ICONOS.cobrar"
+                        label="Cobrar"
+                        color="neutral"
+                        variant="outline"
+                        size="lg"
+                        class="rounded-full"
+                    />
+                    <UButton
+                        label="Agregar servicio"
+                        icon="i-lucide-plus"
+                        size="lg"
+                        block
+                        class="flex-1 rounded-full"
+                        data-prueba="agregar-servicio-telefono"
+                        @click="altaServicioAbierta = true"
+                    />
+                </template>
                 <!-- Con «Nueva factura» a la vista la barra queda en una fila (tablero PlanClienteFiscalMovil); la promesa sigue en «Más». -->
                 <PromesaServicioBoton
-                    v-if="!(puede('facturas.emitir_cargo_unico') && puede('facturas.ver'))"
+                    v-else-if="!(puede('facturas.emitir_cargo_unico') && puede('facturas.ver'))"
                     :servicios="serviciosLeidos ? servicios : null"
                     :boton="{ size: 'lg', class: 'rounded-full' }"
                     @creada="alCambiarCuenta"
                 />
                 <UButton
-                    v-if="puede('facturas.emitir_cargo_unico') && puede('facturas.ver')"
+                    v-if="!enServicios && puede('facturas.emitir_cargo_unico') && puede('facturas.ver')"
                     label="Nueva factura"
                     icon="i-lucide-plus"
                     color="neutral"
@@ -827,7 +845,7 @@ onMounted(cargar)
                     @click="cargoAbierto = true"
                 />
                 <UButton
-                    v-if="puede('pagos.registrar')"
+                    v-if="!enServicios && puede('pagos.registrar')"
                     :to="`/cobro?cliente=${cliente.id}`"
                     :icon="ICONOS.cobrar"
                     :label="resumenCuenta?.debe ? `Cobrar ${formatearQuetzales(resumenCuenta.saldo)}` : 'Cobrar'"

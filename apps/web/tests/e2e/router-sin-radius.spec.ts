@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { accionCliente, conectarRouter, elegirRouter, entrar, ir, irAFichaDesdeAlta, pestanaRouter, pestanaServicio } from './ayudas'
+import { accionCliente, conectarRouter, elegirRouter, elegirTipoYPlan, enlaceServicioCliente, entrar, ir, irAFichaDesdeAlta, pestanaRouter, pestanaServicio } from './ayudas'
 
 /**
  * Router sin RADIUS (A1, `modo_seguridad = 'api'`), en escritorio y teléfono: el alta no pide la IP
@@ -76,13 +76,13 @@ test('alta de un router sin RADIUS y de un servicio PPPoE en él, con su sesión
     await accionCliente(page, 'Nuevo servicio')
     const servicio = page.getByRole('dialog', { name: /^Nuevo servicio/ })
     await expect(servicio).toBeVisible()
+    await elegirTipoYPlan(page)
     await elegirRouter(page, 'RB-Norte API')
     await expect(servicio.locator('[data-prueba="router-sin-radius"]')).toContainText('RB-Norte API no usa RADIUS')
     // El tipo es el del router (`contratos/tipo-conexion-router.md`), en solo lectura.
     await expect(servicio.locator('[data-prueba="tipo-conexion"]')).toContainText('PPPoE')
     await expect(servicio.getByText('Sin RADIUS: el usuario se crea como secret en el MikroTik; sin consumo de datos ni cambios al instante')).toBeVisible()
     await expect(servicio.locator('[data-prueba="pppoe-local-requiere-api"]')).toBeHidden()
-    await servicio.getByRole('radio', { name: /Hogar 10 Mbps/ }).click()
     await servicio.getByRole('button', { name: 'Siguiente' }).click()
     // Red y acceso: usuario PPP generado (se lee para encontrar el servicio después).
     const usuario = await servicio.locator('[name="user_ppp"] input, input[name="user_ppp"]').first().inputValue()
@@ -98,7 +98,7 @@ test('alta de un router sin RADIUS y de un servicio PPPoE en él, con su sesión
     await expect(servicio).toBeHidden()
     await expect(page).toHaveURL(/\/clientes\/\d+\?tab=servicios/)
 
-    const enlace = page.getByRole('link', { name: usuario, exact: true })
+    const enlace = enlaceServicioCliente(page)
     await expect(enlace).toBeVisible()
     await enlace.click()
     await expect(page).toHaveURL(/\/servicios\/\d+$/)

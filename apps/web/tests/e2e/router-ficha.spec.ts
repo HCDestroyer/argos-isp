@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { accionCliente, elegirRouter, entrar, ir, pestanaRouter, seccionRed } from './ayudas'
+import { accionCliente, elegirRouter, elegirTipoYPlan, entrar, ir, pestanaRouter, seccionRed } from './ayudas'
 
 /**
  * Ficha del router (núcleo de routers, pedido del PM), en escritorio y teléfono: abre en «Control de
@@ -165,8 +165,8 @@ test('alta de servicio en un router con varios servidores PPPoE: se elige y se v
     await page.locator('table a[href^="/clientes/"]').first().click()
     await accionCliente(page, 'Nuevo servicio')
     const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
+    await elegirTipoYPlan(page)
     await elegirRouter(page, 'CCR-Mixco')
-    await alta.getByRole('radio', { name: /Hogar 10 Mbps/ }).click()
     await alta.getByRole('button', { name: 'Siguiente' }).click()
     const seccion = alta.locator('[data-prueba="alta-servidor-pppoe"]')
     await expect(seccion).toBeVisible()

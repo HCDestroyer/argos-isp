@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accionCliente, elegirRouter, entrar, ir } from './ayudas'
+import { accionCliente, elegirRouter, elegirTipoYPlan, enlaceServicioCliente, entrar, ir } from './ayudas'
 
 /**
  * Prueba obligatoria 2 del brief de A4: "Alta de cliente y servicio". Con fixtures: el
@@ -27,8 +27,8 @@ test('alta de cliente y de su servicio', async ({ page }) => {
     const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
     await expect(alta).toBeVisible()
 
+    await elegirTipoYPlan(page)
     await elegirRouter(page, 'RB-Centro')
-    await page.getByRole('radio', { name: /Hogar 10 Mbps/ }).click()
     // IPv4 automática, IPv6 recomendada, credenciales generadas y plantilla: se aceptan tal cual.
     // Conexión → Red y PPPoE → Instalación y cobro → Resumen.
     for (let i = 0; i < 3; i++) {
@@ -39,7 +39,7 @@ test('alta de cliente y de su servicio', async ({ page }) => {
 
     await expect(alta).toBeHidden()
     await expect(page).toHaveURL(/\/clientes\/\d+\?tab=servicios/)
-    const servicio = page.getByRole('link', { name: /^lucia\./ })
+    const servicio = enlaceServicioCliente(page)
     await expect(servicio).toBeVisible()
     await servicio.click()
     await expect(page).toHaveURL(/\/servicios\/\d+$/)

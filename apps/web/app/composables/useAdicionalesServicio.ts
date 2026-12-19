@@ -1,6 +1,8 @@
 import type { Schema, paths } from '@argosisp/contracts'
 
 export type AdicionalServicio = Schema<'AdicionalServicio'>
+/** Resumen que la API trae en cada `Servicio` (`adicionales[]`, A1): sin la credencial. */
+export type AdicionalServicioResumen = Schema<'AdicionalServicioResumen'>
 export type CredencialAdicional = Schema<'CredencialAdicional'>
 export type BloqueoAdicional = Schema<'BloqueoAdicional'>
 export type EstadoAdicionalServicio = AdicionalServicio['estado']
@@ -71,4 +73,17 @@ export function useAdicionalesServicio() {
     }
 
     return { listar, bloqueos, agregar, editar, quitar, credencial }
+}
+
+/** La asignación completa como el resumen de la lista de servicios. */
+export function resumenAdicional(asignacion: AdicionalServicio): AdicionalServicioResumen {
+    return {
+        id: asignacion.id,
+        adicional_id: asignacion.adicional_id,
+        nombre: asignacion.adicional_nombre,
+        modalidad: asignacion.modalidad,
+        estado: asignacion.estado,
+        precio: asignacion.precio,
+        bloqueo: asignacion.bloqueo,
+    }
 }

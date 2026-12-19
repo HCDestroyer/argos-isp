@@ -5,6 +5,7 @@ import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe,
 import { empresaRequerida } from '../operacionPm/comun'
 import { vistaAcs } from '../operacionPm/equipos'
 import { conectorNodoVacio, serviciosCableDe } from './datos'
+import { reintentarEnvioDeServicio } from '../servicios/iptv'
 
 /**
  * «Configuración de TV» en modo fixtures: como `integraciones/nodo` (A6), `GET/PUT /empresas/:id/iptv`
@@ -186,12 +187,17 @@ export const rutasTvConfig: RutasFixture = {
     'POST /api/v1/integraciones/nodo/envios/:id/reintentar': conPermiso('nodo.reintentar_envio', conIdempotencia((solicitud) => {
         const envio = bd.tv.envios.find(e => e.id === idDe(solicitud))
         if (!envio) {
-            return noEncontrado('el envío')
+            // El envío de un servicio de la ficha del cliente (`servicio.nodo.envio_id`).
+            return reintentarEnvioDeServicio(solicitud)
         }
         if (!envio.reintentable) {
             return problemaTipado(409, 'envio_no_reintentable', 'No se puede reintentar', 'Solo se reintentan las llamadas rechazadas o que Nodo no respondió')
         }
         Object.assign(envio, { estado: 'pendiente', reintentable: false, reintentos_manuales: envio.reintentos_manuales + 1, webhook_id: `wh-${envio.id}-${envio.reintentos_manuales + 1}`, proximo_intento_en: ahora() })
+        // El servicio que muestra ese envío en la ficha del cliente queda «Enviando a Nodo».
+        for (const servicio of bd.servicios.filter(s => s.nodo?.envio_id === envio.id)) {
+            servicio.nodo = { ...servicio.nodo!, estado: 'pendiente', intentos: 0, proximo_intento_en: envio.proximo_intento_en, code: null, detail: null, actualizado_en: ahora() }
+        }
         registrarAccion(solicitud, 'nodo.reintentar_envio', { tipo: 'nodo_envio', id: envio.id }, {})
         return { status: 200, cuerpo: envio }
     })),

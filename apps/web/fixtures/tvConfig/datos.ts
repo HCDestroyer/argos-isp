@@ -81,7 +81,7 @@ export const planesIptv: Schema<'Plan'>[] = [
     },
     {
         id: 41,
-        nombre: 'TV Básica',
+        nombre: 'TV Esencial',
         tipo: 'residencial',
         tipo_servicio: 'iptv',
         componentes: ['iptv'],

@@ -15,8 +15,8 @@ const props = defineProps<{
     tecnologia: 'inalambrico' | 'fibra'
     /** null = agregar. */
     equipo: EquipoCliente | null
-    /** Roles que aún no tiene el servicio (al agregar). */
-    roles: RolEquipoCliente[]
+    /** Roles que aún no tiene el servicio (al agregar); el decodificador lo reporta Nodo, no se agrega a mano. */
+    roles: Exclude<RolEquipoCliente, 'decodificador'>[]
     /** El comodato del servicio, para ligar la unidad. */
     comodatos: EquipoServicio[] | null
 }>()

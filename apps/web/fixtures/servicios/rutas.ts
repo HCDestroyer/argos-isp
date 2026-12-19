@@ -28,6 +28,7 @@ import { asignarIncluidos, aplicarBloqueoPorEstado, bajaPorRetiro, bloqueoCambio
 import { advertenciasServicio, TIPOS_PLAN } from '../planes/tipos'
 import { pendienteInstalacion } from './instalacion'
 import { planTemporalDe } from './planesTemporales'
+import { iptvResumen, planSinSincronizar, registrarIptvAlta, validarIptvAlta } from './iptv'
 import { errorTelefono, telefonoGuardado } from '../telefonos'
 
 type Servicio = Schema<'Servicio'>
@@ -74,7 +75,12 @@ export function nombresDe(clienteId: number, planId: number, routerId: number | 
 /** El servicio como lo devuelve la API: con los nombres al día (un cliente renombrado, por ejemplo). */
 function vista(servicio: Servicio): Servicio {
     // Red de acceso (A1): la API siempre envía el servidor PPPoE y el local-address (null si no hay).
-    return { ...servicio, ...nombresDe(servicio.cliente_id, servicio.plan_id, servicio.router_id), precio_mensual: precioMensualServicio(servicio.costo_override, servicio.plan_id, bd.planes), moneda: 'GTQ', plan_temporal: planTemporalDe(servicio.id), servidor_pppoe_id: servicio.servidor_pppoe_id ?? null, local_address: servicio.local_address ?? null, local_address_derivado: servicio.local_address_derivado ?? false }
+    // Tipo, adicionales activos resumidos, Nodo e IPTV (A1, 17 dic): la API siempre los manda.
+    const plan = bd.planes.find(p => p.id === servicio.plan_id)
+    const adicionales = bd.adicionalesServicio
+        .filter(a => a.servicio_id === servicio.id && a.estado === 'activo')
+        .map(a => ({ id: a.id, adicional_id: a.adicional_id, nombre: a.adicional_nombre, modalidad: a.modalidad, estado: a.estado, precio: a.precio, bloqueo: a.bloqueo }))
+    return { ...servicio, tipo_servicio: plan?.tipo_servicio ?? 'internet', componentes: plan?.componentes ?? ['internet'], adicionales, nodo: servicio.nodo ?? null, iptv: iptvResumen(servicio.id), ...nombresDe(servicio.cliente_id, servicio.plan_id, servicio.router_id), precio_mensual: precioMensualServicio(servicio.costo_override, servicio.plan_id, bd.planes), moneda: 'GTQ', plan_temporal: planTemporalDe(servicio.id), servidor_pppoe_id: servicio.servidor_pppoe_id ?? null, local_address: servicio.local_address ?? null, local_address_derivado: servicio.local_address_derivado ?? false }
 }
 
 function texto(valor: unknown): string | null {
@@ -202,13 +208,15 @@ function validarAlta(cuerpo: Record<string, unknown>): Errores {
     if (!bd.routers.some(r => r.id === routerId && r.activo)) {
         errores.push({ field: 'router_id', message: 'El router no existe o está inactivo', rule: 'exists' })
     }
-    if (!(bd.planesPorRouter[Number(routerId)] ?? []).includes(Number(planId))) {
+    const planAlta = bd.planes.find(p => p.id === planId)
+    if (!planAlta?.global && !(bd.planesPorRouter[Number(routerId)] ?? []).includes(Number(planId))) {
         errores.push({ field: 'plan_id', message: 'El plan no está implementado en ese router', rule: 'plan_router' })
     }
     if (typeof usuario === 'string' && bd.servicios.some(s => s.user_ppp === usuario)) {
         errores.push({ field: 'user_ppp', message: 'Ese usuario PPP ya existe', rule: 'unique' })
     }
     errores.push(...erroresContacto(cuerpo))
+    errores.push(...validarIptvAlta(cuerpo))
     if (cuerpo.estado_inicial !== undefined && cuerpo.estado_inicial !== 'activo' && cuerpo.estado_inicial !== 'pendiente_instalacion') {
         errores.push({ field: 'estado_inicial', message: 'Debe ser activo o pendiente_instalacion', rule: 'enum' })
     }
@@ -779,6 +787,10 @@ export const rutasServicios: RutasFixture = {
         if (distinto) {
             return distinto
         }
+        const sinSincronizar = planSinSincronizar(Number(cuerpoObjeto(solicitud).plan_id))
+        if (sinSincronizar) {
+            return sinSincronizar
+        }
         const resultado = crearServicio(solicitud)
         if (Array.isArray(resultado)) {
             return datosInvalidos(resultado)
@@ -811,7 +823,8 @@ export const rutasServicios: RutasFixture = {
         registrarAccion(solicitud, 'servicios.crear', { tipo: 'servicio', id: resultado.id }, { ...entrada, pass_ppp: '***' })
         // Adicionales incluidos del plan (A1) y `warnings[]` del tipo de plan (nunca bloquean).
         asignarIncluidos(resultado)
-        return { status: 201, cuerpo: { ...resultado, warnings: advertenciasServicio(resultado) } }
+        registrarIptvAlta(resultado, cuerpoObjeto(solicitud))
+        return { status: 201, cuerpo: { ...vista(resultado), warnings: advertenciasServicio(resultado) } }
     })),
 
     /**

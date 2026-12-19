@@ -67,6 +67,12 @@ function elegir(contenedor: string, valor: string | number, raiz: ParentNode = d
     opcion!.click()
 }
 
+/** Alta de servicio (tablero ServAlta): primero el tipo y el plan; el router sale después. */
+async function elegirTipoYPlan(raiz: ParentNode, tipo = 'internet', planId = 1) {
+    await esperar(() => elegir('[data-prueba="alta-tipo-servicio"]', tipo, raiz))
+    await esperar(() => elegir('[data-prueba="alta-planes"]', planId, raiz))
+}
+
 /** Alta de servicio: abre el buscador de routers (`ServicioRouterSelector`) y elige uno. */
 async function elegirRouterAlta(raiz: ParentNode, id: number) {
     const disparador = await esperar(() => {
@@ -110,6 +116,7 @@ describe('PPPoE sin RADIUS', () => {
             const router = routerApi(95)
             const wrapper = await mountSuspended(ServicioAltaFormulario, { props: { cliente: structuredClone(bd.clientes[0]!), compacto: true } })
             const raiz = wrapper.element.parentElement ?? wrapper.element
+            await elegirTipoYPlan(raiz)
             await elegirRouterAlta(raiz, router.id)
             await esperar(() => expect(raiz.querySelector('[data-prueba="router-sin-radius"]')).not.toBeNull())
             // El tipo lo define el router (`contratos/tipo-conexion-router.md`): solo lectura.
@@ -125,6 +132,7 @@ describe('PPPoE sin RADIUS', () => {
             const wisp = routerApi(94, { nombre: 'RB-WISP', api_usuario: null, tiene_api_password: false, tipo_conexion: 'ip_estatica' })
             const wrapper = await mountSuspended(enApp(ServicioAltaFormulario, { cliente: structuredClone(bd.clientes[0]!), compacto: true }))
             const raiz = wrapper.element.parentElement ?? wrapper.element
+            await elegirTipoYPlan(raiz)
             // La opción del buscador dice que el router no usa RADIUS y que le faltan las credenciales.
             const disparador = await esperar(() => {
                 const boton = raiz.querySelector('[data-prueba="selector-router-menu"]') as HTMLElement | null

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accionCliente, elegirRouter, entrar, ir, pestanaServicio, verDatosCliente } from './ayudas'
+import { accionCliente, elegirRouter, elegirTipoYPlan, enlaceServicioCliente, entrar, ir, pestanaServicio, verDatosCliente } from './ayudas'
 
 /**
  * Pedidos de Iris A12–A14 (contrato 0.5.0): alta de un cliente con referencia («cómo llegar») y de
@@ -36,8 +36,8 @@ test('alta de cliente con referencia y de su servicio con contacto en sitio', as
     await accionCliente(page, 'Nuevo servicio')
     const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
     await expect(alta).toBeVisible()
+    await elegirTipoYPlan(page)
     await elegirRouter(page, 'RB-Centro')
-    await page.getByRole('radio', { name: /Hogar 10 Mbps/ }).click()
     // Conexión → Red y PPPoE → Instalación y cobro.
     for (let i = 0; i < 2; i++) {
         await alta.getByRole('button', { name: 'Siguiente' }).click()
@@ -59,7 +59,7 @@ test('alta de cliente con referencia y de su servicio con contacto en sitio', as
     await alta.getByRole('button', { name: 'Crear servicio' }).click()
 
     await expect(alta).toBeHidden()
-    const servicio = page.getByRole('link', { name: /^julia\./ })
+    const servicio = enlaceServicioCliente(page)
     await expect(servicio).toBeVisible()
     await servicio.click()
     // Con el servidor de desarrollo, la primera visita a la ficha la compila (varios segundos).

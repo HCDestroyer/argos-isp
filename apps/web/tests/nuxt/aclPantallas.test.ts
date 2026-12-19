@@ -245,7 +245,8 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'AdicionalCredencialModal.vue': { permisos: ['servicios.ver_credencial_adicional'], desde: ['components/ServicioAdicionales.vue'] },
     'AdicionalModal.vue': { permisos: ['adicionales.crear', 'adicionales.editar'], desde: ['pages/adicionales/index.vue'] },
     'AdicionalQuitarModal.vue': { permisos: ['servicios.quitar_adicional'], desde: ['components/ServicioAdicionales.vue'] },
-    'AdicionalServicioModal.vue': { permisos: ['servicios.agregar_adicional', 'servicios.editar_adicional', 'adicionales.ver'], desde: ['components/ServicioAdicionales.vue'] },
+    // La pestaña Servicios del cliente (tablero ServCliente) solo agrega: nunca edita una asignación.
+    'AdicionalServicioModal.vue': { permisos: ['servicios.agregar_adicional', 'servicios.editar_adicional', 'adicionales.ver'], desde: ['components/ServicioAdicionales.vue', 'components/ClienteServicios.vue'], exentos: { 'components/ClienteServicios.vue': ['servicios.editar_adicional'] } },
     'MotivoCortesiaModal.vue': { permisos: ['adicionales.crear_motivo'], desde: ['pages/adicionales/motivos.vue'] },
     'PlanIncluidos.vue': { permisos: ['planes.ver'], desde: ['pages/planes/[id]/index.vue'] },
     'PlanAdicionalesModal.vue': { permisos: ['planes.editar', 'adicionales.ver'], desde: ['components/PlanIncluidos.vue'] },

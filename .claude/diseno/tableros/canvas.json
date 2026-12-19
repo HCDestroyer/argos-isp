@@ -2309,56 +2309,6 @@
       "x": 1360,
       "y": 1000
     },
-    "Redes1216RouterRed.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "redes_1216",
-      "title": "Redes · Ficha del router › Red e IPs: resumen arriba, un solo aviso de IPv6 agrupado, IPv4 · IPv6 · Red de acceso, lista con barra de uso legible y vista rápida; vacío, error, cargando, red agotada y solo lectura",
-      "w": 1280,
-      "x": 0,
-      "y": 0
-    },
-    "Redes1216RouterRedMovil.dc.html": {
-      "expand": "fill",
-      "h": 844,
-      "is_interactive": true,
-      "page": "redes_1216",
-      "title": "Redes en el teléfono: resumen 2×2, aviso agrupado de IPv6, IPv4 · IPv6 · Acceso, red con su uso y mapa, agregar con la calculadora y la acción fija, red repetida y error con motivo (estado {\"p\":\"resumen|detalle|agregar|dup|v6|vacio|error|cargando\"})",
-      "w": 390,
-      "x": 1360,
-      "y": 0
-    },
-    "Redes1216AgregarRed.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "redes_1216",
-      "title": "Redes · Agregar red en panel lateral: calculadora que rellena gateway, primera y última IP; aviso de red repetida o traslapada antes de guardar con la siguiente libre; error 409 con su motivo; editar con IPs fuera; agregar bloque IPv6 con sus 2 pools",
-      "w": 1280,
-      "x": 0,
-      "y": 1000
-    },
-    "Redes1216Direcciones.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "redes_1216",
-      "title": "Redes · Red › Direcciones IP: ¿De quién es? en una línea, cifras, redes agrupadas por router con su uso, filtros por estado y vista rápida; vacío, error, cargando y solo lectura",
-      "w": 1280,
-      "x": 0,
-      "y": 2000
-    },
-    "Redes1216AntesDespues.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "redes_1216",
-      "title": "Redes · antes (captura del PM) y después: qué cambia",
-      "w": 1280,
-      "x": 0,
-      "y": 3000
-    },
     "Dashboard1216.dc.html": {
       "expand": "fill",
       "h": 1040,
@@ -2458,6 +2408,86 @@
       "w": 390,
       "x": 1360,
       "y": 2832
+    },
+    "ServCliente.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Ficha del cliente › Servicios: «Agregar servicio» arriba a la derecha, cada servicio con su tipo (ícono + texto), plan y precio, adicionales con «+ Adicional», estado y la conexión con Nodo en IPTV; menú ⋯ con «Agregar adicional», ventana del adicional, isla, vacío, error con «Reintentar», cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "ServClienteMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Servicios del cliente en el teléfono: «Agregar servicio» fijo abajo, tarjetas con tipo, plan, precio, estado, Nodo y adicionales, hoja de acciones y agregar adicional a pantalla completa (estado {\"p\":\"lista|vacio|error|cargando|lectura|menu|adic\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "ServClienteIptv.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "El servicio IPTV en la vista rápida de la pestaña Servicios: conexión con Nodo (enviado, enviando con reintentos, rechazado con «Reintentar», no respondió, conector apagado, sin configurar, ligado desde Nodo), usuario y contraseña de TV (ver auditado, «Contraseña puesta en Nodo», restablecer) y los decodificadores y apps que reporta Nodo",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "ServClienteIptvMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "El servicio IPTV en el teléfono: conexión con Nodo con sus estados, acceso a la TV (ver auditado, restablecer, «Contraseña puesta en Nodo») y decodificadores (estado {\"n\":\"enviado|pendiente|rechazado|fallido|apagado|sinconf|vinculado|ver|restablecer|sinpermiso\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "ServAlta.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Nuevo servicio en panel lateral: 1 el tipo (Internet, Cable, IPTV, Mixto), 2 el plan filtrado por tipo, 3 la conexión (Internet con router; Cable sin router ni IP, por la ONU; Mixto con lo que incluye y el precio de cada parte) y 4 los datos; el servicio creado en la isla",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "ServAltaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Nuevo servicio en el teléfono por pasos: el tipo en 4 botones grandes, luego los planes de ese tipo; cable sin router y mixto con lo que incluye (estado {\"p\":\"tipo|plan|cable|mixto\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "ServAltaIptv.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Alta de un servicio IPTV con Nodo: solo los planes que ya están en Nodo (el que no, apagado con su motivo y el 422), usuario y contraseña de TV escritos o «Generar», usuario ocupado y formato inválido en el campo, router, decodificador (lo reporta Nodo), Nodo apagado o sin configurar, y el servicio creado con el envío a Nodo hecho o pendiente",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "ServAltaIptvMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Alta de IPTV en el teléfono: planes sincronizados con Nodo, usuario y contraseña con «Generar», usuario ocupado, plan sin sincronizar, Nodo apagado y el servicio creado con el envío a Nodo en curso (estado {\"i\":\"listo|ocupado|nosinc|apagado|creado\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
     },
     "Aud1216Facturacion.dc.html": {
       "expand": "fill",
@@ -2679,86 +2709,6 @@
       "x": 1360,
       "y": 4000
     },
-    "Pagos1216Lista.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "Pagos · 1 · Lista con el patrón de listas (búsqueda, pestañas, filtros y cabecera fijos; scroll solo en las filas; «Ver 25/50/100» y Anterior/Siguiente al pie): fecha y recibo, cliente, monto, método, caja o cajero, estado, comprobante y SAT, y el menú «⋯» de cada fila con las frecuentes primero y las peligrosas al final en rojo, filtrado por permisos (estado {\"s\":\"datos|inicial|actualizando|vaciofiltro|vacio|error|errorpag|lectura\"}, {\"m\":\"no|menu|lect|sin|anu\"}, {\"tema\":\"osc\"})",
-      "w": 1280,
-      "x": 0,
-      "y": 0
-    },
-    "Pagos1216ListaMovil.dc.html": {
-      "expand": "fill",
-      "h": 844,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "Pagos en el teléfono: búsqueda fija con «Filtros (n)» en una hoja, tarjetas con monto, método, estado y SAT, «⋯» que abre la hoja de acciones (frecuentes arriba, peligrosas abajo en rojo, filtradas por permisos), «25/50/100» con ‹ ›, cargando, vacío por filtro, error y solo lectura (estado {\"p\":\"datos|cargando|vacio|error|filtros|menu|lect\"}, {\"tema\":\"osc\"})",
-      "w": 390,
-      "x": 1360,
-      "y": 0
-    },
-    "Pagos1216Vista.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "Pagos · 2 · Vista rápida al lado de la lista (clic en la fila): datos, facturas que cubre y el saldo a favor que dejó, comprobante y factura electrónica con «Certificar ahora»; «Abrir el pago» para la página completa y «⋯» con el resto (estado {\"v\":\"con|saldo|sinadj|anulado|cargando|error|no\"}, {\"tema\":\"osc\"})",
-      "w": 1280,
-      "x": 0,
-      "y": 1000
-    },
-    "Pagos1216FichaMovil.dc.html": {
-      "expand": "fill",
-      "h": 844,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "El pago en el teléfono, a pantalla completa: monto y estado arriba, pestañas Resumen, Contabilidad e Historial, «Reimprimir recibo» fijo abajo y «⋯» en la hoja con el resto; anulado (solo ver) y solo lectura (estado {\"t\":\"res|asi|his\"}, {\"e\":\"ok|anulado|lectura\"}, {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
-      "w": 390,
-      "x": 1360,
-      "y": 2000
-    },
-    "Pagos1216Ficha.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "Pagos · 2 · Página propia del pago (/pagos/:id, «Abrir el pago»): franja con la identidad, el estado, los contadores (facturas, saldo a favor, comprobante, SAT), una acción principal («Reimprimir recibo») y «Más»; pestañas Resumen (datos, facturas que cubre y saldo a favor, comprobante, FEL), Contabilidad (asiento y reverso) e Historial (quién, cuándo, desde qué caja) (estado {\"t\":\"res|asi|his\"}, {\"e\":\"ok|anulado|lectura|cargando|error\"}, {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
-      "w": 1280,
-      "x": 0,
-      "y": 2000
-    },
-    "Pagos1216Acciones.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "Pagos · 3 · Acciones cortas en ventanas sobre la lista, con la confirmación por nivel: anular con motivo (nivel 2, botón rojo con el monto), el 409 con su motivo (regla de negocio y otra persona lo cambió), mover a otra factura o a saldo a favor en panel lateral (5 campos, con «Así queda»), reimprimir, adjuntar y reemplazar comprobante, certificar ahora, cerrar diferencia y el aviso al terminar (estado {\"m\":\"anular|e409|e409v|mover|reimp|adjuntar|reemplazar|certificar|cert_ok|diferencia|hecho\"}, {\"tema\":\"osc\"})",
-      "w": 1280,
-      "x": 0,
-      "y": 3000
-    },
-    "Pagos1216AccionesMovil.dc.html": {
-      "expand": "fill",
-      "h": 844,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "Acciones del pago en el teléfono: anular con motivo (hoja, botón rojo con el monto), el 409 con su motivo, certificar ahora, adjuntar con «Tomar foto», reimprimir o compartir, mover a pantalla completa con «Así queda» y el aviso al terminar (estado {\"p\":\"anular|e409|certificar|adjuntar|reimp|mover|hecho\"}, {\"tema\":\"osc\"})",
-      "w": 390,
-      "x": 1360,
-      "y": 3000
-    },
-    "Pagos1216Antes.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "is_interactive": true,
-      "page": "pagos_1216",
-      "title": "Pagos · Antes: la pantalla de hoy armada desde apps/web/app/pages/pagos/index.vue (sin levantar el panel), con su menú «⋯» de 3 opciones (estado {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
-      "w": 1280,
-      "x": 0,
-      "y": 4000
-    },
     "Busqueda1216Antes.dc.html": {
       "expand": "fill",
       "h": 900,
@@ -2928,6 +2878,136 @@
       "w": 390,
       "x": 1360,
       "y": 3000
+    },
+    "Pagos1216Lista.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 1 · Lista con el patrón de listas (búsqueda, pestañas, filtros y cabecera fijos; scroll solo en las filas; «Ver 25/50/100» y Anterior/Siguiente al pie): fecha y recibo, cliente, monto, método, caja o cajero, estado, comprobante y SAT, y el menú «⋯» de cada fila con las frecuentes primero y las peligrosas al final en rojo, filtrado por permisos (estado {\"s\":\"datos|inicial|actualizando|vaciofiltro|vacio|error|errorpag|lectura\"}, {\"m\":\"no|menu|lect|sin|anu\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Pagos1216ListaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos en el teléfono: búsqueda fija con «Filtros (n)» en una hoja, tarjetas con monto, método, estado y SAT, «⋯» que abre la hoja de acciones (frecuentes arriba, peligrosas abajo en rojo, filtradas por permisos), «25/50/100» con ‹ ›, cargando, vacío por filtro, error y solo lectura (estado {\"p\":\"datos|cargando|vacio|error|filtros|menu|lect\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "Pagos1216Vista.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 2 · Vista rápida al lado de la lista (clic en la fila): datos, facturas que cubre y el saldo a favor que dejó, comprobante y factura electrónica con «Certificar ahora»; «Abrir el pago» para la página completa y «⋯» con el resto (estado {\"v\":\"con|saldo|sinadj|anulado|cargando|error|no\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Pagos1216FichaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "El pago en el teléfono, a pantalla completa: monto y estado arriba, pestañas Resumen, Contabilidad e Historial, «Reimprimir recibo» fijo abajo y «⋯» en la hoja con el resto; anulado (solo ver) y solo lectura (estado {\"t\":\"res|asi|his\"}, {\"e\":\"ok|anulado|lectura\"}, {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "Pagos1216Ficha.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 2 · Página propia del pago (/pagos/:id, «Abrir el pago»): franja con la identidad, el estado, los contadores (facturas, saldo a favor, comprobante, SAT), una acción principal («Reimprimir recibo») y «Más»; pestañas Resumen (datos, facturas que cubre y saldo a favor, comprobante, FEL), Contabilidad (asiento y reverso) e Historial (quién, cuándo, desde qué caja) (estado {\"t\":\"res|asi|his\"}, {\"e\":\"ok|anulado|lectura|cargando|error\"}, {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Pagos1216Acciones.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 3 · Acciones cortas en ventanas sobre la lista, con la confirmación por nivel: anular con motivo (nivel 2, botón rojo con el monto), el 409 con su motivo (regla de negocio y otra persona lo cambió), mover a otra factura o a saldo a favor en panel lateral (5 campos, con «Así queda»), reimprimir, adjuntar y reemplazar comprobante, certificar ahora, cerrar diferencia y el aviso al terminar (estado {\"m\":\"anular|e409|e409v|mover|reimp|adjuntar|reemplazar|certificar|cert_ok|diferencia|hecho\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "Pagos1216AccionesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Acciones del pago en el teléfono: anular con motivo (hoja, botón rojo con el monto), el 409 con su motivo, certificar ahora, adjuntar con «Tomar foto», reimprimir o compartir, mover a pantalla completa con «Así queda» y el aviso al terminar (estado {\"p\":\"anular|e409|certificar|adjuntar|reimp|mover|hecho\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "Pagos1216Antes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · Antes: la pantalla de hoy armada desde apps/web/app/pages/pagos/index.vue (sin levantar el panel), con su menú «⋯» de 3 opciones (estado {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "Redes1216RouterRed.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · Ficha del router › Red e IPs: resumen arriba, un solo aviso de IPv6 agrupado, IPv4 · IPv6 · Red de acceso, lista con barra de uso legible y vista rápida; vacío, error, cargando, red agotada y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Redes1216RouterRedMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes en el teléfono: resumen 2×2, aviso agrupado de IPv6, IPv4 · IPv6 · Acceso, red con su uso y mapa, agregar con la calculadora y la acción fija, red repetida y error con motivo (estado {\"p\":\"resumen|detalle|agregar|dup|v6|vacio|error|cargando\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "Redes1216AgregarRed.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · Agregar red en panel lateral: calculadora que rellena gateway, primera y última IP; aviso de red repetida o traslapada antes de guardar con la siguiente libre; error 409 con su motivo; editar con IPs fuera; agregar bloque IPv6 con sus 2 pools",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Redes1216Direcciones.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · Red › Direcciones IP: ¿De quién es? en una línea, cifras, redes agrupadas por router con su uso, filtros por estado y vista rápida; vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Redes1216AntesDespues.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · antes (captura del PM) y después: qué cambia",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
     }
   },
   "createdOnFiles": {
@@ -2956,10 +3036,11 @@
     "tituloCuentasIngreso",
     "tituloCertCaja",
     "tituloAdjuntoCobro",
-    "tituloRedes1216",
+    "tituloServCliente1217",
     "tituloCajaTurno",
+    "tituloTvConfig1218",
     "tituloPagos1216",
-    "tituloTvConfig1218"
+    "tituloRedes1216"
   ],
   "notes": {
     "titulo": {
@@ -3113,11 +3194,11 @@
       "x": 0,
       "y": -300
     },
-    "tituloRedes1216": {
+    "tituloServCliente1217": {
       "kind": "title1",
       "maxW": 1800,
-      "page": "redes_1216",
-      "text": "Redes · propuesta (16 dic, pendiente de aprobar)",
+      "page": "servicios_cliente_1217",
+      "text": "Servicios del cliente · propuesta (17 dic): botón visible, tipos de servicio, adicionales y Nodo",
       "w": 240,
       "x": 0,
       "y": -300
@@ -3131,6 +3212,15 @@
       "x": 0,
       "y": -300
     },
+    "tituloTvConfig1218": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "tv_config_1218",
+      "text": "Configuración de TV · propuesta (18 dic): Nodo (IPTV), plan con TV, clave de TV y cable por modelo de ONU",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
     "tituloPagos1216": {
       "kind": "title1",
       "maxW": 1800,
@@ -3140,11 +3230,11 @@
       "x": 0,
       "y": -300
     },
-    "tituloTvConfig1218": {
+    "tituloRedes1216": {
       "kind": "title1",
       "maxW": 1800,
-      "page": "tv_config_1218",
-      "text": "Configuración de TV · propuesta (18 dic): Nodo (IPTV), plan con TV, clave de TV y cable por modelo de ONU",
+      "page": "redes_1216",
+      "text": "Redes · propuesta (16 dic, pendiente de aprobar)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -3369,6 +3459,16 @@
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
     "ContaB10Cobrar.dc.html",
+    "Dashboard1216.dc.html",
+    "Dashboard1216Roles.dc.html",
+    "Dashboard1216Cambios.dc.html",
+    "Dashboard1216Movil.dc.html",
+    "Dashboard1216VarA.dc.html",
+    "Dashboard1216VarB.dc.html",
+    "Dashboard1216VarAMovil.dc.html",
+    "Dashboard1216VarBMovil.dc.html",
+    "Dashboard1216Final.dc.html",
+    "Dashboard1216FinalMovil.dc.html",
     "CuentasIngreso.dc.html",
     "CuentasIngresoFormularios.dc.html",
     "CuentasIngresoMovil.dc.html",
@@ -3388,21 +3488,14 @@
     "AdjCobroMovil.dc.html",
     "AdjPago.dc.html",
     "AdjPagoMovil.dc.html",
-    "Redes1216RouterRed.dc.html",
-    "Redes1216RouterRedMovil.dc.html",
-    "Redes1216AgregarRed.dc.html",
-    "Redes1216Direcciones.dc.html",
-    "Redes1216AntesDespues.dc.html",
-    "Dashboard1216.dc.html",
-    "Dashboard1216Roles.dc.html",
-    "Dashboard1216Cambios.dc.html",
-    "Dashboard1216Movil.dc.html",
-    "Dashboard1216VarA.dc.html",
-    "Dashboard1216VarB.dc.html",
-    "Dashboard1216VarAMovil.dc.html",
-    "Dashboard1216VarBMovil.dc.html",
-    "Dashboard1216Final.dc.html",
-    "Dashboard1216FinalMovil.dc.html",
+    "ServCliente.dc.html",
+    "ServClienteMovil.dc.html",
+    "ServClienteIptv.dc.html",
+    "ServClienteIptvMovil.dc.html",
+    "ServAlta.dc.html",
+    "ServAltaMovil.dc.html",
+    "ServAltaIptv.dc.html",
+    "ServAltaIptvMovil.dc.html",
     "Aud1216Facturacion.dc.html",
     "Aud1216EmitirPeriodo.dc.html",
     "Aud1216ElegirEmpresa.dc.html",
@@ -3425,14 +3518,6 @@
     "CajaTurno1216AbrirMovil.dc.html",
     "CajaTurno1216Cerrar.dc.html",
     "CajaTurno1216CerrarMovil.dc.html",
-    "Pagos1216Lista.dc.html",
-    "Pagos1216ListaMovil.dc.html",
-    "Pagos1216Vista.dc.html",
-    "Pagos1216FichaMovil.dc.html",
-    "Pagos1216Ficha.dc.html",
-    "Pagos1216Acciones.dc.html",
-    "Pagos1216AccionesMovil.dc.html",
-    "Pagos1216Antes.dc.html",
     "Busqueda1216Antes.dc.html",
     "Busqueda1216Simple.dc.html",
     "Busqueda1216Avanzada.dc.html",
@@ -3449,7 +3534,20 @@
     "TvNodoFicha.dc.html",
     "TvNodoFichaMovil.dc.html",
     "TvCatvModelos.dc.html",
-    "TvCatvModelosMovil.dc.html"
+    "TvCatvModelosMovil.dc.html",
+    "Pagos1216Lista.dc.html",
+    "Pagos1216ListaMovil.dc.html",
+    "Pagos1216Vista.dc.html",
+    "Pagos1216FichaMovil.dc.html",
+    "Pagos1216Ficha.dc.html",
+    "Pagos1216Acciones.dc.html",
+    "Pagos1216AccionesMovil.dc.html",
+    "Pagos1216Antes.dc.html",
+    "Redes1216RouterRed.dc.html",
+    "Redes1216RouterRedMovil.dc.html",
+    "Redes1216AgregarRed.dc.html",
+    "Redes1216Direcciones.dc.html",
+    "Redes1216AntesDespues.dc.html"
   ],
   "pages": [
     {
@@ -3537,6 +3635,10 @@
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
     },
     {
+      "id": "dashboard_1216",
+      "name": "Dashboard: aprobado (16 dic)"
+    },
+    {
       "id": "cuentas_ingreso_1216",
       "name": "Asignar cuentas de ingreso (aprobado 16 dic)"
     },
@@ -3549,12 +3651,8 @@
       "name": "Adjunto al cobrar (propuesta 16 dic)"
     },
     {
-      "id": "redes_1216",
-      "name": "Redes (propuesta 16 dic, pendiente de aprobar)"
-    },
-    {
-      "id": "dashboard_1216",
-      "name": "Dashboard: aprobado (16 dic)"
+      "id": "servicios_cliente_1217",
+      "name": "Servicios del cliente (propuesta 17 dic, pendiente de aprobar)"
     },
     {
       "id": "auditoria_1216",
@@ -3565,16 +3663,20 @@
       "name": "Abrir y cerrar caja (aprobado 16 dic)"
     },
     {
-      "id": "pagos_1216",
-      "name": "Pagos (propuesta 16 dic)"
-    },
-    {
       "id": "busqueda_1216",
       "name": "Búsqueda avanzada 16 dic (aprobado)"
     },
     {
       "id": "tv_config_1218",
       "name": "Configuración de TV (propuesta 18 dic, pendiente de aprobar)"
+    },
+    {
+      "id": "pagos_1216",
+      "name": "Pagos (propuesta 16 dic)"
+    },
+    {
+      "id": "redes_1216",
+      "name": "Redes (propuesta 16 dic, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"

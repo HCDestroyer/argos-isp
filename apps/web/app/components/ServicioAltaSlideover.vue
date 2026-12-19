@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * Alta de un servicio sin salir de la ficha del cliente: el mismo formulario de `/servicios/nuevo`
+ * Alta de un servicio sin salir de la ficha del cliente (tablero ServAlta, 17 dic 2026): el mismo formulario de `/servicios/nuevo`
  * en un panel lateral. Al crear, se cierra y avisa al padre para recargar sus servicios.
  */
-defineProps<{
+const props = defineProps<{
     cliente: Cliente
 }>()
 
@@ -12,6 +12,11 @@ const abierto = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{
     creado: [servicio: Servicio]
 }>()
+
+const { empresaId, nombre: nombreEmpresa } = useEmpresaActiva()
+
+/** «Ana Lucía Morales · Redes del Valle» (tablero ServAlta). */
+const descripcion = computed(() => [props.cliente.nombre, empresaId.value ? nombreEmpresa(empresaId.value) : null].filter(Boolean).join(' · '))
 
 function alCrear(servicio: Servicio) {
     abierto.value = false
@@ -22,8 +27,8 @@ function alCrear(servicio: Servicio) {
 <template>
     <USlideover
         v-model:open="abierto"
-        :title="`Nuevo servicio · ${cliente.nombre}`"
-        description="Router, plan, red y PPPoE con valores sugeridos; revisa el resumen antes de crear."
+        title="Nuevo servicio"
+        :description="descripcion"
         :ui="{ content: 'w-full sm:max-w-2xl' }"
     >
         <template #body>

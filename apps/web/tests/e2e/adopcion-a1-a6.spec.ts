@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { entrar, verDatosCliente } from './ayudas'
+import { enlaceServicioCliente, entrar, verDatosCliente } from './ayudas'
 
 /**
  * Adopción de A1 y A6 (modo fixtures, escritorio y teléfono): campos personalizados en el alta y la
@@ -34,7 +34,8 @@ test('cliente y servicio importados: «Importado de Mikrowisp #id»', async ({ p
     await page.goto('/clientes/8')
     await expect(page.locator('[data-prueba="cliente-importado"]')).toHaveText('Importado de Mikrowisp #1042', { timeout: 15_000 })
     await page.getByRole('tab', { name: /Servicios/ }).click()
-    await page.locator('a[href^="/servicios/"]:not([href^="/servicios/nuevo"])').first().click()
+    // Tablero ServCliente: tabla en escritorio y tarjetas en el teléfono; el enlace visible de cada una.
+    await enlaceServicioCliente(page).click()
     await expect(page).toHaveURL(/\/servicios\/\d+$/)
     await expect(page.locator('[data-prueba="servicio-importado"]')).toHaveText('Importado de Mikrowisp #2088')
 })

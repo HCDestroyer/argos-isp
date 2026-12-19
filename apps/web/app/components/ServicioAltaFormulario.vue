@@ -2,6 +2,7 @@
 import type { Problem } from '@argosisp/contracts'
 import type { FormSubmitEvent, RadioGroupItem, SelectItem, StepperItem } from '@nuxt/ui'
 import type { ModoIpAlta } from '~/components/ServicioIpAlta.vue'
+import Decimal from 'decimal.js'
 
 /**
  * Alta de un servicio (`POST /servicios`, `servicios.crear`) en pocos pasos y con valores por
@@ -83,18 +84,22 @@ interface Paso extends StepperItem {
     campos: (keyof EntradaServicio)[]
 }
 
-const conPppoe = computed(() => estado.tipo_conexion === 'pppoe')
+/** Cable no usa router, IP ni PPPoE: la señal va por la fibra y se corta desde la ONU. */
+const esCable = computed(() => estado.tipo_servicio === 'cable')
+const conPppoe = computed(() => !esCable.value && estado.tipo_conexion === 'pppoe')
 
 const pasos = computed<Paso[]>(() => [
     ...(clienteFijo.value ? [] : [{ id: 'cliente' as const, title: 'Cliente', icon: 'i-lucide-user', campos: ['cliente_id'] as (keyof EntradaServicio)[] }]),
-    { id: 'conexion', title: 'Conexión', description: 'Router, plan e IP', icon: 'i-lucide-router', campos: ['router_id', 'plan_id', 'tipo_conexion', 'nombre', 'asignacion', 'red_id', 'ipv4', 'ipv6_modo', 'ipv6_duid', 'prefijo_delegado_v6'] },
-    {
-        id: 'red',
-        title: conPppoe.value ? 'Acceso PPPoE' : 'Equipo',
-        description: conPppoe.value ? 'Servidor y credenciales' : 'MAC y amarre',
-        icon: 'i-lucide-key-round',
-        campos: ['servidor_pppoe_id', ...(conPppoe.value ? ['user_ppp', 'pass_ppp'] as const : ['mac', 'amarre_ip_mac'] as const)],
-    },
+    { id: 'conexion', title: 'Servicio', description: 'Tipo, plan y conexión', icon: 'i-lucide-layers', campos: ['tipo_servicio', 'plan_id', 'iptv_usuario', 'iptv_contrasena', 'router_id', 'puntos', 'tipo_conexion', 'nombre', 'asignacion', 'red_id', 'ipv4', 'ipv6_modo', 'ipv6_duid', 'prefijo_delegado_v6'] },
+    ...(esCable.value
+        ? []
+        : [{
+            id: 'red',
+            title: conPppoe.value ? 'Acceso PPPoE' : 'Equipo',
+            description: conPppoe.value ? 'Servidor y credenciales' : 'MAC y amarre',
+            icon: 'i-lucide-key-round',
+            campos: ['servidor_pppoe_id', ...(conPppoe.value ? ['user_ppp', 'pass_ppp'] as const : ['mac', 'amarre_ip_mac'] as const)] as (keyof EntradaServicio)[],
+        } satisfies Paso]),
     {
         id: 'instalacion',
         title: 'Instalación y cobro',
@@ -129,6 +134,14 @@ function irA(id: IdPaso) {
 const router = computed(() => routers.value.find(r => r.id === estado.router_id) ?? null)
 const planesActivos = computed(() => planes.value.filter(p => p.activo))
 const plan = computed(() => planes.value.find(p => p.id === estado.plan_id) ?? null)
+/** Routers donde el plan elegido está disponible: global, o con implementación propia en ese router. */
+const routersDelPlan = computed(() => {
+    const elegido = plan.value
+    if (!elegido || elegido.global || !elegido.routers) {
+        return routers.value
+    }
+    return routers.value.filter(r => elegido.routers?.includes(r.id))
+})
 const red = computed(() => redes.value.find(r => r.id === estado.red_id) ?? null)
 const plantilla = computed(() => plantillas.value.find(p => p.id === estado.plantilla_facturacion_id) ?? null)
 const soloIpv4 = computed(() => plan.value?.dual_stack === 'v4')
@@ -190,6 +203,21 @@ const nacePendiente = computed({
 
 /** El esquema base más la regla que necesita las redes cargadas: la IP fija cae en la red elegida. */
 const esquema = computed(() => esquemaServicio.superRefine((datos, ctx) => {
+    if (datos.tipo_servicio === null) {
+        ctx.addIssue({ code: 'custom', path: ['tipo_servicio'], message: 'Elige el tipo de servicio' })
+    }
+    if (datos.tipo_servicio === 'cable') {
+        return
+    }
+    const elegidoPlan = planes.value.find(p => p.id === datos.plan_id)
+    if (elegidoPlan && conIptv(elegidoPlan)) {
+        if (!PATRON_USUARIO_IPTV.test(datos.iptv_usuario)) {
+            ctx.addIssue({ code: 'custom', path: ['iptv_usuario'], message: '4 a 32: minúsculas, números, punto, guion o guion bajo' })
+        }
+        if (!PATRON_CONTRASENA_IPTV.test(datos.iptv_contrasena)) {
+            ctx.addIssue({ code: 'custom', path: ['iptv_contrasena'], message: '8 a 64 caracteres, sin espacios' })
+        }
+    }
     // El formato y la red ya los revisa `esquemaServicio`; aquí, que la IP caiga en la red elegida.
     if (datos.asignacion === 'fija' && PATRON_IPV4.test(datos.ipv4)) {
         for (const { campo, mensaje } of problemasIpv4Fija(datos, { exigirRed: false, redes: redes.value })) {
@@ -223,11 +251,205 @@ function textoPila(p: Plan): string {
     return p.dual_stack === 'ambos' ? 'IPv4 + IPv6' : p.dual_stack === 'v4' ? 'solo IPv4' : 'solo IPv6'
 }
 
-const itemsPlan = computed<RadioGroupItem[]>(() => planesActivos.value.map(p => ({
-    label: `${p.nombre} · ${formatearQuetzales(p.precio)}`,
-    value: p.id,
-    description: `${velocidadPlan(p.bajada_kbps, p.subida_kbps, { flechas: true })} · ${textoPila(p)}${p.global ? '' : ' · plan de este router'}`,
+/*
+| Tipo y plan (tablero ServAlta, 17 dic 2026): primero el tipo, luego solo los planes de ese tipo
+| (`GET /planes?tipo_servicio=`), con su precio a la derecha; en mixto, lo que incluye y el precio
+| de cada parte (`precio_cable`, `precio_iptv`; internet es el resto).
+*/
+const itemsTipo = computed<RadioGroupItem[]>(() => ORDEN_TIPOS_SERVICIO.map(tipo => ({
+    label: TIPOS_SERVICIO[tipo].etiqueta,
+    description: TIPOS_SERVICIO[tipo].descripcion,
+    value: tipo,
 })))
+
+const cargandoPlanes = ref(false)
+
+function detallePlan(p: Plan): string {
+    const tipo = tipoServicioDe(p)
+    if (tipo === 'cable') {
+        return 'Por la fibra · sin velocidad'
+    }
+    if (tipo === 'mixto') {
+        return textoComponentes(p)
+    }
+    if (tipo === 'iptv') {
+        const grupos = p.grupos?.length ?? 0
+        return [p.pantallas ? `${p.pantallas} ${p.pantallas === 1 ? 'pantalla' : 'pantallas'}` : null, grupos ? `${grupos} ${grupos === 1 ? 'grupo' : 'grupos'} de canales` : null].filter(Boolean).join(' · ') || 'TV por internet'
+    }
+    const velocidad = velocidadPlan(p.bajada_kbps, p.subida_kbps)
+    return [tipoPlanVisual(p.tipo)?.etiqueta, velocidad, p.dual_stack === 'ambos' ? null : textoPila(p)].filter(Boolean).join(' · ')
+}
+
+/** Mixto: «Internet Q 225.00 · Cable Q 80.00 · IPTV Q 75.00» (internet es lo que queda del precio). */
+function partesPrecio(p: Plan): string | null {
+    if (tipoServicioDe(p) !== 'mixto') {
+        return null
+    }
+    const componentes = p.componentes ?? []
+    let resto = new Decimal(p.precio)
+    const partes: string[] = []
+    if (componentes.includes('cable') && p.precio_cable) {
+        resto = resto.minus(p.precio_cable)
+        partes.push(`Cable ${formatearQuetzales(p.precio_cable)}`)
+    }
+    if (componentes.includes('iptv') && p.precio_iptv) {
+        resto = resto.minus(p.precio_iptv)
+        partes.push(`IPTV ${formatearQuetzales(p.precio_iptv)}`)
+    }
+    if (componentes.includes('internet')) {
+        partes.unshift(`Internet ${formatearQuetzales(resto.toFixed(2))}`)
+    }
+    return partes.length > 1 ? partes.join(' · ') : null
+}
+
+/**
+ * Un plan con IPTV que Nodo todavía no tiene sale apagado con su motivo (decisión 6 del PM): la API
+ * respondería 422 `iptv_plan_sin_sincronizar`. Sin conector (`nodo` null) se puede asignar: el
+ * servicio se crea y se cobra, y la TV se activa cuando Nodo esté encendido.
+ */
+function sinSincronizar(p: Plan): boolean {
+    return conIptv(p) && p.nodo?.sincronizado === false
+}
+
+const itemsPlan = computed<RadioGroupItem[]>(() => planesActivos.value.map(p => ({
+    label: p.nombre,
+    value: p.id,
+    description: detallePlan(p),
+    precio: formatearQuetzales(p.precio),
+    partes: partesPrecio(p),
+    disabled: sinSincronizar(p),
+    sinNodo: sinSincronizar(p),
+})))
+
+/*
+| Acceso a la TV (tablero ServAltaIptv): usuario y contraseña ya propuestos al elegir un plan con
+| IPTV, editables a mano o con «Generar». El usuario se comprueba en Nodo (`GET /iptv/usuario-sugerido`
+| con `usuario`): ocupado o mal escrito, en el mismo campo.
+*/
+const planConIptv = computed(() => plan.value !== null && conIptv(plan.value))
+const generandoUsuario = ref(false)
+const usuarioIptvProblema = ref<string | null>(null)
+
+async function generarUsuarioIptv() {
+    if (!cliente.value) {
+        return
+    }
+    generandoUsuario.value = true
+    const resultado = await useIptv().usuarioSugerido({ cliente_id: cliente.value.id, ...(empresaServicio.value ? { empresa_id: empresaServicio.value } : {}) })
+    generandoUsuario.value = false
+    if (resultado.ok) {
+        estado.iptv_usuario = resultado.data.usuario
+        usuarioIptvProblema.value = null
+    }
+}
+
+function generarContrasenaIptv() {
+    estado.iptv_contrasena = generarClavePpp()
+}
+
+/** Al salir del campo: ¿está libre en Nodo y bien escrito? */
+async function comprobarUsuarioIptv() {
+    const usuario = estado.iptv_usuario.trim()
+    usuarioIptvProblema.value = null
+    if (!cliente.value || !PATRON_USUARIO_IPTV.test(usuario)) {
+        return
+    }
+    const resultado = await useIptv().usuarioSugerido({ cliente_id: cliente.value.id, usuario, ...(empresaServicio.value ? { empresa_id: empresaServicio.value } : {}) })
+    if (resultado.ok && estado.iptv_usuario.trim() === usuario && !resultado.data.libre) {
+        usuarioIptvProblema.value = `«${usuario}» ya lo usa otro servicio en este Nodo`
+        formulario.value?.setErrors([{ name: 'iptv_usuario', message: usuarioIptvProblema.value }])
+    }
+}
+
+watch(planConIptv, (valor) => {
+    if (!valor) {
+        return
+    }
+    if (!estado.iptv_usuario) {
+        void generarUsuarioIptv()
+    }
+    if (!estado.iptv_contrasena) {
+        generarContrasenaIptv()
+    }
+})
+
+/** 422 `iptv_plan_sin_sincronizar` (el plan dejó de estar en Nodo entre la lectura y el alta). */
+const planSinSincronizar = computed(() => problema.value?.type?.endsWith('iptv_plan_sin_sincronizar') ?? false)
+
+async function alCambiarTipo(tipo: TipoServicio | null) {
+    estado.plan_id = 0
+    planes.value = []
+    if (!tipo) {
+        return
+    }
+    if (tipo === 'cable') {
+        estado.router_id = 0
+    }
+    if (!puede('planes.ver')) {
+        problemaCatalogo.value = problemaSinPermiso('planes.ver')
+        return
+    }
+    cargandoPlanes.value = true
+    const resultado = await usePlanes().listar({ tipo_servicio: tipo, activo: true })
+    cargandoPlanes.value = false
+    if (estado.tipo_servicio !== tipo) {
+        return
+    }
+    if (resultado.ok) {
+        planes.value = resultado.data.data.filter(p => tipoServicioDe(p) === tipo)
+        // Un solo plan de ese tipo: queda elegido.
+        if (planes.value.length === 1 && planes.value[0]) {
+            estado.plan_id = planes.value[0].id
+        }
+    }
+    else {
+        problemaCatalogo.value = resultado.problema
+    }
+}
+
+watch(() => estado.tipo_servicio, tipo => void alCambiarTipo(tipo))
+
+/** Al elegir el plan: si el router ya no lo tiene, se quita; con un solo router posible, queda elegido. */
+watch(plan, (elegido) => {
+    if (!elegido || esCable.value) {
+        return
+    }
+    if (estado.router_id && !routersDelPlan.value.some(r => r.id === estado.router_id)) {
+        estado.router_id = 0
+    }
+    if (!estado.router_id && routersDelPlan.value.length === 1 && routersDelPlan.value[0]) {
+        estado.router_id = routersDelPlan.value[0].id
+    }
+})
+
+/** Mixto: lo que incluye el paquete, cada parte con lo que se configura y «Cambiar». */
+const partesPaquete = computed(() => (plan.value?.componentes ?? []).map((componente) => {
+    if (componente === 'internet') {
+        return {
+            componente,
+            titulo: plan.value?.bajada_kbps ? `Internet ${formatearVelocidad(plan.value.bajada_kbps)}` : 'Internet',
+            detalle: [router.value ? `Router ${router.value.nombre}` : 'Elige el router', TIPOS_CONEXION[estado.tipo_conexion].corta, conPppoe.value && estado.user_ppp ? `usuario ${estado.user_ppp}` : null, 'IP automática'].filter(Boolean).join(' · '),
+            paso: 'conexion' as const,
+        }
+    }
+    if (componente === 'cable') {
+        return { componente, titulo: 'Cable', detalle: `Por la misma ONU${estado.puntos ? ` · ${estado.puntos} ${estado.puntos === 1 ? 'televisor' : 'televisores'}` : ''}`, paso: 'conexion' as const }
+    }
+    return {
+        componente,
+        titulo: plan.value?.pantallas ? `IPTV · ${plan.value.pantallas} ${plan.value.pantallas === 1 ? 'pantalla' : 'pantallas'}` : 'IPTV',
+        detalle: estado.iptv_usuario ? `Usuario de TV ${estado.iptv_usuario} · se envía a Nodo` : 'TV por internet con Nodo · el usuario de TV se envía a Nodo',
+        paso: 'conexion' as const,
+    }
+}))
+
+/** Línea de abajo del panel (tablero ServAlta): «Cable · Cable 90 canales · Q 120.00 al mes». */
+const lineaResumen = computed(() => {
+    if (!estado.tipo_servicio || !plan.value) {
+        return 'Elige el tipo y el plan'
+    }
+    return `${TIPOS_SERVICIO[estado.tipo_servicio].etiqueta} · ${plan.value.nombre} · ${formatearQuetzales(precioEfectivo.value)} al mes`
+})
 
 /** IP del servicio (`ServicioIpAlta`): automática (de fábrica), de una red elegida o escrita a mano. */
 const modoIp = ref<ModoIpAlta>('automatica')
@@ -277,7 +499,8 @@ const textoIpv4 = computed(() => {
 })
 
 watch(() => ({
-    router: router.value?.nombre ?? null,
+    tipo: estado.tipo_servicio,
+    router: esCable.value ? null : router.value?.nombre ?? null,
     plan: plan.value?.nombre ?? null,
     precio: precioEfectivo.value,
     ip: textoIpv4.value,
@@ -320,10 +543,8 @@ function alElegirCliente(elegido: Cliente) {
 }
 
 async function alCambiarRouter(id: number) {
-    estado.plan_id = 0
     estado.red_id = undefined
     estado.servidor_pppoe_id = undefined
-    planes.value = []
     redes.value = []
     bloques.value = []
     servidores.value = []
@@ -331,8 +552,7 @@ async function alCambiarRouter(id: number) {
         return
     }
     cargandoRouter.value = true
-    const [resultadoPlanes, resultadoRedes, resultadoBloques, resultadoServidores] = await Promise.all([
-        routersApi.planes(id),
+    const [resultadoRedes, resultadoBloques, resultadoServidores] = await Promise.all([
         puede('redes.ver') ? routersApi.redesIpv4(id) : null,
         puede('ipv6.ver') ? routersApi.ipv6Bloques(id) : null,
         puede('red_acceso.ver') ? useRedAcceso().servidores(id) : null,
@@ -340,17 +560,6 @@ async function alCambiarRouter(id: number) {
     cargandoRouter.value = false
     if (estado.router_id !== id) {
         return
-    }
-    if (resultadoPlanes.ok) {
-        planes.value = resultadoPlanes.data
-        // Un solo plan disponible: queda elegido.
-        const activos = resultadoPlanes.data.filter(p => p.activo)
-        if (activos.length === 1 && activos[0]) {
-            estado.plan_id = activos[0].id
-        }
-    }
-    else {
-        problemaCatalogo.value = resultadoPlanes.problema
     }
     redes.value = resultadoRedes?.ok ? resultadoRedes.data : []
     bloques.value = resultadoBloques?.ok ? resultadoBloques.data : []
@@ -456,19 +665,30 @@ function pasoDeCampo(campo: string): number {
     return indice === -1 ? ultimo.value : indice
 }
 
+/** Lo que la isla dice de Nodo al crear un servicio con IPTV: el servicio nunca se pierde porque Nodo no conteste. */
+function textoNodoCreado(servicio: Servicio): string | null {
+    if (!conIptv(servicio) || !servicio.nodo) {
+        return null
+    }
+    return servicio.nodo.estado === 'enviado' ? 'creado y enviado a Nodo' : servicio.nodo.estado === 'descartado' ? 'creado en Argos · Nodo apagado: se manda al encenderlo' : 'creado en Argos · Nodo no respondió: se reintenta solo'
+}
+
 async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
     enviando.value = true
     problema.value = null
-    const cuerpo = cuerpoServicio(evento.data, { omitirPlantilla: !puede('plantillas.ver') })
+    const cuerpo = cuerpoServicio(evento.data, { omitirPlantilla: !puede('plantillas.ver'), conIptv: planConIptv.value })
     if (variasEmpresas.value && empresaServicio.value !== null) {
         cuerpo.empresa_id = empresaServicio.value
     }
     const resultado = await useServicios().crear(cuerpo, claveIdempotencia)
     enviando.value = false
     if (resultado.ok) {
+        const nodoCreado = textoNodoCreado(resultado.data)
         toast.add({
-            title: esPendienteInstalacion(resultado.data) ? 'Servicio creado, pendiente de instalación' : 'Servicio creado',
-            description: `${TIPOS_CONEXION[tipoConexionDe(resultado.data)].corta} · ${etiquetaServicio(resultado.data)}${resultado.data.user_ppp && resultado.data.ipv4 ? ` · ${resultado.data.ipv4}` : ''}`,
+            title: esPendienteInstalacion(resultado.data) ? 'Servicio creado, pendiente de instalación' : nodoCreado ? `Servicio ${nodoCreado}` : 'Servicio creado',
+            description: esCable.value
+                ? `${TIPOS_SERVICIO.cable.etiqueta} · ${resultado.data.codigo ?? etiquetaServicio(resultado.data)} · queda pendiente de instalar la ONU`
+                : `${TIPOS_CONEXION[tipoConexionDe(resultado.data)].corta} · ${etiquetaServicio(resultado.data)}${resultado.data.user_ppp && resultado.data.ipv4 ? ` · ${resultado.data.ipv4}` : ''}`,
             color: 'success',
             icon: 'i-lucide-circle-check',
         })
@@ -486,7 +706,8 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
     }
     problema.value = resultado.problema
     if (resultado.problema.status === 422) {
-        const errores = erroresDeFormulario(resultado.problema)
+        // La API nombra `iptv.usuario` e `iptv.contrasena`; el formulario, `iptv_usuario` e `iptv_contrasena`.
+        const errores = erroresDeFormulario(resultado.problema).map(error => ({ ...error, name: (error.name && CAMPOS_IPTV_API[error.name]) || error.name }))
         formulario.value?.setErrors(errores)
         const primero = errores.find(error => error.name)?.name
         if (primero) {
@@ -579,10 +800,263 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                     v-show="pasoActual === 'conexion'"
                     class="flex flex-col gap-6"
                 >
+                    <!-- 1 · ¿Qué servicio? (tablero ServAlta): sin elegirlo, el plan está apagado. -->
                     <UFormField
+                        name="tipo_servicio"
+                        label="¿Qué servicio?"
+                        required
+                    >
+                        <URadioGroup
+                            v-model="estado.tipo_servicio"
+                            :items="itemsTipo"
+                            variant="card"
+                            orientation="horizontal"
+                            indicator="hidden"
+                            class="w-full"
+                            :ui="{
+                                fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-4',
+                                item: 'items-start rounded-xl p-3 has-data-[state=checked]:bg-primary/5',
+                                wrapper: 'w-full items-start text-start',
+                                label: 'flex flex-col items-start gap-2',
+                                description: 'text-xs',
+                            }"
+                            data-prueba="alta-tipo-servicio"
+                        >
+                            <template #label="{ item }">
+                                <span
+                                    class="flex size-8 items-center justify-center rounded-lg"
+                                    :class="TIPOS_SERVICIO[item.value as TipoServicio].clasesIcono"
+                                >
+                                    <UIcon
+                                        :name="TIPOS_SERVICIO[item.value as TipoServicio].icono"
+                                        class="size-4"
+                                    />
+                                </span>
+                                <span class="font-semibold text-highlighted">{{ item.label }}</span>
+                            </template>
+                        </URadioGroup>
+                    </UFormField>
+
+                    <!-- 2 · Plan: solo los de ese tipo, con su precio. -->
+                    <div
+                        v-if="!estado.tipo_servicio"
+                        class="flex flex-col gap-1 rounded-xl border border-default p-3 opacity-60"
+                        aria-disabled="true"
+                        data-prueba="plan-sin-tipo"
+                    >
+                        <span class="text-sm font-medium text-highlighted">Plan</span>
+                        <span class="text-sm text-muted">Elige primero el tipo: los planes se filtran por él.</span>
+                    </div>
+                    <UFormField
+                        v-else
+                        name="plan_id"
+                        label="Plan"
+                        :hint="cargandoPlanes ? undefined : estado.tipo_servicio === 'iptv' ? 'solo los que ya están en Nodo' : `${itemsPlan.length} ${itemsPlan.length === 1 ? 'plan' : 'planes'} de ${nombreTipoEnPlanes(estado.tipo_servicio)}`"
+                        required
+                    >
+                        <div
+                            v-if="cargandoPlanes"
+                            class="flex flex-col gap-2"
+                        >
+                            <USkeleton
+                                v-for="n in 3"
+                                :key="n"
+                                class="h-14 w-full"
+                            />
+                        </div>
+                        <UEmpty
+                            v-else-if="!itemsPlan.length"
+                            icon="i-lucide-gauge"
+                            :title="`No hay planes de ${nombreTipoEnPlanes(estado.tipo_servicio)}`"
+                            description="Crea el plan en Red → Planes con este tipo de servicio, o elige otro tipo."
+                            variant="naked"
+                        />
+                        <URadioGroup
+                            v-else
+                            v-model="estado.plan_id"
+                            :items="itemsPlan"
+                            variant="card"
+                            class="w-full"
+                            :ui="{ fieldset: 'grid gap-2', item: 'rounded-xl has-data-[state=checked]:bg-primary/5', wrapper: 'flex-1' }"
+                            data-prueba="alta-planes"
+                        >
+                            <template #label="{ item }">
+                                <span class="flex items-baseline justify-between gap-3">
+                                    <span class="font-semibold text-highlighted">{{ item.label }}</span>
+                                    <span class="font-semibold tabular-nums text-highlighted">{{ item.precio }}</span>
+                                </span>
+                            </template>
+                            <template #description="{ item }">
+                                <span class="flex flex-col">
+                                    <span>{{ item.description }}</span>
+                                    <span v-if="item.partes">{{ item.partes }}</span>
+                                    <span
+                                        v-if="item.sinNodo"
+                                        class="flex items-center gap-1 text-warning"
+                                        data-prueba="plan-sin-nodo"
+                                    >
+                                        <UIcon
+                                            name="i-lucide-clock"
+                                            class="size-3.5"
+                                        />
+                                        Aún no está en Nodo: no se puede asignar
+                                    </span>
+                                </span>
+                            </template>
+                        </URadioGroup>
+                    </UFormField>
+
+                    <UAlert
+                        v-if="planSinSincronizar"
+                        color="warning"
+                        variant="subtle"
+                        icon="i-lucide-clock"
+                        title="Ese plan aún no está en Nodo"
+                        :description="problema?.detail ?? 'Sincroniza el plan con Nodo o elige otro.'"
+                        :actions="plan && puede('planes.ver') ? [{ label: 'Ir al plan', to: `/planes/${plan.id}`, color: 'neutral', variant: 'outline', trailingIcon: 'i-lucide-arrow-right' }] : []"
+                        data-prueba="plan-sin-sincronizar"
+                    />
+
+                    <!-- 3 · Acceso a la TV (IPTV y mixto con IPTV): propuestos, editables o «Generar». -->
+                    <section
+                        v-if="planConIptv"
+                        class="flex flex-col gap-4"
+                        data-prueba="alta-iptv"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-semibold text-highlighted">
+                                Acceso a la TV
+                            </h3>
+                            <span class="text-xs text-muted">lo usa la TV y la app</span>
+                        </div>
+                        <UFormField
+                            name="iptv_usuario"
+                            label="Usuario de TV"
+                            help="4 a 32: minúsculas, números, punto, guion o guion bajo. No se repite en Nodo."
+                            required
+                        >
+                            <div class="flex gap-2">
+                                <UInput
+                                    v-model="estado.iptv_usuario"
+                                    class="min-w-0 flex-1 font-mono"
+                                    autocomplete="off"
+                                    data-prueba="alta-iptv-usuario"
+                                    @blur="comprobarUsuarioIptv"
+                                />
+                                <UButton
+                                    label="Generar"
+                                    icon="i-lucide-dices"
+                                    color="neutral"
+                                    variant="outline"
+                                    :loading="generandoUsuario"
+                                    data-prueba="alta-iptv-generar-usuario"
+                                    @click="generarUsuarioIptv"
+                                />
+                            </div>
+                        </UFormField>
+                        <UFormField
+                            name="iptv_contrasena"
+                            label="Contraseña de TV"
+                            help="8 a 64 caracteres, sin espacios. Se guarda cifrada y viaja solo a Nodo."
+                            required
+                        >
+                            <div class="flex gap-2">
+                                <UInput
+                                    v-model="estado.iptv_contrasena"
+                                    class="min-w-0 flex-1 font-mono"
+                                    autocomplete="new-password"
+                                    data-prueba="alta-iptv-contrasena"
+                                />
+                                <UButton
+                                    label="Generar"
+                                    icon="i-lucide-dices"
+                                    color="neutral"
+                                    variant="outline"
+                                    data-prueba="alta-iptv-generar-contrasena"
+                                    @click="generarContrasenaIptv"
+                                />
+                            </div>
+                        </UFormField>
+                        <p class="text-xs text-muted">
+                            El decodificador no se escribe aquí: queda como equipo del cliente cuando Nodo avisa que se activó, o cuando el técnico lo registra en Iris.
+                        </p>
+                    </section>
+
+                    <!-- 3 · Cable: sin router ni IP; los televisores son informativos. -->
+                    <section
+                        v-if="esCable && estado.plan_id"
+                        class="flex flex-col gap-4"
+                        data-prueba="alta-cable"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-semibold text-highlighted">
+                                Instalación
+                            </h3>
+                            <UBadge
+                                label="Sin router"
+                                icon="i-lucide-tv"
+                                color="neutral"
+                                variant="soft"
+                                :class="['rounded-full', TIPOS_SERVICIO.cable.clases]"
+                            />
+                        </div>
+                        <UAlert
+                            color="neutral"
+                            variant="subtle"
+                            icon="i-lucide-info"
+                            description="Sin router ni IP: la señal de cable llega por la fibra. Se corta y se reconecta desde la ONU (SmartOLT); la ONU se asigna al instalar, en la tarjeta «Equipo»."
+                        />
+                    </section>
+
+                    <!-- 3 · Mixto: lo que incluye el paquete. -->
+                    <section
+                        v-if="estado.tipo_servicio === 'mixto' && plan"
+                        class="flex flex-col gap-2"
+                        data-prueba="alta-paquete"
+                    >
+                        <h3 class="text-sm font-semibold text-highlighted">
+                            Lo que incluye el paquete
+                        </h3>
+                        <ul class="flex flex-col divide-y divide-default">
+                            <li
+                                v-for="parte in partesPaquete"
+                                :key="parte.componente"
+                                class="flex items-center gap-3 py-2"
+                            >
+                                <TipoServicioBadge :tipo="parte.componente" />
+                                <span class="flex min-w-0 flex-1 flex-col">
+                                    <span class="text-sm font-semibold text-highlighted">{{ parte.titulo }}</span>
+                                    <span class="text-xs text-muted">{{ parte.detalle }}</span>
+                                </span>
+                            </li>
+                        </ul>
+                        <p class="text-xs text-muted">
+                            Un solo servicio y una sola factura. Si se atrasa, internet se limita y el cable y la TV se cortan juntos.
+                        </p>
+                    </section>
+
+                    <UFormField
+                        v-if="estado.plan_id && plan?.componentes?.includes('cable')"
+                        name="puntos"
+                        label="Televisores"
+                        help="Informativo, para el técnico."
+                    >
+                        <UInputNumber
+                            v-model="estado.puntos"
+                            :min="0"
+                            :max="999"
+                            placeholder="3"
+                            class="w-full sm:max-w-40"
+                            data-prueba="alta-puntos"
+                        />
+                    </UFormField>
+
+                    <!-- 3 · Conexión: el router donde está disponible el plan (no en cable). -->
+                    <UFormField
+                        v-if="estado.tipo_servicio && !esCable && estado.plan_id"
                         name="router_id"
                         label="Router"
-                        help="El router donde se conecta el cliente: define los planes, las redes y el tipo de conexión. Un router sin IP libres no se puede elegir."
+                        help="El router donde se conecta el cliente: define las redes y el tipo de conexión. Solo salen los routers donde está el plan; uno sin IP libres no se puede elegir."
                         required
                     >
                         <div
@@ -596,16 +1070,16 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                             />
                         </div>
                         <UEmpty
-                            v-else-if="!routers.length && !problemaCatalogo"
+                            v-else-if="!routersDelPlan.length && !problemaCatalogo"
                             icon="i-lucide-router"
-                            title="No hay routers activos"
-                            description="Registra un router en Red → Routers para poder dar de alta servicios."
+                            :title="routers.length ? 'El plan no está en ningún router activo' : 'No hay routers activos'"
+                            :description="routers.length ? 'Agrega el plan a un router en Red → Planes, o elige otro plan.' : 'Registra un router en Red → Routers para poder dar de alta servicios.'"
                             variant="naked"
                         />
                         <ServicioRouterSelector
                             v-else
                             v-model="estado.router_id"
-                            :routers="routers"
+                            :routers="routersDelPlan"
                             :zonas="zonas"
                             :zona-cliente-id="cliente?.zona_id ?? null"
                         />
@@ -622,40 +1096,6 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                             placeholder="Casa, Negocio…"
                             maxlength="60"
                             class="w-full"
-                        />
-                    </UFormField>
-
-                    <UFormField
-                        v-if="estado.router_id"
-                        name="plan_id"
-                        label="Plan"
-                        help="Solo aparecen los planes disponibles en el router elegido."
-                        required
-                    >
-                        <div
-                            v-if="cargandoRouter"
-                            class="flex flex-col gap-2"
-                        >
-                            <USkeleton
-                                v-for="n in 3"
-                                :key="n"
-                                class="h-14 w-full"
-                            />
-                        </div>
-                        <UEmpty
-                            v-else-if="!itemsPlan.length"
-                            icon="i-lucide-gauge"
-                            title="Este router no tiene planes disponibles"
-                            description="Agrega el plan al router en Red → Planes, o elige otro router."
-                            variant="naked"
-                        />
-                        <URadioGroup
-                            v-else
-                            v-model="estado.plan_id"
-                            :items="itemsPlan"
-                            variant="card"
-                            class="w-full"
-                            :ui="{ fieldset: 'grid gap-2' }"
                         />
                     </UFormField>
 
@@ -1208,8 +1648,8 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                     />
                     <section
                         v-for="grupo in [
-                            { id: 'conexion' as const, titulo: 'Conexión' },
-                            { id: 'red' as const, titulo: conPppoe ? 'Red y PPPoE' : 'Red y equipo' },
+                            { id: 'conexion' as const, titulo: 'Servicio' },
+                            ...(esCable ? [] : [{ id: 'red' as const, titulo: conPppoe ? 'Red y PPPoE' : 'Red y equipo' }]),
                             { id: 'instalacion' as const, titulo: 'Instalación y cobro' },
                         ]"
                         :key="grupo.id"
@@ -1238,26 +1678,47 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                                 :valor="cliente?.nombre"
                             />
                             <DatoFicha
-                                etiqueta="Router"
-                                :valor="router?.nombre"
-                            />
+                                etiqueta="Tipo de servicio"
+                                data-prueba="resumen-tipo"
+                            >
+                                <TipoServicioBadge
+                                    v-if="estado.tipo_servicio"
+                                    :tipo="estado.tipo_servicio"
+                                />
+                            </DatoFicha>
                             <DatoFicha
                                 etiqueta="Plan"
-                                :valor="plan ? `${plan.nombre} · ${velocidadPlan(plan.bajada_kbps, plan.subida_kbps)}` : null"
+                                :valor="plan ? `${plan.nombre} · ${detallePlan(plan)}` : null"
                             />
                             <DatoFicha
-                                etiqueta="Tipo de conexión"
-                                :valor="TIPOS_CONEXION[estado.tipo_conexion].etiqueta"
+                                v-if="estado.puntos !== null"
+                                etiqueta="Televisores"
+                                :valor="String(estado.puntos)"
                             />
+                            <template v-if="!esCable">
+                                <DatoFicha
+                                    etiqueta="Router"
+                                    :valor="router?.nombre"
+                                />
+                                <DatoFicha
+                                    etiqueta="Tipo de conexión"
+                                    :valor="TIPOS_CONEXION[estado.tipo_conexion].etiqueta"
+                                />
+                                <DatoFicha
+                                    etiqueta="IPv4"
+                                    :valor="textoIpv4"
+                                    :mono="modoIp === 'fija'"
+                                    data-prueba="resumen-ipv4"
+                                />
+                                <DatoFicha
+                                    etiqueta="IPv6"
+                                    :valor="textoIpv6"
+                                />
+                            </template>
                             <DatoFicha
-                                etiqueta="IPv4"
-                                :valor="textoIpv4"
-                                :mono="modoIp === 'fija'"
-                                data-prueba="resumen-ipv4"
-                            />
-                            <DatoFicha
-                                etiqueta="IPv6"
-                                :valor="textoIpv6"
+                                v-else
+                                etiqueta="Router"
+                                valor="Sin router: por la fibra (ONU)"
                             />
                             <DatoFicha
                                 v-if="variasEmpresas"
@@ -1411,6 +1872,11 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                 :disabled="enviando"
                 @click="emit('cancelar')"
             />
+
+            <span
+                class="hidden min-w-0 flex-1 truncate text-sm text-muted sm:block"
+                data-prueba="alta-linea-resumen"
+            >{{ lineaResumen }}</span>
 
             <div class="flex items-center gap-2">
                 <UButton
