@@ -143,10 +143,17 @@ describe('plan por router y direccionamiento del router', () => {
         await esperar(() => expect(plan.find('[data-implementacion="1"]').exists()).toBe(true))
         expect(plan.find('[data-implementacion="1"]').text()).toContain('profile argos-hogar')
         plan.unmount()
-        const router = await mountSuspended(PaginaRouter, { route: '/routers/1?pestana=pools' })
-        await esperar(() => expect(router.find('[data-pool="2"]').exists()).toBe(true))
-        expect(router.find('[data-prueba="redes-router"]').text()).toContain('100.64.10.0/24')
-        expect(router.find('[data-bloque="1"]').text()).toContain('Delegación · /56')
-        router.unmount()
+        // «Red e IPs» (tablero `Redes1216RouterRed`, 17 dic): IPv4 · IPv6 · Red de acceso son secciones
+        // de la misma tarjeta. El enlace viejo `?pestana=pools` abre la sección IPv6 con el bloque y sus pools.
+        const pools = await mountSuspended(PaginaRouter, { route: '/routers/1?pestana=pools' })
+        await esperar(() => expect(pools.find('[data-pool="2"]').exists()).toBe(true))
+        expect(pools.find('[data-bloque="1"]').text()).toContain('Delegación')
+        expect(pools.find('[data-prueba="entrega-pool-2"]').text()).toContain('un /56 por cliente')
+        pools.unmount()
+        // Sin sección pedida abre IPv4, con las redes del router.
+        const redes = await mountSuspended(PaginaRouter, { route: '/routers/1?pestana=red' })
+        await esperar(() => expect(redes.find('[data-prueba="lista-redes"]').exists()).toBe(true))
+        expect(redes.find('[data-prueba="lista-redes"]').text()).toContain('100.64.10.0/24')
+        redes.unmount()
     })
 })

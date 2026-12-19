@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Problem } from '@argosisp/contracts'
-import type { SelectItem, TableColumn, TabsItem } from '@nuxt/ui'
+import type { SelectItem } from '@nuxt/ui'
 
 /**
  * Direcciones IP (tablero RedIps, decisión 29 del PM): todas las redes de todos los routers en un
@@ -127,112 +127,116 @@ onMounted(cargar)
 const fallidos = computed(() => routers.value.filter(r => direcciones.value[r.id] === null))
 const nombreRouter = computed(() => new Map(routers.value.map(r => [r.id, r.nombre])))
 
-/** ¿Pública? Todo lo que no es privado (RFC 1918), CGNAT (100.64/10) ni enlace local. */
-function esPublica(cidr: string): boolean {
-    const [a = 0, b = 0] = (cidr.split('/')[0] ?? '').split('.').map(Number)
-    return !(a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || a === 127)
-}
-
 const TODOS = 'todos'
 const routerFiltro = ref<string>(TODOS)
-const orden = ref<'llenas' | 'nombre'>('llenas')
 const vista = ref<'ipv4' | 'ipv6' | 'fijas'>('ipv4')
+const filtro = ref<FiltroRedes>('todas')
 
-const redes = computed(() => routers.value
-    .filter(r => routerFiltro.value === TODOS || String(r.id) === routerFiltro.value)
-    .flatMap(r => direcciones.value[r.id]?.redes_ipv4 ?? [])
-    .sort((x, y) => (orden.value === 'llenas' ? y.ocupacion.porcentaje - x.ocupacion.porcentaje : x.cidr.localeCompare(y.cidr))))
+const routersVisibles = computed(() => routers.value.filter(r => routerFiltro.value === TODOS || String(r.id) === routerFiltro.value))
 
-const bloques = computed(() => routers.value
-    .filter(r => routerFiltro.value === TODOS || String(r.id) === routerFiltro.value)
+/** Redes agrupadas por router (tablero `Redes1216Direcciones`), más llenas primero dentro de cada uno. */
+const grupos = computed<GrupoRedes[]>(() => routersVisibles.value
+    .map(r => ({ id: r.id, nombre: r.nombre, redes: ordenarRedes((direcciones.value[r.id]?.redes_ipv4 ?? []).filter(red => pasaFiltro(red, filtro.value))) }))
+    .filter(g => g.redes.length))
+const redes = computed(() => grupos.value.flatMap(g => g.redes))
+const redesSinFiltro = computed(() => routersVisibles.value.flatMap(r => direcciones.value[r.id]?.redes_ipv4 ?? []))
+
+const bloques = computed(() => routersVisibles.value
     .flatMap(r => (direcciones.value[r.id]?.bloques_ipv6 ?? []).map(b => ({ ...b, router_id: r.id }))))
 
 const todasRedes = computed(() => routers.value.flatMap(r => direcciones.value[r.id]?.redes_ipv4 ?? []))
 const contadores = computed(() => {
-    const privadas = todasRedes.value.filter(r => !esPublica(r.cidr))
-    const publicas = todasRedes.value.filter(r => esPublica(r.cidr))
-    const suma = (lista: RedIpv4[], campo: 'asignadas' | 'total' | 'libres') => lista.reduce((t, r) => t + r.ocupacion[campo], 0)
-    const pools = routers.value.flatMap(r => direcciones.value[r.id]?.bloques_ipv6.flatMap(b => b.pools) ?? [])
+    // Las de gestión (equipos propios) no cuentan en las cifras de clientes.
+    const privadas = resumenIpv4(todasRedes.value.filter(r => tipoRed(r) === 'clientes'))
+    const publicasLista = todasRedes.value.filter(r => tipoRed(r) === 'publica')
+    const publicas = resumenIpv4(publicasLista)
+    const leidos = routers.value.map(r => direcciones.value[r.id]).filter((d): d is DireccionamientoRouter => Boolean(d))
+    const conIpv6 = leidos.filter(d => d.planes.some(p => p.ipv6 !== null))
+    const listos = conIpv6.filter(d => d.bloques_ipv6.length && !agruparAvisoIpv6(d.planes))
     return {
-        privadas: { asignadas: suma(privadas, 'asignadas'), total: suma(privadas, 'total') },
-        publicas: { asignadas: suma(publicas, 'asignadas'), total: suma(publicas, 'total'), libres: suma(publicas, 'libres') },
-        llenas: todasRedes.value.filter(r => r.ocupacion.porcentaje >= UMBRAL_RED_LLENA),
-        pools: pools.length,
+        privadas,
+        publicas: { ...publicas, libres: publicasLista.reduce((t, r) => t + r.ocupacion.libres, 0) },
+        ipv6: { listos: listos.length, routers: conIpv6.length },
     }
 })
 
-function porcentaje(asignadas: number, total: number): string {
-    return total ? `${Math.round((asignadas / total) * 100)} %` : '—'
-}
+const pestanas = computed<PestanaItem[]>(() => [
+    { label: 'IPv4', value: 'ipv4', icon: 'i-lucide-network', contador: cargando.value ? null : redesSinFiltro.value.length },
+    { label: 'IPv6', value: 'ipv6', icon: 'i-lucide-globe', contador: cargando.value ? null : bloques.value.length },
+    { label: 'IPs fijas y públicas', value: 'fijas', icon: 'i-lucide-map-pin' },
+])
 
-const pestanas = computed<TabsItem[]>(() => [
-    { label: 'IPv4', value: 'ipv4', badge: { label: String(redes.value.length), color: 'neutral', variant: 'soft' } },
-    { label: 'IPv6', value: 'ipv6', badge: { label: String(bloques.value.length), color: 'neutral', variant: 'soft' } },
-    { label: 'IPs fijas y públicas', value: 'fijas' },
+const filtros = computed<PestanaItem[]>(() => [
+    { label: `Todas · ${redesSinFiltro.value.length}`, value: 'todas' },
+    { label: `Llenas · ${redesSinFiltro.value.filter(r => pasaFiltro(r, 'llenas')).length}`, value: 'llenas' },
+    { label: `Públicas · ${redesSinFiltro.value.filter(r => pasaFiltro(r, 'publicas')).length}`, value: 'publicas' },
+    { label: `Gestión · ${redesSinFiltro.value.filter(r => pasaFiltro(r, 'gestion')).length}`, value: 'gestion' },
 ])
 
 const itemsRouter = computed<SelectItem[]>(() => [{ label: 'Todos los routers', value: TODOS }, ...routers.value.map(r => ({ label: r.nombre, value: String(r.id) }))])
-const itemsOrden: SelectItem[] = [
-    { label: 'Más llenas primero', value: 'llenas' },
-    { label: 'Por dirección', value: 'nombre' },
-]
 
-const columnas: TableColumn<RedIpv4>[] = [
-    { accessorKey: 'cidr', header: 'Red' },
-    { id: 'router', header: 'Router', meta: SOLO_ANCHO },
-    { accessorKey: 'tipo', header: 'Tipo', meta: SOLO_ESCRITORIO },
-    { id: 'ocupacion', header: 'Ocupación', meta: { class: { td: 'min-w-36' } } },
-]
+/** Planes de cada router que toman IP de sus redes (para «Planes que la usan»). */
+function planesDe(routerId: number): string[] | null {
+    const d = direcciones.value[routerId]
+    return d ? d.planes.filter(p => p.ipv4.origen === 'redes').map(p => p.nombre) : null
+}
 
-const elegida = shallowRef<RedIpv4 | null>(null)
-const detalleAbierto = ref(false)
-/** `?red=<id>`: la red que se abre (enlace «Ver …» del aviso de red repetida en `RedIpv4Modal`). */
+/* Vista rápida: al lado en pantalla ancha; a pantalla completa en el teléfono. */
+const elegidaId = ref<number | null>(null)
+const elegida = computed(() => todasRedes.value.find(r => r.id === elegidaId.value) ?? null)
+const rapidaMovil = ref(false)
+/** `?red=<id>`: la red que se abre (enlace «Abrir» del aviso de red repetida en `RedIpv4Panel`). */
 const redPedida = computed(() => Number(route.query.red) || null)
 let redAplicada: number | null = null
 watch([redes, redPedida], ([lista, pedida]) => {
-    const red = pedida !== null && pedida !== redAplicada ? lista.find(r => r.id === pedida) : undefined
+    const red = pedida !== null && pedida !== redAplicada ? todasRedes.value.find(r => r.id === pedida) : undefined
     if (red) {
         redAplicada = pedida
-        elegida.value = red
-        detalleAbierto.value = !esPantallaAncha()
+        elegidaId.value = red.id
+        rapidaMovil.value = !esPantallaAncha()
         return
     }
-    if (!elegida.value || !lista.some(r => r.id === elegida.value?.id)) {
-        elegida.value = lista[0] ?? null
+    if (elegidaId.value === null && esPantallaAncha()) {
+        elegidaId.value = lista[0]?.id ?? null
     }
 })
-function elegir(_evento: Event, fila: { original: RedIpv4 }) {
-    elegida.value = fila.original
-    // En pantalla ancha el detalle ya está al lado; abrir el panel móvil dejaría su fondo encendido.
-    detalleAbierto.value = !esPantallaAncha()
+function elegir(red: RedIpv4) {
+    elegidaId.value = red.id
+    rapidaMovil.value = !esPantallaAncha()
 }
 
-/* Agregar o editar una red (`RedIpv4Modal`, `redes.crear` / `redes.editar`). */
-const modalAbierto = ref(false)
-const modalRed = shallowRef<RedIpv4 | null>(null)
-const routerParaAgregar = ref<string>('')
-const elegirRouterAbierto = ref(false)
+/* Agregar o editar una red (panel lateral, `redes.crear` / `redes.editar`): el router es su primer campo. */
+const panelAbierto = ref(false)
+const panelRed = shallowRef<RedIpv4 | null>(null)
 
 function editar(red: RedIpv4) {
     if (!puede('redes.editar')) {
         return
     }
-    modalRed.value = red
-    modalAbierto.value = true
+    rapidaMovil.value = false
+    panelRed.value = red
+    panelAbierto.value = true
 }
 
 function agregar() {
-    modalRed.value = null
-    if (routers.value.length === 1) {
-        routerParaAgregar.value = String(routers.value[0]!.id)
-        modalAbierto.value = true
-        return
-    }
-    routerParaAgregar.value = routerFiltro.value !== TODOS ? routerFiltro.value : ''
-    elegirRouterAbierto.value = true
+    panelRed.value = null
+    panelAbierto.value = true
 }
 
-const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(routerParaAgregar.value) || null))
+async function alGuardar(red: RedIpv4) {
+    await cargar()
+    elegidaId.value = red.id
+}
+
+/* Mover una red a otro router. */
+const migrarAbierto = ref(false)
+const migrarRed = shallowRef<RedIpv4 | null>(null)
+function mover(red: RedIpv4) {
+    rapidaMovil.value = false
+    migrarRed.value = red
+    migrarAbierto.value = true
+}
+const acompanantes = computed(() => (migrarRed.value && puede('ipv6.migrar') ? (direcciones.value[migrarRed.value.router_id]?.bloques_ipv6 ?? []) : []))
 </script>
 
 <template>
@@ -240,7 +244,7 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
         id="direcciones-ip"
         titulo="Direcciones IP"
         icono="i-lucide-network"
-        descripcion="Todas las redes de todos los routers en un solo lugar"
+        descripcion="Todas las redes de todos los routers, agrupadas por router"
     >
         <div class="flex flex-col gap-4">
             <!-- ¿De quién es? (un solo campo destacado). -->
@@ -258,7 +262,7 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
                     <UInput
                         v-model="consulta"
                         icon="i-lucide-search"
-                        placeholder="Escribe una IP…"
+                        placeholder="Escribe una IP o un prefijo: te dice de quién es…"
                         aria-label="IP o prefijo a buscar"
                         size="xl"
                         class="w-full font-mono lg:flex-1"
@@ -291,13 +295,6 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
                         />
                     </div>
                 </UForm>
-                <p class="flex items-start gap-1.5 text-xs text-muted">
-                    <UIcon
-                        name="i-lucide-info"
-                        class="mt-0.5 size-3.5 shrink-0"
-                    />
-                    Escribe una IPv4, una IPv6 o un prefijo. Sirve para reclamos y requerimientos: te dice el cliente, su servicio y desde cuándo.
-                </p>
 
                 <SeccionSinApi
                     v-if="fecha === 'otra' && buscado"
@@ -345,303 +342,302 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
                 </div>
             </section>
 
-            <div
-                class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5"
-                data-prueba="contadores-ips"
-            >
-                <TarjetaDato
-                    etiqueta="IPv4 privadas"
-                    icono="i-lucide-network"
-                    :valor="cargando ? null : formatearEntero(contadores.privadas.asignadas)"
-                    :detalle="`de ${formatearEntero(contadores.privadas.total)} · ${porcentaje(contadores.privadas.asignadas, contadores.privadas.total)}`"
-                    :problema="problema"
-                    @reintentar="cargar"
-                />
-                <TarjetaDato
-                    etiqueta="IPv4 públicas"
-                    icono="i-lucide-globe"
-                    tono="tono-2"
-                    :valor="cargando ? null : formatearEntero(contadores.publicas.asignadas)"
-                    :detalle="`de ${formatearEntero(contadores.publicas.total)} · ${formatearEntero(contadores.publicas.libres)} libres`"
-                    :problema="problema"
-                    @reintentar="cargar"
-                />
-                <TarjetaDato
-                    etiqueta="Redes casi llenas"
-                    icono="i-lucide-triangle-alert"
-                    tono="tono-aviso"
-                    :valor="cargando ? null : String(contadores.llenas.length)"
-                    :detalle="contadores.llenas[0] ? `${contadores.llenas[0].cidr} al ${Math.round(contadores.llenas[0].ocupacion.porcentaje)} %` : `Ninguna arriba de ${UMBRAL_RED_LLENA} %`"
-                    :problema="problema"
-                    @reintentar="cargar"
-                />
-                <TarjetaDato
-                    v-if="puede('servicios.ver')"
-                    etiqueta="IP pública pendiente"
-                    icono="i-lucide-globe-lock"
-                    tono="tono-aviso"
-                    :valor="ipPendiente === null ? null : formatearEntero(ipPendiente.total)"
-                    :detalle="ipPendiente?.total ? `Desde ${formatearFechaCorta(ipPendiente.desde)} · conservan la IP del router anterior` : 'Ninguna'"
-                    :problema="problemaIpPendiente"
-                    data-prueba="contador-ip-publica-pendiente"
-                    @reintentar="cargarIpPendiente"
-                >
-                    <template
-                        v-if="ipPendiente?.total"
-                        #accion
-                    >
-                        <UButton
-                            label="Ver"
-                            variant="link"
-                            size="xs"
-                            class="self-start px-0"
-                            to="/servicios?ip_publica=1"
-                            data-prueba="ver-ip-publica-pendiente"
-                        />
-                    </template>
-                </TarjetaDato>
-                <TarjetaDato
-                    etiqueta="Pools IPv6"
-                    icono="i-lucide-globe"
-                    tono="tono-exito"
-                    :valor="cargando ? null : String(contadores.pools)"
-                    :detalle="`en ${bloques.length} bloques`"
-                    :problema="problema"
-                    @reintentar="cargar"
-                />
-            </div>
-
-            <UAlert
-                v-if="fallidos.length"
-                color="warning"
-                variant="subtle"
-                icon="i-lucide-triangle-alert"
-                :title="`No se pudieron leer las redes de ${fallidos.map(r => r.nombre).join(', ')}`"
-                description="Las cifras de arriba no las incluyen."
-                :actions="[{ label: 'Reintentar', icon: 'i-lucide-refresh-cw', color: 'warning', variant: 'outline', onClick: () => void cargar() }]"
-            />
-
-            <div class="surface-card grid min-w-0 overflow-hidden rounded-2xl xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-                <div class="flex min-w-0 flex-col">
-                    <div class="flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
-                        <Pestanas
-                            v-model="vista"
-                            :items="pestanas"
-                            etiqueta="Ver direcciones"
-                            data-prueba="pestanas-ips"
-                        />
-                        <div class="flex flex-wrap gap-2">
-                            <USelect
-                                v-model="routerFiltro"
-                                :items="itemsRouter"
-                                icon="i-lucide-router"
-                                aria-label="Filtrar por router"
-                                class="w-48"
-                            />
-                            <USelect
-                                v-if="vista === 'ipv4'"
-                                v-model="orden"
-                                :items="itemsOrden"
-                                aria-label="Ordenar"
-                                class="w-48"
-                            />
-                        </div>
-                    </div>
-
-                    <ProblemaAlerta
-                        v-if="problema"
-                        :problema="problema"
-                        :reintentar="cargar"
-                        :reintentando="cargando"
-                        class="mx-3 mb-3 sm:mx-4"
+            <div class="surface-card flex min-w-0 flex-col gap-3 overflow-hidden rounded-isla p-3 sm:p-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <Pestanas
+                        v-model="vista"
+                        :items="pestanas"
+                        etiqueta="Ver direcciones"
+                        data-prueba="pestanas-ips"
                     />
-                    <UTable
-                        v-else-if="vista === 'ipv4'"
-                        :data="redes"
-                        :columns="columnas"
-                        :loading="cargando"
-                        :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-2.5', tr: 'cursor-pointer' }"
-                        data-prueba="tabla-redes"
-                        @select="elegir"
-                    >
-                        <template #cidr-cell="{ row }">
-                            <div
-                                class="flex min-w-0 flex-col"
-                                :class="elegida?.id === row.original.id ? 'xl:border-s-2 xl:border-primary xl:ps-2' : ''"
-                            >
-                                <span class="flex items-center gap-1.5">
-                                    <span class="font-mono text-sm font-semibold text-highlighted">{{ row.original.cidr }}</span>
-                                    <UBadge
-                                        v-if="esPublica(row.original.cidr)"
-                                        label="pública"
-                                        color="secondary"
-                                        variant="soft"
-                                        size="sm"
-                                    />
-                                </span>
-                                <span class="text-xs text-muted">{{ row.original.nombre ?? '—' }}<span class="sm:hidden"> · {{ nombreRouter.get(row.original.router_id) }}</span></span>
-                            </div>
-                        </template>
-                        <template #router-cell="{ row }">
-                            <span class="text-sm">{{ nombreRouter.get(row.original.router_id) ?? `Router ${row.original.router_id}` }}</span>
-                        </template>
-                        <template #tipo-cell="{ row }">
-                            <UBadge
-                                :label="row.original.tipo === 'pool' ? 'Pool' : 'Estático'"
-                                color="neutral"
-                                variant="soft"
-                                size="sm"
-                                class="rounded-full"
-                            />
-                        </template>
-                        <template #ocupacion-cell="{ row }">
-                            <RedOcupacion
-                                :porcentaje="row.original.ocupacion.porcentaje"
-                                :detalle="`${formatearEntero(row.original.ocupacion.libres)} libres`"
-                            />
-                        </template>
-                        <template #empty>
-                            <UEmpty
-                                icon="i-lucide-network"
-                                title="Sin redes IPv4"
-                                description="Agrega la primera en la ficha de un router, pestaña «Red e IPs»."
-                                variant="naked"
-                            />
-                        </template>
-                    </UTable>
-                    <ul
-                        v-else-if="vista === 'ipv6'"
-                        class="flex flex-col"
-                        data-prueba="lista-ipv6"
-                    >
-                        <li
-                            v-for="bloque in bloques"
-                            :key="bloque.id"
-                            class="flex flex-col gap-2 border-t border-(--ax-borde) px-3 py-3 sm:px-4"
-                        >
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <span class="font-mono text-sm font-semibold text-highlighted">{{ bloque.prefijo }}</span>
-                                <span class="text-xs text-muted">{{ nombreRouter.get(bloque.router_id) }}{{ bloque.proveedor ? ` · ${bloque.proveedor}` : '' }}</span>
-                            </div>
-                            <div
-                                v-for="pool in bloque.pools"
-                                :key="pool.id"
-                                class="grid grid-cols-[minmax(0,1fr)_minmax(0,10rem)] items-center gap-3"
-                            >
-                                <span class="truncate font-mono text-xs text-default">{{ pool.prefijo }} · {{ pool.tipo === 'enlace' ? 'enlace' : 'delegación' }} /{{ pool.tamano_entrega }}</span>
-                                <RedOcupacion
-                                    :porcentaje="pool.ocupacion.porcentaje"
-                                    :detalle="`${formatearEntero(pool.ocupacion.asignadas)} / ${formatearEntero(pool.ocupacion.total)}`"
-                                />
-                            </div>
-                        </li>
-                        <li
-                            v-if="!bloques.length"
-                            class="p-4"
-                        >
-                            <UEmpty
-                                icon="i-lucide-globe"
-                                title="Sin bloques IPv6"
-                                variant="naked"
-                            />
-                        </li>
-                    </ul>
-                    <div
-                        v-else
-                        class="p-4"
-                    >
-                        <SeccionSinApi
-                            titulo="IPs fijas y públicas: no disponible todavía"
-                            descripcion="La IP pública como adicional cobrado (se libera al quitarla o al retirar el servicio) y la lista de IPs fijas asignadas están en construcción en la API. Las redes estáticas y públicas ya se ven en la pestaña IPv4."
-                            icono="i-lucide-globe"
-                        />
-                    </div>
-
-                    <div class="mt-auto flex items-center justify-between gap-2 border-t border-(--ax-borde) px-3 py-2.5 text-xs text-muted sm:px-4">
-                        <span>{{ redes.length }} redes · {{ routers.length }} routers</span>
-                        <UButton
-                            v-if="puede('redes.crear') && routers.length"
-                            label="Agregar red"
-                            :icon="ICONOS.crear"
-                            color="neutral"
-                            variant="outline"
-                            size="sm"
-                            class="rounded-full"
-                            data-prueba="agregar-red"
-                            @click="agregar"
-                        />
-                    </div>
+                    <span class="flex-1" />
+                    <USelect
+                        v-model="routerFiltro"
+                        :items="itemsRouter"
+                        icon="i-lucide-router"
+                        aria-label="Filtrar por router"
+                        class="w-48 rounded-full"
+                        data-prueba="filtro-router"
+                    />
+                    <UButton
+                        v-if="puede('redes.crear') && routers.length"
+                        label="Agregar red"
+                        :icon="ICONOS.crear"
+                        class="rounded-full"
+                        data-prueba="agregar-red"
+                        @click="agregar"
+                    />
                 </div>
 
-                <!-- Detalle de la red elegida (escritorio). -->
-                <aside
-                    v-if="elegida && vista === 'ipv4'"
-                    class="hidden flex-col gap-3 border-s border-(--ax-borde) p-4 xl:flex"
-                    aria-label="Detalle de la red"
-                    data-prueba="detalle-red"
+                <UAlert
+                    v-if="!puede('redes.crear')"
+                    color="neutral"
+                    variant="subtle"
+                    icon="i-lucide-eye"
+                    title="Solo puedes ver."
+                    description="Agregar redes necesita el permiso «redes.crear»."
+                    :ui="{ root: 'border-s-4 border-s-(--ui-text-muted)' }"
+                    data-prueba="ips-solo-lectura"
+                />
+
+                <ProblemaAlerta
+                    v-if="problema"
+                    :problema="problema"
+                    :reintentar="cargar"
+                    :reintentando="cargando"
+                />
+                <UAlert
+                    v-else-if="fallidos.length"
+                    color="error"
+                    variant="subtle"
+                    icon="i-lucide-circle-x"
+                    :title="`No se pudieron leer las redes de ${unirY(fallidos.map(r => r.nombre))}.`"
+                    :description="fallidos.length < routers.length ? `Las cifras no se muestran hasta leer todas. Las de ${unirY(routers.filter(r => direcciones[r.id]).map(r => r.nombre))} sí se leyeron.` : 'Las cifras no se muestran hasta leerlas.'"
+                    :actions="[{ label: 'Reintentar', icon: 'i-lucide-refresh-cw', color: 'neutral', variant: 'outline', loading: cargando, onClick: () => void cargar() }]"
+                    :ui="{ root: 'border-s-4 border-s-error' }"
+                    data-prueba="ips-error-routers"
+                />
+                <div
+                    v-else-if="!cargando"
+                    class="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
+                    data-prueba="contadores-ips"
                 >
-                    <RedIpv4Detalle
-                        :red="elegida"
-                        :router-nombre="nombreRouter.get(elegida.router_id) ?? null"
-                        @editar="editar(elegida)"
+                    <ContaKpi
+                        titulo="IPv4 privadas"
+                        icono="i-lucide-network"
+                        :valor="formatearEntero(contadores.privadas.usadas)"
+                        :detalle="`de ${formatearEntero(contadores.privadas.total)} usadas`"
                     />
-                </aside>
+                    <ContaKpi
+                        titulo="IPv4 públicas"
+                        icono="i-lucide-globe"
+                        :valor="formatearEntero(contadores.publicas.usadas)"
+                        :detalle="`de ${formatearEntero(contadores.publicas.total)} · ${formatearEntero(contadores.publicas.libres)} libres`"
+                    />
+                    <div
+                        v-if="puede('servicios.ver')"
+                        class="flex min-w-0 flex-col gap-0.5 rounded-xl bg-(--ax-panel) px-3.5 py-2.5"
+                        data-prueba="contador-ip-publica-pendiente"
+                    >
+                        <span class="flex items-center gap-1.5 text-xs text-muted">
+                            <UIcon
+                                name="i-lucide-triangle-alert"
+                                class="size-3.5"
+                            />IP pública pendiente
+                        </span>
+                        <template v-if="problemaIpPendiente">
+                            <span class="text-sm text-muted">No se pudo leer</span>
+                            <UButton
+                                label="Reintentar"
+                                variant="link"
+                                size="xs"
+                                class="self-start px-0"
+                                @click="cargarIpPendiente"
+                            />
+                        </template>
+                        <USkeleton
+                            v-else-if="!ipPendiente"
+                            class="h-7 w-12"
+                        />
+                        <span
+                            v-else
+                            class="flex items-baseline gap-2"
+                        >
+                            <b class="text-xl font-bold text-highlighted tabular-nums sm:text-2xl">{{ formatearEntero(ipPendiente.total) }}</b>
+                            <UButton
+                                v-if="ipPendiente.total"
+                                label="Ver"
+                                variant="link"
+                                size="xs"
+                                class="px-0"
+                                to="/servicios?ip_publica=1"
+                                data-prueba="ver-ip-publica-pendiente"
+                            />
+                        </span>
+                    </div>
+                    <ContaKpi
+                        titulo="IPv6"
+                        icono="i-lucide-globe"
+                        :valor="String(contadores.ipv6.listos)"
+                        :detalle="`de ${contadores.ipv6.routers} ${contadores.ipv6.routers === 1 ? 'router' : 'routers'} listo`"
+                    />
+                </div>
+
+                <template v-if="!problema && vista === 'ipv4'">
+                    <div
+                        v-if="redesSinFiltro.length"
+                        class="flex flex-wrap items-center gap-2"
+                    >
+                        <Pestanas
+                            v-model="filtro"
+                            :items="filtros"
+                            etiqueta="Filtrar redes"
+                            data-prueba="filtro-redes"
+                        />
+                        <span class="flex-1" />
+                        <span class="hidden text-xs text-muted sm:inline">Agrupadas por router · más llenas primero</span>
+                    </div>
+                    <div
+                        class="-mx-3 grid min-w-0 border-t border-(--ax-borde) sm:-mx-4"
+                        :class="elegida ? 'xl:grid-cols-[minmax(0,1fr)_23rem]' : ''"
+                    >
+                        <div class="min-w-0">
+                            <div
+                                v-if="cargando"
+                                class="flex flex-col gap-3 p-4"
+                                aria-busy="true"
+                            >
+                                <USkeleton
+                                    v-for="n in 8"
+                                    :key="n"
+                                    class="h-6 w-full"
+                                />
+                            </div>
+                            <UEmpty
+                                v-else-if="!redesSinFiltro.length"
+                                icon="i-lucide-network"
+                                title="Todavía no hay redes"
+                                description="Las redes se agregan por router. Elige uno y escribe la red: la calculadora rellena el resto."
+                                variant="naked"
+                                class="py-16"
+                                :actions="puede('redes.crear') && routers.length ? [{ label: 'Agregar red', icon: 'i-lucide-plus', class: 'rounded-full', onClick: agregar }] : undefined"
+                                data-prueba="ips-vacio"
+                            />
+                            <UEmpty
+                                v-else-if="!grupos.length"
+                                icon="i-lucide-filter"
+                                title="Ninguna red con ese filtro"
+                                variant="naked"
+                                class="py-10"
+                            />
+                            <RedesIpv4Lista
+                                v-else
+                                :grupos="grupos"
+                                agrupada
+                                :elegida-id="elegidaId"
+                                @elegir="elegir"
+                                @editar="editar"
+                                @mover="mover"
+                            />
+                        </div>
+                        <aside
+                            v-if="elegida"
+                            class="hidden min-h-0 border-s border-(--ax-borde) xl:flex"
+                            aria-label="Vista rápida de la red"
+                            data-prueba="detalle-red"
+                        >
+                            <RedIpv4Rapida
+                                :red="elegida"
+                                :router-nombre="nombreRouter.get(elegida.router_id) ?? null"
+                                :planes="planesDe(elegida.router_id)"
+                                @editar="editar(elegida)"
+                                @mover="mover(elegida)"
+                                @cerrar="elegidaId = null"
+                            />
+                        </aside>
+                    </div>
+                </template>
+                <ul
+                    v-else-if="!problema && vista === 'ipv6'"
+                    class="-mx-3 flex flex-col sm:-mx-4"
+                    data-prueba="lista-ipv6"
+                >
+                    <li
+                        v-for="bloque in bloques"
+                        :key="bloque.id"
+                        class="flex flex-col gap-2 border-t border-(--ax-borde) px-3 py-3 sm:px-4"
+                    >
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-mono text-sm font-semibold text-highlighted">{{ bloque.prefijo }}</span>
+                            <span class="text-xs text-muted">{{ nombreRouter.get(bloque.router_id) }}{{ bloque.proveedor ? ` · ${bloque.proveedor}` : '' }}</span>
+                        </div>
+                        <div
+                            v-for="pool in bloque.pools"
+                            :key="pool.id"
+                            class="grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)] items-center gap-3"
+                        >
+                            <span class="truncate font-mono text-xs text-default">{{ pool.prefijo }} · {{ pool.tipo === 'enlace' ? 'enlace' : 'delegación' }} /{{ pool.tamano_entrega }}</span>
+                            <RedUso :ocupacion="pool.ocupacion" />
+                        </div>
+                    </li>
+                    <li
+                        v-if="!bloques.length"
+                        class="p-4"
+                    >
+                        <UEmpty
+                            icon="i-lucide-globe"
+                            title="Sin bloques IPv6"
+                            description="Se agregan en la ficha de cada router, sección IPv6."
+                            variant="naked"
+                        />
+                    </li>
+                </ul>
+                <SeccionSinApi
+                    v-else-if="!problema"
+                    titulo="IPs fijas y públicas: no disponible todavía"
+                    descripcion="La IP pública como adicional cobrado (se libera al quitarla o al retirar el servicio) y la lista de IPs fijas asignadas están en construcción en la API. Las redes estáticas y públicas ya se ven en la pestaña IPv4."
+                    icono="i-lucide-globe"
+                />
             </div>
         </div>
 
         <USlideover
             v-if="elegida"
-            v-model:open="detalleAbierto"
+            v-model:open="rapidaMovil"
             :title="elegida.cidr"
-            :description="nombreRouter.get(elegida.router_id)"
+            :description="[elegida.nombre, nombreRouter.get(elegida.router_id)].filter(Boolean).join(' · ')"
             class="xl:hidden"
+            :ui="{ content: 'max-w-none sm:max-w-md', title: 'font-mono', footer: 'gap-2' }"
+            data-prueba="rapida-movil"
         >
             <template #body>
-                <RedIpv4Detalle
+                <RedIpv4Rapida
                     :red="elegida"
                     :router-nombre="nombreRouter.get(elegida.router_id) ?? null"
-                    @editar="editar(elegida)"
+                    :planes="planesDe(elegida.router_id)"
+                    sin-cabecera
+                />
+            </template>
+            <template
+                v-if="puede('redes.editar') || puede('redes.migrar')"
+                #footer
+            >
+                <UButton
+                    v-if="puede('redes.editar')"
+                    label="Editar"
+                    :icon="ICONOS.editar"
+                    color="neutral"
+                    variant="outline"
+                    class="rounded-full"
+                    @click="editar(elegida)"
+                />
+                <UButton
+                    v-if="puede('redes.migrar')"
+                    label="Mover"
+                    icon="i-lucide-arrow-right-left"
+                    color="neutral"
+                    variant="outline"
+                    class="rounded-full"
+                    @click="mover(elegida)"
                 />
             </template>
         </USlideover>
 
-        <UModal
-            v-model:open="elegirRouterAbierto"
-            title="Agregar red"
-            description="¿En qué router va la red?"
-        >
-            <template #body>
-                <USelect
-                    v-model="routerParaAgregar"
-                    :items="routers.map(r => ({ label: r.nombre, value: String(r.id) }))"
-                    placeholder="Elige el router"
-                    aria-label="Router de la red"
-                    class="w-full"
-                />
-            </template>
-            <template #footer>
-                <div class="flex w-full justify-end gap-2">
-                    <UButton
-                        label="Cancelar"
-                        color="neutral"
-                        variant="ghost"
-                        @click="elegirRouterAbierto = false"
-                    />
-                    <UButton
-                        label="Seguir"
-                        :disabled="!routerParaAgregar"
-                        @click="elegirRouterAbierto = false; modalAbierto = true"
-                    />
-                </div>
-            </template>
-        </UModal>
-
-        <RedIpv4Modal
-            v-if="routerDelModal"
-            v-model:open="modalAbierto"
-            :router-id="routerDelModal"
-            :red="modalRed"
-            @guardado="cargar"
+        <RedIpv4Panel
+            v-model:open="panelAbierto"
+            :router-id="panelRed ? panelRed.router_id : (routerFiltro !== TODOS ? Number(routerFiltro) : (routers.length === 1 ? routers[0]!.id : null))"
+            :router-nombre="panelRed ? nombreRouter.get(panelRed.router_id) ?? null : null"
+            :routers="routers"
+            :red="panelRed"
+            @guardado="alGuardar"
+        />
+        <PoolMigrarModal
+            v-if="migrarRed"
+            v-model:open="migrarAbierto"
+            tipo="red"
+            :entidad="migrarRed"
+            :acompanantes="acompanantes"
+            @migrado="cargar"
         />
     </PanelPagina>
 </template>

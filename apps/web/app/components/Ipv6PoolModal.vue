@@ -15,9 +15,14 @@ const props = withDefaults(defineProps<{
     /** Los pools del bloque (para sugerir uno libre). */
     pools?: Ipv6Pool[]
     pool?: Ipv6Pool | null
+    /** Al agregar desde el aviso de IPv6 («Agregar pool /64»): el tipo y el tamaño que faltan. */
+    tipoInicial?: Ipv6Pool['tipo'] | null
+    tamanoInicial?: Ipv6Pool['tamano_entrega'] | null
 }>(), {
     pools: () => [],
     pool: null,
+    tipoInicial: null,
+    tamanoInicial: null,
 })
 
 const abierto = defineModel<boolean>('open', { default: false })
@@ -57,8 +62,8 @@ function reiniciar(pool: Ipv6Pool | null) {
     actual.value = pool
     Object.assign(estado, {
         prefijo: pool?.prefijo ?? '',
-        tipo: pool?.tipo ?? 'delegacion',
-        tamano_entrega: pool?.tamano_entrega ?? 56,
+        tipo: pool?.tipo ?? props.tipoInicial ?? 'delegacion',
+        tamano_entrega: pool?.tamano_entrega ?? props.tamanoInicial ?? (props.tipoInicial === 'enlace' ? 64 : 56),
         nombre: pool?.nombre ?? '',
         nombre_en_router: pool?.nombre_en_router ?? '',
     })

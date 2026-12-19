@@ -68,12 +68,22 @@ export function calcularRedIpv4(texto: string): CalculoRedIpv4 {
 /** Campos del formulario que llena la calculadora. */
 export type CampoCalculado = 'gateway' | 'rango_inicio' | 'rango_fin'
 
-/** Valores que la calculadora propone para cada campo (`''` si no hay ninguno). */
-export function valoresCalculados(calculo: CalculoRedIpv4): Record<CampoCalculado, string> {
+/**
+ * Valores que la calculadora propone para cada campo (`''` si no hay ninguno). `reserva`: «Dejar IPs
+ * al inicio para equipos» (decisión del PM, 17 dic): la primera IP del rango se corre esas IPs, sin
+ * pasar de la última.
+ */
+export function valoresCalculados(calculo: CalculoRedIpv4, reserva = 0): Record<CampoCalculado, string> {
     if (calculo.estado !== 'ok') {
         return { gateway: '', rango_inicio: '', rango_fin: '' }
     }
-    return { gateway: calculo.gateway, rango_inicio: calculo.primera ?? '', rango_fin: calculo.ultima ?? '' }
+    let primera = calculo.primera
+    if (primera !== null && calculo.ultima !== null && reserva > 0) {
+        const desde = ipv4ANumero(primera) ?? 0
+        const hasta = ipv4ANumero(calculo.ultima) ?? desde
+        primera = numeroAIpv4(Math.min(hasta, desde + Math.floor(reserva)))
+    }
+    return { gateway: calculo.gateway, rango_inicio: primera ?? '', rango_fin: calculo.ultima ?? '' }
 }
 
 /**
@@ -84,8 +94,9 @@ export function rellenarDesdeRed(
     actuales: Record<CampoCalculado, string>,
     anteriores: Record<CampoCalculado, string>,
     calculo: CalculoRedIpv4,
+    reserva = 0,
 ): { cambios: Partial<Record<CampoCalculado, string>>, calculados: Record<CampoCalculado, string> } {
-    const calculados = valoresCalculados(calculo)
+    const calculados = valoresCalculados(calculo, reserva)
     const cambios: Partial<Record<CampoCalculado, string>> = {}
     for (const campo of ['gateway', 'rango_inicio', 'rango_fin'] as const) {
         const actual = actuales[campo].trim()

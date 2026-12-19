@@ -730,6 +730,9 @@ export const rutasServicios: RutasFixture = {
         const router = numeroQuery(solicitud, 'router_id')
         const plan = numeroQuery(solicitud, 'plan_id')
         const punto = numeroQuery(solicitud, 'punto_acceso_id')
+        // «Ver sus servicios» de una red IPv4 (◆3 de Redes): con una IPv4 vigente dentro de esa red.
+        const redIpv4 = numeroQuery(solicitud, 'red_ipv4_id')
+        const cidrRed = redIpv4 === undefined ? null : (bd.redesIpv4.find(r => r.id === redIpv4)?.cidr ?? '0.0.0.0/32')
         const estado = solicitud.query.get('estado')
         const zona = numeroQuery(solicitud, 'zona_id')
         const deuda = solicitud.query.get('con_deuda_vencida')
@@ -749,6 +752,7 @@ export const rutasServicios: RutasFixture = {
             .filter(s => deuda === null || bd.facturas.some(f => f.servicio_id === s.id && f.estado === 'vencida') === (deuda === 'true'))
             .filter(s => cliente === undefined || s.cliente_id === cliente)
             .filter(s => router === undefined || s.router_id === router)
+            .filter(s => cidrRed === null || (s.estado !== 'retirado' && s.ipv4 !== null && ipEnCidr(s.ipv4, cidrRed)))
             .filter(s => plan === undefined || s.plan_id === plan)
             .filter(s => punto === undefined || (bd.puntosAcceso.servicios[punto] ?? []).includes(s.id))
             .filter(s => solicitud.query.get('ip_publica_pendiente') !== 'true' || Boolean(s.ip_publica_pendiente_desde))

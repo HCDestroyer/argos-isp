@@ -6,6 +6,7 @@ export type RouterNas = Schema<'Router'>
 export type RouterListado = Schema<'RouterListado'>
 export type RedIpv4 = Schema<'RedIpv4'>
 export type Ipv6Bloque = Schema<'Ipv6Bloque'>
+export type Ipv6BloqueCreado = Schema<'Ipv6BloqueCreado'>
 export type FiltrosRouters = Omit<NonNullable<paths['/api/v1/routers']['get']['parameters']['query']>, 'cursor'>
 export type PlanEfectivo = Schema<'PlanEfectivo'>
 export type CambiosRouter = paths['/api/v1/routers/{id}']['put']['requestBody']['content']['application/json']
@@ -95,7 +96,8 @@ export function useRouters() {
     }
 
     /** `POST /routers/:id/ipv6-bloques` (`ipv6.crear`): bloque IPv6 del router, que luego se reparte en pools. */
-    function agregarBloque(id: number, datos: DatosIpv6Bloque): Promise<Resultado<Ipv6Bloque>> {
+    /** `POST /routers/:id/ipv6-bloques` (`ipv6.crear`): con `crear_pools_sugeridos`, el bloque y sus 2 pools en una transacción. */
+    function agregarBloque(id: number, datos: DatosIpv6Bloque): Promise<Resultado<Ipv6BloqueCreado>> {
         return resolver(api.POST('/api/v1/routers/{id}/ipv6-bloques', { params: { path: { id } }, body: datos }))
     }
 

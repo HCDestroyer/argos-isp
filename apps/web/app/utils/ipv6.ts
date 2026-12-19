@@ -208,6 +208,7 @@ export function estadoOcupacion(porcentaje: number): { etiqueta: string, color: 
 
 /** Título en lenguaje simple de los rechazos de pools (`contratos/pools.md`), con qué hacer. */
 export const RECHAZOS_POOLS: Record<string, { titulo: string, ayuda: string }> = {
+    red_gestion_con_servicios: { titulo: 'La red tiene IPs en uso', ayuda: 'Una red de gestión no se entrega a clientes: cambia la IP de estos servicios antes de pasarla a «Gestión».' },
     ips_asignadas_fuera: { titulo: 'Hay IPs en uso que quedarían fuera', ayuda: 'Estos servicios usan una IP que ya no estaría en la red o en su rango. Cambia su IP o amplía el rango.' },
     prefijos_asignados_fuera: { titulo: 'Hay prefijos en uso que quedarían fuera del pool', ayuda: 'Estos servicios usan un prefijo que ya no cabría en el pool. Agranda el pool o cámbiales el prefijo antes.' },
     pools_fuera_del_bloque: { titulo: 'Hay pools que quedarían fuera del bloque', ayuda: 'Achica o borra esos pools antes de achicar el bloque.' },

@@ -22,6 +22,8 @@ function contactoHace(ms: number, enLinea: boolean): { en_linea: boolean, ultimo
 export const SIN_UNION = { unido_a_id: null }
 // QoS por clases (A2, `contratos/qos.md`): null = el perfil predeterminado; la API siempre lo envía.
 export const QOS_PREDETERMINADO = { qos_perfil_id: null }
+/** «No usar IPv6 en este router» (decisión del PM, 17 dic): de fábrica, apagado. */
+export const IPV6_ROUTER = { ipv6_desactivado: false }
 
 export const routers: Schema<'Router'>[] = [
     {
@@ -30,6 +32,7 @@ export const routers: Schema<'Router'>[] = [
         serial: 'HE0812ABC9',
         ...SIN_UNION,
         ...QOS_PREDETERMINADO,
+        ...IPV6_ROUTER,
         host: '10.10.0.1',
         api_usuario: 'argos',
         tiene_api_password: true,
@@ -61,6 +64,7 @@ export const routers: Schema<'Router'>[] = [
         serial: 'D4E2071F3B11',
         ...SIN_UNION,
         ...QOS_PREDETERMINADO,
+        ...IPV6_ROUTER,
         host: '10.20.0.1',
         api_usuario: 'argos',
         tiene_api_password: true,
@@ -94,6 +98,7 @@ export const routers: Schema<'Router'>[] = [
         serial: null,
         ...SIN_UNION,
         ...QOS_PREDETERMINADO,
+        ...IPV6_ROUTER,
         host: '10.30.0.1',
         api_usuario: null,
         tiene_api_password: false,
@@ -127,6 +132,7 @@ export const routers: Schema<'Router'>[] = [
         serial: 'HE0812ABC9',
         ...SIN_UNION,
         ...QOS_PREDETERMINADO,
+        ...IPV6_ROUTER,
         host: '10.10.0.1',
         api_usuario: 'argos',
         tiene_api_password: true,
@@ -162,7 +168,8 @@ export const secretosRadius: Record<number, string | null> = { 1: 'lab-secreto',
 
 /** Ocupación antes de calcularla: las rutas devuelven siempre la real (`vistaRed`, `vistaPool`). */
 export const OCUPACION_SIN_CALCULAR: Schema<'OcupacionPool'> = { total: 0, asignadas: 0, libres: 0, reservadas: 0, porcentaje: 0 }
-const SIN_RANGO = { rango_inicio: null, rango_fin: null, dns_primario: null, dns_secundario: null, ocupacion: OCUPACION_SIN_CALCULAR }
+/** Como la API: sin rango ni DNS, de clientes (`uso`, decisión del PM 17 dic). */
+const SIN_RANGO = { rango_inicio: null, rango_fin: null, dns_primario: null, dns_secundario: null, uso: 'clientes' as const, ocupacion: OCUPACION_SIN_CALCULAR }
 
 export const redesIpv4: Schema<'RedIpv4'>[] = [
     { id: 1, router_id: 1, nombre: 'Fijas del centro', cidr: '100.64.10.0/24', gateway: '100.64.10.1', tipo: 'estatico', ...SIN_RANGO, dns_primario: '1.1.1.1', dns_secundario: '8.8.8.8', ...meta },

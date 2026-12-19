@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { conectarRouter, entrar, ir, irAFichaDesdeAlta, pestanaRouter } from './ayudas'
+import { conectarRouter, entrar, ir, irAFichaDesdeAlta, pestanaRouter, seccionRed } from './ayudas'
 
 /**
  * Pantallas pendientes de la prioridad 2 (modo fixtures, escritorio y teléfono): plantillas de
@@ -68,26 +68,28 @@ test('router nuevo con red IPv4, bloque y pool IPv6; plan implementado en él', 
     const routerId = page.url().split('/').pop()
     await pestanaRouter(page, 'Red e IPs')
 
-    const direccionamiento = page.locator('[data-prueba="router-direccionamiento"]')
-    await direccionamiento.locator('[data-prueba="agregar-red"]').click()
+    const redIps = page.locator('[data-prueba="router-red-ips"]')
+    await redIps.locator('[data-prueba="agregar-red"]:visible').first().click()
     let modal = page.getByRole('dialog', { name: 'Agregar red IPv4' })
     await campo(modal, 'red-cidr').fill('100.64.40.0/24')
+    await expect(modal.locator('[data-prueba="red-cidr-libre"]')).toBeVisible()
     await modal.locator('[data-prueba="red-guardar"]').click()
-    await expect(direccionamiento.locator('[data-prueba="redes-router"]')).toContainText('100.64.40.0/24')
-    await expect(direccionamiento.locator('[data-prueba="redes-router"]')).toContainText('0 % · Con espacio')
+    await expect(redIps.locator('[data-prueba="lista-redes"]')).toContainText('100.64.40.0/24')
+    await expect(redIps.locator('[data-prueba="lista-redes"]')).toContainText('Sin usar')
 
     // El bloque con la división sugerida: dos pools en un paso.
-    await direccionamiento.locator('[data-prueba="agregar-bloque"]').click()
+    await seccionRed(page, /^IPv6/)
+    await redIps.locator('[data-prueba="agregar-bloque"]').first().click()
     modal = page.getByRole('dialog', { name: 'Agregar bloque IPv6' })
     await campo(modal, 'bloque-prefijo').fill('2001:db8:4000::/40')
     await campo(modal, 'bloque-proveedor').fill('Proveedor Norte')
     await expect(modal.locator('[data-prueba="bloque-clientes"]')).toContainText('Caben 32,768 clientes')
     await modal.locator('[data-prueba="bloque-guardar"]').click()
-    const bloque = direccionamiento.locator('[data-bloque]').filter({ hasText: '2001:db8:4000::/40' })
+    const bloque = redIps.locator('[data-bloque]').filter({ hasText: '2001:db8:4000::/40' })
     await expect(bloque).toBeVisible()
-    await expect(bloque).toContainText('de Proveedor Norte')
-    await expect(bloque).toContainText('Enlace · /64')
-    await expect(bloque).toContainText('Delegación · /56')
+    await expect(bloque).toContainText('De Proveedor Norte')
+    await expect(bloque).toContainText('un /64 por cliente')
+    await expect(bloque).toContainText('un /56 por cliente')
 
     // Sin `page.goto`: recargar reinicia los fixtures y el router nuevo desaparecería.
     await ir(page, 'Planes', /\/planes$/)
