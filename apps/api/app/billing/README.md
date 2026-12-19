@@ -323,7 +323,7 @@ Todos `urn:argosisp:problema:<código>`; el panel decide por el código, no por 
 
 La foto o el PDF de la boleta, la transferencia o la remesa que el cajero adjunta al cobrar o después. Siempre opcional y solo con `transferencia`, `ach`, `deposito`, `agente` y `remesa` (otro método: 422 `comprobante_no_permitido_metodo`). No entra a `billing.comprobantes` (la bandeja del portal e Iris).
 
-- `POST /pagos/adjuntos` (`pagos.subir_adjunto`, ruta con `pagos.registrar`, multipart `archivo`): sube aparte. Tipo por la firma (JPG, PNG, WebP, PDF; 422 `archivo_tipo_no_permitido`), hasta 5 MB (422 `archivo_muy_grande`). Archivo en el almacenamiento compartido (`pagos/AAAA/MM/<uuid>.<ext>`), fila en `billing.pagos_adjuntos` con usuario y empresa activa.
+- `POST /pagos/adjuntos` (`pagos.subir_adjunto`, ruta con `pagos.registrar` o, como alternos, `pagos.adjuntar_comprobante` y `pagos.reemplazar_comprobante` para agregar o reemplazar después, multipart `archivo`): sube aparte. Tipo por la firma (JPG, PNG, WebP, PDF; 422 `archivo_tipo_no_permitido`), hasta 5 MB (422 `archivo_muy_grande`). Archivo en el almacenamiento compartido (`pagos/AAAA/MM/<uuid>.<ext>`), fila en `billing.pagos_adjuntos` con usuario y empresa activa.
 - `POST /pagos` con `comprobante_adjunto_id`: lo liga al cobrar (origen `cobro`, en la misma transacción).
 - `POST /pagos/:id/comprobante` (`pagos.adjuntar_comprobante`): agregar después (origen `despues`); 409 `pago_con_comprobante`, `pago_anulado`, `adjunto_usado`; 422 `adjunto_no_encontrado` (no existe, otro usuario u otra empresa).
 - `POST /pagos/:id/comprobante/reemplazar` (`pagos.reemplazar_comprobante`): con `comprobante_id` (el vigente; si cambió, 409 `comprobante_cambio`) y `motivo`. El anterior queda en `comprobantes_anteriores`.

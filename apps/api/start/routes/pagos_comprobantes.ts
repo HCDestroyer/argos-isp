@@ -47,6 +47,8 @@ const rutas: Ruta[] = [
         resumen: 'Subir la foto o el PDF del comprobante de un pago (antes de cobrar o de agregarlo)',
         etiqueta: 'pagos',
         permiso: 'pagos.registrar',
+        // agregar o reemplazar después el comprobante de un pago ya registrado sube por aquí (A4, 18 dic 2026)
+        permisosAlternos: ['pagos.adjuntar_comprobante', 'pagos.reemplazar_comprobante'],
         cuerpo: sinCampos,
         multipart: {
             archivos: {
@@ -55,7 +57,7 @@ const rutas: Ruta[] = [
             },
         },
         idempotente: true,
-        descripcion: `Acción pagos.subir_adjunto. Sube el archivo aparte para que la barra de avance y «Reintentar» no toquen el cobro; luego se liga con POST /pagos (comprobante_adjunto_id) o POST /pagos/:id/comprobante (adjunto_id). Queda a nombre del usuario y de la empresa activa: solo ese usuario lo liga y solo a un pago de esa empresa. Un adjunto que nadie liga en 24 h lo borra el cron billing.adjuntos_huerfanos. ${ERRORES_ARCHIVO}`,
+        descripcion: `Acción pagos.subir_adjunto. Sube el archivo aparte para que la barra de avance y «Reintentar» no toquen el cobro; luego se liga con POST /pagos (comprobante_adjunto_id) o POST /pagos/:id/comprobante (adjunto_id). Queda a nombre del usuario y de la empresa activa: solo ese usuario lo liga y solo a un pago de esa empresa. Un adjunto que nadie liga en 24 h lo borra el cron billing.adjuntos_huerfanos. Abre con pagos.registrar, pagos.adjuntar_comprobante o pagos.reemplazar_comprobante (subir no liga nada: cada uso del adjunto pide su propio permiso). ${ERRORES_ARCHIVO}`,
         respuesta: { status: 201, descripcion: 'Adjunto subido', esquema: AdjuntoPago },
         handler: async (ctx) =>
             new SubirAdjuntoPago().execute({ archivo: await archivoDelCuerpo(ctx) }, ctx.contextoAccion()),
