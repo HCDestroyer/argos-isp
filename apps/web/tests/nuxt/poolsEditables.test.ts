@@ -5,7 +5,7 @@ import { meAdmin } from '~~/fixtures/auth/sesiones'
 import { bd } from '~~/fixtures/bd'
 import Ipv6PoolModal from '~/components/Ipv6PoolModal.vue'
 import ProblemaPools from '~/components/ProblemaPools.vue'
-import RedIpv4Modal from '~/components/RedIpv4Modal.vue'
+import RedIpv4Panel from '~/components/RedIpv4Panel.vue'
 import { esperar } from '../ayudas/esperar'
 
 /** Pools editables, migrables y con vista previa (`contratos/pools.md`). */
@@ -30,14 +30,17 @@ describe('pools editables y migrables', () => {
 
     it('achicar una red con IPs en uso se rechaza con la lista, en lenguaje simple', async () => {
         const red = structuredClone(bd.redesIpv4[0]!)
-        await mountSuspended(RedIpv4Modal, { props: { routerId: 1, red, open: true } })
+        await mountSuspended(RedIpv4Panel, { props: { routerId: 1, routerNombre: 'RB-Centro', red, open: true } })
         await esperar(() => expect(document.body.querySelector('[data-prueba="form-red"]')).not.toBeNull())
-        escribir('[data-prueba="red-cidr"]', '100.64.10.0/30')
+        escribir('[data-prueba="red-rango-inicio"]', '100.64.10.200')
+        escribir('[data-prueba="red-rango-fin"]', '100.64.10.250')
         document.body.querySelector<HTMLButtonElement>('[data-prueba="red-guardar"]')!.click()
-        await esperar(() => expect(document.body.querySelector('[data-prueba="problema-pools"]')).not.toBeNull())
-        const aviso = document.body.querySelector('[data-prueba="problema-pools"]')!.textContent ?? ''
-        expect(aviso).toContain('Hay IPs en uso que quedarían fuera')
-        expect(aviso).toMatch(/100\.64\.10\.\d+ \(servicio \d+, /)
+        await esperar(() => expect(document.body.querySelector('[data-prueba="red-fuera"]')).not.toBeNull())
+        const aviso = document.body.querySelector('[data-prueba="red-fuera"]')!.textContent ?? ''
+        expect(aviso).toMatch(/Hay \d+ IPs? en uso que quedar[ií]an? fuera del rango\./)
+        expect(aviso).toContain('No se guardó nada.')
+        expect(document.body.textContent).toMatch(/100\.64\.10\.\d+ · \(servicio \d+, /)
+        expect(document.body.textContent).toContain('que están en uso.')
         expect(bd.redesIpv4[0]!.cidr).toBe('100.64.10.0/24')
     })
 

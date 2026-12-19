@@ -101,8 +101,7 @@ describe('red de acceso', () => {
         servidor.red_ipv4_id = 2
         const router = bd.routers.find(r => r.id === 1)!
         const vista = await mountSuspended(enApp(RouterRedAcceso, { router }))
-        await esperar(() => expect(vista.find('[data-prueba="local-address-1"]').text()).toBe('100.64.11.1'))
-        expect(vista.find('[data-prueba="local-address-origen-1"]').text()).toBe('derivado (primera IP de la red)')
+        await esperar(() => expect(vista.find('[data-prueba="local-address-1"]').text()).toBe('local-address 100.64.11.1 (derivado (primera IP de la red))'))
     })
 
     it('servicio PPPoE: se autoelige con un servidor y pide elegir con varios (422 servidor_pppoe_requerido)', async () => {
@@ -125,9 +124,11 @@ describe('red de acceso', () => {
         const vista = await mountSuspended(enApp(RouterRedAcceso, { router }))
         await esperar(() => expect(vista.find('[data-prueba="arbol-red-acceso"]').exists()).toBe(true))
         expect(vista.findAll('[data-vlan]').length).toBe(2)
-        expect(vista.find('[data-prueba="local-address-2"]').text()).toBe('100.64.20.1')
-        expect(vista.text()).toContain('OLT Centro · PON 0/1/2')
-        expect(vista.text()).toContain('Adoptado')
+        expect(vista.find('[data-prueba="local-address-2"]').text()).toBe('local-address 100.64.20.1 (sale del gateway)')
+        // Por dónde llega: la OLT y su puerto PON; lo adoptado lleva candado.
+        expect(vista.text()).toContain('OLT Centro')
+        expect(vista.text()).toContain('puerto PON 0/1/2')
+        expect(vista.find('[aria-label="Adoptado: Argos no lo toca"]').exists()).toBe(true)
     })
 
     it('«Detectar en el router»: router sin API o caído = 502 `router_no_responde` con «Reintentar», sin datos', async () => {
@@ -182,6 +183,6 @@ describe('red de acceso', () => {
     it('la ficha del router abre «Red de acceso» desde la URL', async () => {
         const pagina = await mountSuspended(enApp(PaginaRouter), { route: '/routers/1?pestana=red-acceso' })
         await esperar(() => expect(pagina.find('[data-servidor="1"]').exists()).toBe(true))
-        expect(pagina.find('[data-prueba="local-address-1"]').text()).toBe('100.64.10.1')
+        expect(pagina.find('[data-prueba="local-address-1"]').text()).toBe('local-address 100.64.10.1 (sale del gateway)')
     })
 })

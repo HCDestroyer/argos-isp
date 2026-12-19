@@ -1,16 +1,28 @@
 <script setup lang="ts">
 import type { Problem } from '@argosisp/contracts'
-import type { SelectItem } from '@nuxt/ui'
+import type { SelectItem, TableColumn } from '@nuxt/ui'
 
 /**
- * Pestaña «Red de acceso» del router (`contratos/red-acceso.md` §7, A1): el árbol interfaz → VLAN
- * (con su OLT y puerto PON) → servidor PPPoE → red IPv4 y pools IPv6, con el `local-address`
- * (solo lectura: sale del gateway de la red) y los servicios de cada servidor; filtros por OLT y
- * puerto PON. Crear y editar con los permisos de cada acción; lo adoptado del router se ve con
- * candado (Argos no lo toca). «Detectar en el router» e «Importar» en `RedAccesoDescubrir`.
+ * Red de acceso del router (`contratos/red-acceso.md` §7, A1), tercera sección de «Red e IPs»
+ * (tablero `Redes1216RouterRed`, pregunta 8 del PM): una fila por VLAN con por dónde llega (OLT y
+ * puerto PON), su servidor PPPoE con el `local-address` (solo lectura: sale del gateway de la red),
+ * la red que entrega y sus servicios, y el menú ⋯; filtros por OLT y puerto PON. Crear y editar con
+ * los permisos de cada acción; lo adoptado del router lleva candado (Argos no lo toca). «Detectar
+ * en el router» e «Importar» en `RedAccesoDescubrir`.
+ *
+ * `embebida`: dentro de «Red e IPs», sin su propia tarjeta; «Detectar en el router» y «Nueva VLAN»
+ * van en la barra de secciones de quien la monta (`abrirDescubrir`, `abrirVlan`).
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     router: RouterNas
+    embebida?: boolean
+}>(), {
+    embebida: false,
+})
+
+const emit = defineEmits<{
+    /** Algo cambió (VLAN, servidor, adopción): quien la monta relee su resumen. */
+    cambiado: []
 }>()
 
 const { puede } = usePermisos()
@@ -34,6 +46,12 @@ async function cargar() {
     problema.value = lectura.ok ? null : lectura.problema
     direccionamiento.value = redes.ok ? redes.data : null
     olts.value = catalogo.ok ? catalogo.data.data : []
+}
+
+/** Relee y avisa a quien la monta (su cifra del resumen). */
+async function alCambiar() {
+    await cargar()
+    emit('cambiado')
 }
 
 watch(() => props.router.id, () => void cargar(), { immediate: true })
@@ -159,247 +177,326 @@ function ejecutarEliminar(): Promise<Resultado<null>> {
 
 function alEliminar() {
     toast.add({ title: `${textoEliminar.value.titulo.replace('Eliminar ', '')} eliminado`, icon: 'i-lucide-trash-2', color: 'success' })
-    void cargar()
+    void alCambiar()
 }
 
-const OLT_TEXTO = (vlan: Vlan) => (vlan.puerto_pon ? `${vlan.puerto_pon.olt_nombre} · PON ${vlan.puerto_pon.identificador}` : 'Sin puerto PON')
+/* Una fila por VLAN (y por servidor en una interfaz sin VLAN). */
+interface FilaAcceso {
+    clave: string
+    vlan: Vlan | null
+    servidor: ServidorPppoe | null
+}
+
+const filas = computed<FilaAcceso[]>(() => [
+    ...vlansVisibles.value.map(vlan => ({ clave: `vlan-${vlan.id}`, vlan, servidor: servidorDe(vlan) ?? null })),
+    ...sinVlan.value.map(servidor => ({ clave: `servidor-${servidor.id}`, vlan: null, servidor })),
+])
+
+const columnas: TableColumn<FilaAcceso>[] = [
+    { id: 'vlan', header: 'VLAN' },
+    { id: 'llega', header: 'Por dónde llega', meta: { class: { th: 'hidden md:table-cell', td: 'hidden md:table-cell' } } },
+    { id: 'servidor', header: 'Servidor PPPoE' },
+    { id: 'red', header: 'Red que entrega', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
+    { id: 'servicios', header: 'Servicios', meta: { class: { th: 'hidden sm:table-cell w-24', td: 'hidden sm:table-cell' } } },
+    { id: 'acciones', header: '', meta: { class: { th: 'w-12', td: 'text-end' } } },
+]
+
+/** «y IPv6 cuando haya bloque» o los pools que entrega. */
+function textoIpv6(servidor: ServidorPppoe): string {
+    const enlace = poolDe(servidor.ipv6_pool_enlace_id)
+    const delegacion = poolDe(servidor.ipv6_pool_delegacion_id)
+    if (!enlace && !delegacion) {
+        return (direccionamiento.value?.bloques_ipv6.length ?? 0) ? 'sin pools IPv6' : 'y IPv6 cuando haya bloque'
+    }
+    return [enlace?.prefijo, delegacion?.prefijo].filter(Boolean).join(' · ')
+}
+
+function accionesFila(fila: FilaAcceso): AccionFila[] {
+    const lista: AccionFila[] = []
+    const { vlan, servidor } = fila
+    if (vlan && puede('vlans.editar')) {
+        lista.push({ etiqueta: `Editar VLAN ${vlan.vlan_id}`, icono: ICONOS.editar, alElegir: () => abrirVlan(vlan) })
+    }
+    if (servidor && puede('servidores_pppoe.editar')) {
+        lista.push({ etiqueta: `Editar ${servidor.nombre}`, icono: ICONOS.editar, descripcion: 'Red, pools IPv6, perfil y autenticación', alElegir: () => abrirServidor(servidor) })
+    }
+    if (vlan && !servidor && puede('servidores_pppoe.crear')) {
+        lista.push({ etiqueta: 'Agregar servidor PPPoE', icono: 'i-lucide-plus', alElegir: () => abrirServidor(null, vlan) })
+    }
+    if (puede('red_acceso.tomar_control')) {
+        if (vlan?.estado === 'adoptado') {
+            lista.push({ etiqueta: `Tomar control de la VLAN ${vlan.vlan_id}`, icono: 'i-lucide-hand', grupo: 'Adoptado', descripcion: 'Argos pasa a escribirla en el router', alElegir: () => abrirTomarControl('vlan', vlan.id, `VLAN ${vlan.vlan_id}`) })
+        }
+        if (servidor?.estado === 'adoptado') {
+            lista.push({ etiqueta: `Tomar control de ${servidor.nombre}`, icono: 'i-lucide-hand', grupo: 'Adoptado', descripcion: 'Argos pasa a escribirlo en el router', alElegir: () => abrirTomarControl('servidor_pppoe', servidor.id, servidor.nombre) })
+        }
+    }
+    if (servidor && puede('servidores_pppoe.eliminar')) {
+        lista.push(servidor.servicios === 0
+            ? { etiqueta: `Eliminar ${servidor.nombre}`, icono: 'i-lucide-trash-2', color: 'error', alElegir: () => pedirEliminar({ tipo: 'servidor', fila: servidor }) }
+            : { etiqueta: `Eliminar ${servidor.nombre}`, icono: 'i-lucide-trash-2', color: 'error', apagada: true, descripcion: `Tiene ${formatearEntero(servidor.servicios)} servicios: muévelos antes` })
+    }
+    if (vlan && puede('vlans.eliminar')) {
+        lista.push(servidor
+            ? { etiqueta: `Eliminar VLAN ${vlan.vlan_id}`, icono: 'i-lucide-trash-2', color: 'error', apagada: true, descripcion: 'Tiene un servidor PPPoE: elimínalo antes' }
+            : { etiqueta: `Eliminar VLAN ${vlan.vlan_id}`, icono: 'i-lucide-trash-2', color: 'error', alElegir: () => pedirEliminar({ tipo: 'vlan', fila: vlan }) })
+    }
+    return lista
+}
+
+defineExpose({
+    abrirDescubrir: () => {
+        descubrirAbierto.value = true
+    },
+    abrirVlan,
+})
 </script>
 
 <template>
-    <div
-        class="flex flex-col gap-6"
+    <component
+        :is="embebida ? 'div' : 'section'"
+        class="flex min-w-0 flex-col gap-3"
+        :class="embebida ? '' : 'surface-card p-4 sm:p-6'"
+        :aria-label="embebida ? undefined : 'Red de acceso'"
         data-prueba="router-red-acceso"
     >
-        <RouterSeccion
-            id-titulo="titulo-red-acceso"
-            titulo="Red de acceso"
-            icono="i-lucide-cable"
-            descripcion="Un servidor PPPoE por VLAN y una o dos VLAN por puerto PON. El local-address de cada servidor sale del gateway de su red."
+        <div
+            v-if="!embebida"
+            class="flex flex-wrap items-center justify-between gap-2"
         >
-            <template #acciones>
+            <h2 class="flex items-center gap-2 text-base font-semibold text-highlighted">
+                <UIcon
+                    name="i-lucide-sliders-horizontal"
+                    class="size-5 text-primary"
+                />
+                Red de acceso
+            </h2>
+            <div class="flex flex-wrap gap-2">
                 <UButton
                     v-if="puede('red_acceso.descubrir')"
                     label="Detectar en el router"
-                    icon="i-lucide-scan-search"
+                    icon="i-lucide-refresh-cw"
                     color="neutral"
                     variant="outline"
+                    class="rounded-full"
                     data-prueba="abrir-descubrir"
                     @click="descubrirAbierto = true"
-                />
-                <UButton
-                    v-if="puede('routers.reconciliar')"
-                    label="Revisar deriva"
-                    icon="i-lucide-git-compare"
-                    color="neutral"
-                    variant="outline"
-                    data-prueba="abrir-deriva"
-                    @click="derivaAbierta = true"
-                />
-                <UButton
-                    label="OLT y puertos PON"
-                    icon="i-lucide-server"
-                    color="neutral"
-                    variant="outline"
-                    data-prueba="abrir-olts"
-                    @click="oltsAbierto = true"
                 />
                 <UButton
                     v-if="puede('vlans.crear')"
                     label="Nueva VLAN"
                     icon="i-lucide-plus"
-                    color="neutral"
-                    variant="outline"
+                    class="rounded-full"
                     data-prueba="nueva-vlan"
                     @click="abrirVlan(null)"
                 />
-                <UButton
-                    v-if="puede('servidores_pppoe.crear')"
-                    label="Nuevo servidor PPPoE"
-                    icon="i-lucide-plus"
-                    data-prueba="nuevo-servidor-pppoe"
-                    @click="abrirServidor(null)"
-                />
-            </template>
+            </div>
+        </div>
 
-            <ProblemaAlerta
-                v-if="problema"
-                :problema="problema"
-                :reintentar="cargar"
-                :reintentando="cargando"
-            />
-            <USkeleton
-                v-else-if="!red"
-                class="h-40 w-full"
-            />
-            <template v-else>
-                <div
-                    v-if="red.olts.length"
-                    class="flex flex-wrap gap-2"
-                >
-                    <USelect
-                        v-model="oltFiltro"
-                        :items="itemsOlt"
-                        class="w-full sm:w-52"
-                        aria-label="Filtrar por OLT"
-                        data-prueba="filtro-olt"
-                    />
-                    <USelect
-                        v-if="oltFiltro !== TODOS"
-                        v-model="puertoFiltro"
-                        :items="itemsPuerto"
-                        class="w-full sm:w-44"
-                        aria-label="Filtrar por puerto PON"
-                        data-prueba="filtro-puerto"
-                    />
-                </div>
-                <UAlert
-                    v-if="red.servicios_sin_servidor > 0 && red.servidores_pppoe.length"
-                    color="info"
-                    variant="subtle"
-                    icon="i-lucide-info"
-                    :title="`${red.servicios_sin_servidor.toLocaleString('es-GT')} ${red.servicios_sin_servidor === 1 ? 'servicio PPPoE sin servidor' : 'servicios PPPoE sin servidor'}`"
-                    description="Se asignan al editar cada servicio. Mientras, conservan el perfil de antes."
-                    data-prueba="servicios-sin-servidor"
+        <div class="flex flex-wrap items-center gap-2">
+            <template v-if="red?.olts.length">
+                <USelect
+                    v-model="oltFiltro"
+                    :items="itemsOlt"
+                    class="w-full sm:w-52"
+                    aria-label="Filtrar por OLT"
+                    data-prueba="filtro-olt"
                 />
-                <UEmpty
-                    v-if="vacio"
-                    icon="i-lucide-cable"
-                    title="Sin red de acceso registrada"
-                    description="Crea las VLAN y sus servidores PPPoE, o detecta lo que ya tiene el router y adóptalo."
-                    variant="naked"
-                    data-prueba="red-acceso-vacia"
+                <USelect
+                    v-if="oltFiltro !== TODOS"
+                    v-model="puertoFiltro"
+                    :items="itemsPuerto"
+                    class="w-full sm:w-44"
+                    aria-label="Filtrar por puerto PON"
+                    data-prueba="filtro-puerto"
                 />
-                <p
-                    v-else-if="!vlansVisibles.length && !sinVlan.length"
-                    class="text-sm text-muted"
-                >
-                    Ninguna VLAN en ese puerto.
-                </p>
-                <ul
-                    v-else
-                    class="flex flex-col gap-3"
-                    data-prueba="arbol-red-acceso"
-                >
-                    <li
-                        v-for="vlan in vlansVisibles"
-                        :key="`vlan-${vlan.id}`"
-                        class="flex flex-col gap-3 rounded-lg border border-default bg-default p-4"
-                        :data-vlan="vlan.id"
-                    >
-                        <div class="flex flex-wrap items-start justify-between gap-2">
-                            <div class="flex min-w-0 items-start gap-3">
-                                <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                                    <UIcon
-                                        name="i-lucide-tag"
-                                        class="size-5"
-                                    />
-                                </span>
-                                <div class="flex min-w-0 flex-col gap-0.5">
-                                    <span class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-highlighted">
-                                        VLAN {{ vlan.vlan_id }}
-                                        <span class="font-mono text-xs font-normal text-muted">{{ vlan.interfaz_padre }} → {{ vlan.nombre }}</span>
-                                        <UBadge
-                                            :label="ESTADOS[vlan.estado].etiqueta"
-                                            :icon="ESTADOS[vlan.estado].icono"
-                                            :color="ESTADOS[vlan.estado].color"
-                                            :title="ESTADOS[vlan.estado].explicacion"
-                                            variant="subtle"
-                                            size="sm"
-                                        />
-                                    </span>
-                                    <span class="flex items-center gap-1 text-xs text-muted">
-                                        <UIcon
-                                            name="i-lucide-server"
-                                            class="size-3.5"
-                                        />
-                                        {{ OLT_TEXTO(vlan) }}
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="flex gap-1">
-                                <UButton
-                                    v-if="vlan.estado === 'adoptado' && puede('red_acceso.tomar_control')"
-                                    label="Tomar control"
-                                    icon="i-lucide-hand"
-                                    color="neutral"
-                                    variant="outline"
-                                    size="sm"
-                                    :data-prueba="`tomar-control-vlan-${vlan.id}`"
-                                    @click="abrirTomarControl('vlan', vlan.id, `VLAN ${vlan.vlan_id}`)"
-                                />
-                                <UButton
-                                    v-if="puede('vlans.editar')"
-                                    icon="i-lucide-pencil"
-                                    color="neutral"
-                                    variant="ghost"
-                                    size="sm"
-                                    :aria-label="`Editar VLAN ${vlan.vlan_id}`"
-                                    :data-prueba="`editar-vlan-${vlan.id}`"
-                                    @click="abrirVlan(vlan)"
-                                />
-                                <UButton
-                                    v-if="puede('vlans.eliminar') && !servidorDe(vlan)"
-                                    icon="i-lucide-trash-2"
-                                    color="neutral"
-                                    variant="ghost"
-                                    size="sm"
-                                    :aria-label="`Eliminar VLAN ${vlan.vlan_id}`"
-                                    @click="pedirEliminar({ tipo: 'vlan', fila: vlan })"
-                                />
-                            </div>
-                        </div>
-                        <RedAccesoServidor
-                            v-if="servidorDe(vlan)"
-                            :servidor="servidorDe(vlan)!"
-                            :red="redDe(servidorDe(vlan)!)"
-                            :pool-enlace="poolDe(servidorDe(vlan)!.ipv6_pool_enlace_id)"
-                            :pool-delegacion="poolDe(servidorDe(vlan)!.ipv6_pool_delegacion_id)"
-                            @editar="abrirServidor(servidorDe(vlan)!)"
-                            @eliminar="pedirEliminar({ tipo: 'servidor', fila: servidorDe(vlan)! })"
-                            @tomar-control="abrirTomarControl('servidor_pppoe', servidorDe(vlan)!.id, servidorDe(vlan)!.nombre)"
-                        />
-                        <div
-                            v-else
-                            class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-default px-3 py-2 sm:ml-12"
-                        >
-                            <span class="text-sm text-muted">Sin servidor PPPoE.</span>
-                            <UButton
-                                v-if="puede('servidores_pppoe.crear')"
-                                label="Agregar servidor"
-                                icon="i-lucide-plus"
-                                color="neutral"
-                                variant="outline"
-                                size="sm"
-                                :data-prueba="`agregar-servidor-vlan-${vlan.id}`"
-                                @click="abrirServidor(null, vlan)"
-                            />
-                        </div>
-                    </li>
-                    <li
-                        v-for="servidor in sinVlan"
-                        :key="`servidor-${servidor.id}`"
-                        class="flex flex-col gap-3 rounded-lg border border-default bg-default p-4"
-                    >
-                        <span class="flex items-center gap-2 text-sm font-semibold text-highlighted">
-                            <UIcon
-                                name="i-lucide-ethernet-port"
-                                class="size-5 text-primary"
-                            />
-                            Interfaz <span class="font-mono">{{ servidor.interfaz }}</span>
-                        </span>
-                        <RedAccesoServidor
-                            :servidor="servidor"
-                            :red="redDe(servidor)"
-                            :pool-enlace="poolDe(servidor.ipv6_pool_enlace_id)"
-                            :pool-delegacion="poolDe(servidor.ipv6_pool_delegacion_id)"
-                            @editar="abrirServidor(servidor)"
-                            @eliminar="pedirEliminar({ tipo: 'servidor', fila: servidor })"
-                            @tomar-control="abrirTomarControl('servidor_pppoe', servidor.id, servidor.nombre)"
-                        />
-                    </li>
-                </ul>
             </template>
-        </RouterSeccion>
+            <span class="flex-1" />
+            <UButton
+                v-if="puede('routers.reconciliar')"
+                label="Revisar deriva"
+                icon="i-lucide-git-compare"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                data-prueba="abrir-deriva"
+                @click="derivaAbierta = true"
+            />
+            <UButton
+                label="OLT y puertos PON"
+                icon="i-lucide-server"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                data-prueba="abrir-olts"
+                @click="oltsAbierto = true"
+            />
+            <UButton
+                v-if="puede('servidores_pppoe.crear')"
+                label="Nuevo servidor PPPoE"
+                icon="i-lucide-plus"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                data-prueba="nuevo-servidor-pppoe"
+                @click="abrirServidor(null)"
+            />
+        </div>
+
+        <ProblemaAlerta
+            v-if="problema"
+            :problema="problema"
+            :reintentar="cargar"
+            :reintentando="cargando"
+        />
+        <USkeleton
+            v-else-if="!red"
+            class="h-40 w-full"
+        />
+        <template v-else>
+            <UAlert
+                v-if="red.servicios_sin_servidor > 0 && red.servidores_pppoe.length"
+                color="info"
+                variant="subtle"
+                icon="i-lucide-info"
+                :title="`${red.servicios_sin_servidor.toLocaleString('es-GT')} ${red.servicios_sin_servidor === 1 ? 'servicio PPPoE sin servidor' : 'servicios PPPoE sin servidor'}`"
+                description="Se asignan al editar cada servicio. Mientras, conservan el perfil de antes."
+                data-prueba="servicios-sin-servidor"
+            />
+            <UEmpty
+                v-if="vacio"
+                icon="i-lucide-cable"
+                title="Sin red de acceso registrada"
+                description="Crea las VLAN y sus servidores PPPoE, o detecta lo que ya tiene el router y adóptalo."
+                variant="naked"
+                data-prueba="red-acceso-vacia"
+            />
+            <p
+                v-else-if="!filas.length"
+                class="text-sm text-muted"
+            >
+                Ninguna VLAN en ese puerto.
+            </p>
+            <UTable
+                v-else
+                :data="filas"
+                :columns="columnas"
+                :class="embebida ? '-mx-3 sm:-mx-4' : ''"
+                :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-2.5 align-top' }"
+                data-prueba="arbol-red-acceso"
+            >
+                <template #vlan-cell="{ row }">
+                    <div
+                        class="flex min-w-0 flex-col"
+                        :data-vlan="row.original.vlan?.id"
+                        :data-servidor="row.original.vlan ? undefined : row.original.servidor?.id"
+                    >
+                        <span class="flex items-center gap-1 text-sm font-semibold text-highlighted">
+                            {{ row.original.vlan ? `VLAN ${row.original.vlan.vlan_id}` : 'Sin VLAN' }}
+                            <UIcon
+                                v-if="row.original.vlan?.estado === 'adoptado'"
+                                name="i-lucide-lock"
+                                class="size-3.5 text-muted"
+                                :title="ESTADOS.adoptado.explicacion"
+                                aria-label="Adoptada: Argos no la toca"
+                            />
+                        </span>
+                        <span class="font-mono text-xs text-muted">{{ row.original.vlan?.interfaz_padre ?? row.original.servidor?.interfaz }}</span>
+                    </div>
+                </template>
+                <template #llega-cell="{ row }">
+                    <div class="flex min-w-0 flex-col">
+                        <span class="flex items-center gap-1 text-sm">
+                            <UIcon
+                                :name="row.original.vlan?.punto_acceso?.tipo === 'antena' ? 'i-lucide-radio-tower' : 'i-lucide-server'"
+                                class="size-3.5 text-muted"
+                            />
+                            {{ row.original.vlan?.puerto_pon?.olt_nombre ?? row.original.vlan?.punto_acceso?.nombre ?? 'Directo' }}
+                        </span>
+                        <span class="text-xs text-muted">{{ row.original.vlan?.puerto_pon ? `puerto PON ${row.original.vlan.puerto_pon.identificador}` : 'sin OLT' }}</span>
+                    </div>
+                </template>
+                <template #servidor-cell="{ row }">
+                    <div
+                        v-if="row.original.servidor"
+                        class="flex min-w-0 flex-col"
+                        :data-servidor="row.original.vlan ? row.original.servidor.id : undefined"
+                    >
+                        <span class="flex items-center gap-1 font-mono text-sm font-semibold text-highlighted">
+                            {{ row.original.servidor.nombre }}
+                            <UIcon
+                                v-if="row.original.servidor.estado === 'adoptado'"
+                                name="i-lucide-lock"
+                                class="size-3.5 text-muted"
+                                :title="ESTADOS.adoptado.explicacion"
+                                aria-label="Adoptado: Argos no lo toca"
+                            />
+                            <UBadge
+                                v-if="!row.original.servidor.activo"
+                                label="Inactivo"
+                                color="neutral"
+                                variant="subtle"
+                                size="sm"
+                            />
+                        </span>
+                        <span
+                            class="text-xs"
+                            :class="row.original.servidor.local_address ? 'text-muted' : 'text-warning'"
+                            :data-prueba="`local-address-${row.original.servidor.id}`"
+                        >{{ row.original.servidor.local_address ? `local-address ${row.original.servidor.local_address}${row.original.servidor.local_address_derivado ? ` (${MARCA_GATEWAY_DERIVADO})` : ' (sale del gateway)'}` : 'Sin red IPv4' }}</span>
+                    </div>
+                    <div
+                        v-else
+                        class="flex flex-wrap items-center gap-2"
+                    >
+                        <span class="text-sm text-muted">Sin servidor PPPoE</span>
+                        <UButton
+                            v-if="puede('servidores_pppoe.crear') && row.original.vlan"
+                            label="Agregar"
+                            icon="i-lucide-plus"
+                            color="neutral"
+                            variant="outline"
+                            size="xs"
+                            class="rounded-full"
+                            :data-prueba="`agregar-servidor-vlan-${row.original.vlan.id}`"
+                            @click="abrirServidor(null, row.original.vlan)"
+                        />
+                    </div>
+                </template>
+                <template #red-cell="{ row }">
+                    <div
+                        v-if="row.original.servidor"
+                        class="flex min-w-0 flex-col"
+                    >
+                        <span class="font-mono text-sm font-semibold text-highlighted">{{ redDe(row.original.servidor)?.cidr ?? 'Sin red: el router asigna' }}</span>
+                        <span class="truncate text-xs text-muted">{{ textoIpv6(row.original.servidor) }}</span>
+                    </div>
+                    <span
+                        v-else
+                        class="text-muted"
+                    >—</span>
+                </template>
+                <template #servicios-cell="{ row }">
+                    <b class="text-highlighted tabular-nums">{{ row.original.servidor ? formatearEntero(row.original.servidor.servicios) : '—' }}</b>
+                </template>
+                <template #acciones-cell="{ row }">
+                    <ContaMenuFila
+                        :acciones="accionesFila(row.original)"
+                        :nombre="row.original.vlan ? `VLAN ${row.original.vlan.vlan_id}` : (row.original.servidor?.nombre ?? '')"
+                    />
+                </template>
+            </UTable>
+            <p
+                v-if="filas.length"
+                class="flex items-center gap-1.5 text-xs text-muted"
+            >
+                <UIcon
+                    name="i-lucide-info"
+                    class="size-3.5 shrink-0"
+                />
+                Cada VLAN muestra la red que entrega: así se ve de dónde sale la IP de cada servicio. Lo adoptado del router lleva candado.
+            </p>
+        </template>
 
         <VlanModal
             v-if="puede('vlans.crear') || puede('vlans.editar')"
@@ -407,7 +504,7 @@ const OLT_TEXTO = (vlan: Vlan) => (vlan.puerto_pon ? `${vlan.puerto_pon.olt_nomb
             :router-id="router.id"
             :vlan="vlanEditada"
             :olts="olts"
-            @guardado="cargar"
+            @guardado="alCambiar"
         />
         <ServidorPppoeModal
             v-if="puede('servidores_pppoe.crear') || puede('servidores_pppoe.editar')"
@@ -418,25 +515,25 @@ const OLT_TEXTO = (vlan: Vlan) => (vlan.puerto_pon ? `${vlan.puerto_pon.olt_nomb
             :servidores="red?.servidores_pppoe ?? []"
             :direccionamiento="direccionamiento"
             :vlan-inicial="vlanParaServidor"
-            @guardado="cargar"
+            @guardado="alCambiar"
         />
         <RedAccesoDescubrir
             v-if="puede('red_acceso.descubrir')"
             v-model:open="descubrirAbierto"
             :router="router"
             :direccionamiento="direccionamiento"
-            @importado="cargar"
+            @importado="alCambiar"
         />
         <RouterReconciliarModal
             v-if="puede('routers.reconciliar')"
             v-model:open="derivaAbierta"
             :router="router"
-            @reconciliado="cargar"
+            @reconciliado="alCambiar"
         />
         <OltsSlideover
             v-if="puede('red_acceso.ver')"
             v-model:open="oltsAbierto"
-            @cambiado="cargar"
+            @cambiado="alCambiar"
         />
         <TomarControlModal
             v-if="objetivoControl && puede('red_acceso.tomar_control')"
@@ -444,7 +541,7 @@ const OLT_TEXTO = (vlan: Vlan) => (vlan.puerto_pon ? `${vlan.puerto_pon.olt_nomb
             v-model:open="tomarControlAbierto"
             :entidad="objetivoControl.entidad"
             :nombre="objetivoControl.nombre"
-            @tomado="cargar"
+            @tomado="alCambiar"
             @completar="completarControl"
         />
         <ConfirmacionModal
@@ -457,5 +554,5 @@ const OLT_TEXTO = (vlan: Vlan) => (vlan.puerto_pon ? `${vlan.puerto_pon.olt_nomb
             :ejecutar="ejecutarEliminar"
             @hecho="alEliminar"
         />
-    </div>
+    </component>
 </template>

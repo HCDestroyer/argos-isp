@@ -2958,6 +2958,56 @@
       "w": 1280,
       "x": 0,
       "y": 4000
+    },
+    "Redes1216RouterRed.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · Ficha del router › Red e IPs: resumen arriba, un solo aviso de IPv6 agrupado, IPv4 · IPv6 · Red de acceso, lista con barra de uso legible y vista rápida; vacío, error, cargando, red agotada y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Redes1216RouterRedMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes en el teléfono: resumen 2×2, aviso agrupado de IPv6, IPv4 · IPv6 · Acceso, red con su uso y mapa, agregar con la calculadora y la acción fija, red repetida y error con motivo (estado {\"p\":\"resumen|detalle|agregar|dup|v6|vacio|error|cargando\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "Redes1216AgregarRed.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · Agregar red en panel lateral: calculadora que rellena gateway, primera y última IP; aviso de red repetida o traslapada antes de guardar con la siguiente libre; error 409 con su motivo; editar con IPs fuera; agregar bloque IPv6 con sus 2 pools",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Redes1216Direcciones.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · Red › Direcciones IP: ¿De quién es? en una línea, cifras, redes agrupadas por router con su uso, filtros por estado y vista rápida; vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Redes1216AntesDespues.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "redes_1216",
+      "title": "Redes · antes (captura del PM) y después: qué cambia",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
     }
   },
   "createdOnFiles": {
@@ -2989,7 +3039,8 @@
     "tituloServCliente1217",
     "tituloCajaTurno",
     "tituloTvConfig1218",
-    "tituloPagos1216"
+    "tituloPagos1216",
+    "tituloRedes1216"
   ],
   "notes": {
     "titulo": {
@@ -3175,6 +3226,15 @@
       "maxW": 1800,
       "page": "pagos_1216",
       "text": "Facturación › Pagos · propuesta (16 dic), pendiente de aprobar",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloRedes1216": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "redes_1216",
+      "text": "Redes · propuesta (16 dic, pendiente de aprobar)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -3482,7 +3542,12 @@
     "Pagos1216Ficha.dc.html",
     "Pagos1216Acciones.dc.html",
     "Pagos1216AccionesMovil.dc.html",
-    "Pagos1216Antes.dc.html"
+    "Pagos1216Antes.dc.html",
+    "Redes1216RouterRed.dc.html",
+    "Redes1216RouterRedMovil.dc.html",
+    "Redes1216AgregarRed.dc.html",
+    "Redes1216Direcciones.dc.html",
+    "Redes1216AntesDespues.dc.html"
   ],
   "pages": [
     {
@@ -3608,6 +3673,10 @@
     {
       "id": "pagos_1216",
       "name": "Pagos (propuesta 16 dic)"
+    },
+    {
+      "id": "redes_1216",
+      "name": "Redes (propuesta 16 dic, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { accionCliente, elegirRouter, elegirTipoYPlan, entrar, ir, pestanaRouter } from './ayudas'
+import { accionCliente, elegirRouter, elegirTipoYPlan, entrar, ir, pestanaRouter, seccionRed } from './ayudas'
 
 /**
  * Ficha del router (núcleo de routers, pedido del PM), en escritorio y teléfono: abre en «Control de
@@ -69,8 +69,8 @@ test('abre en «Resumen» (tablero RedRouterFicha); «Velocidad» edita en líne
 
     // Los nombres de pestaña anteriores llevan a la nueva («Red e IPs»).
     await page.goto('/routers/1?pestana=red-acceso')
+    await expect(page.locator('[data-prueba="router-red-ips"]')).toBeVisible()
     await expect(page.locator('[data-prueba="router-red-acceso"]')).toBeVisible()
-    await expect(page.locator('[data-prueba="router-direccionamiento"]')).toBeVisible()
 })
 
 test('excepción heredada por plan: «Unificar» muestra qué planes cambian y aplica', async ({ page }, info) => {
@@ -98,13 +98,15 @@ test('red de acceso: árbol con local-address, deriva y conflictos, detectar e i
     await ir(page, 'Routers', /\/routers$/)
     await page.locator('[data-prueba="tabla-routers"]').getByRole('link', { name: /CCR-Mixco/ }).click()
     await pestanaRouter(page, 'Red e IPs')
+    await seccionRed(page, /^Red de acceso/)
     const red = page.locator('[data-prueba="router-red-acceso"]')
     await expect(red.locator('[data-vlan]')).toHaveCount(2)
-    await expect(red.locator('[data-prueba="local-address-2"]')).toHaveText('100.64.20.1')
+    await expect(red.locator('[data-prueba="local-address-2"]')).toContainText('local-address 100.64.20.1')
     await capturar(page, 'router-red-acceso', info.project.name)
 
     // Tomar control del servidor adoptado: diff por propiedad, sesiones y confirmar.
-    await red.locator('[data-prueba="tomar-control-servidor-2"]').click()
+    await red.locator('tr').filter({ has: page.locator('[data-servidor="2"]') }).getByRole('button', { name: /^Más acciones/ }).click()
+    await page.getByRole('menuitem', { name: /Tomar control de fibra-201/ }).click()
     const control = page.getByRole('dialog', { name: /Tomar control · fibra-201/ })
     await expect(control.locator('[data-prueba="tomar-control-cambios"]')).toContainText('default-profile')
     await expect(control.locator('[data-prueba="tomar-control-sesiones"]')).toContainText('nadie se desconecta')
@@ -112,7 +114,7 @@ test('red de acceso: árbol con local-address, deriva y conflictos, detectar e i
     await control.locator('[data-prueba="tomar-control-confirmar"]').click()
     await expect(control).toBeHidden()
     await expect(page.getByText('fibra-201: ahora lo administra Argos', { exact: true })).toBeVisible()
-    await expect(red.locator('[data-servidor="2"]')).toContainText('De Argos')
+    await expect(red.locator('[data-servidor="2"] [aria-label="Adoptado: Argos no lo toca"]')).toHaveCount(0)
 
     // Deriva y conflictos: la vista previa de «Reconciliar».
     await red.locator('[data-prueba="abrir-deriva"]').click()
@@ -122,7 +124,7 @@ test('red de acceso: árbol con local-address, deriva y conflictos, detectar e i
     await deriva.getByRole('button', { name: 'Cancelar' }).click()
 
     // Lo que el router tiene ya está adoptado: nada para importar.
-    await red.locator('[data-prueba="abrir-descubrir"]').click()
+    await page.locator('[data-prueba="abrir-descubrir"]').click()
     const descubrir = page.getByRole('dialog', { name: /Detectar en el router · CCR-Mixco/ })
     await expect(descubrir.locator('[data-descubierta]')).toHaveCount(2)
     await expect(descubrir.locator('[data-descubierta]').first()).toContainText('Adoptado')
@@ -132,7 +134,8 @@ test('red de acceso: árbol con local-address, deriva y conflictos, detectar e i
     await ir(page, 'Routers', /\/routers$/)
     await page.locator('[data-prueba="tabla-routers"]').getByRole('link', { name: 'RB-Centro', exact: true }).click()
     await pestanaRouter(page, 'Red e IPs')
-    await red.locator('[data-prueba="abrir-descubrir"]').click()
+    await seccionRed(page, /^Red de acceso/)
+    await page.locator('[data-prueba="abrir-descubrir"]').click()
     const leido = page.getByRole('dialog', { name: /Detectar en el router · RB-Centro/ })
     const nuevo = leido.locator('[data-descubierto="*C"]')
     await expect(nuevo).toContainText('Nuevo')
@@ -148,7 +151,8 @@ test('red de acceso: árbol con local-address, deriva y conflictos, detectar e i
     await page.locator('[data-prueba="vista-routers"]').getByRole('tab', { name: 'Inactivos' }).click()
     await page.locator('[data-prueba="tabla-routers"]').getByRole('link', { name: /RB-Bodega/ }).click()
     await pestanaRouter(page, 'Red e IPs')
-    await red.locator('[data-prueba="abrir-descubrir"]').click()
+    await seccionRed(page, /^Red de acceso/)
+    await page.locator('[data-prueba="abrir-descubrir"]').click()
     const caido = page.getByRole('dialog', { name: /Detectar en el router · RB-Bodega/ })
     await expect(caido.locator('[data-prueba="descubrir-error-lectura"]')).toContainText('El router no responde')
     await expect(caido.getByRole('button', { name: 'Reintentar' })).toBeVisible()
@@ -178,13 +182,17 @@ test('red sin gateway: Pools muestra el derivado y tomar control sin el diff (50
     await ir(page, 'Routers', /\/routers$/)
     await page.locator('[data-prueba="tabla-routers"]').getByRole('link', { name: 'RB-Centro', exact: true }).click()
     await pestanaRouter(page, 'Red e IPs')
-    await expect(page.locator('[data-red="2"]')).toContainText('gw 100.64.11.1, derivado (primera IP de la red)')
+    await page.locator('[data-prueba="lista-redes"] tr').filter({ hasText: '100.64.11.0/24' }).click()
+    await expect(page.locator('[data-prueba="vista-rapida-red"]:visible')).toContainText('100.64.11.1 (derivado)')
+    await page.keyboard.press('Escape')
     await capturar(page, 'router-pools-gateway-derivado', info.project.name)
 
     await ir(page, 'Routers', /\/routers$/)
     await page.locator('[data-prueba="tabla-routers"]').getByRole('link', { name: /CCR-Mixco/ }).click()
     await pestanaRouter(page, 'Red e IPs')
-    await page.locator('[data-prueba="tomar-control-vlan-2"]').click()
+    await seccionRed(page, /^Red de acceso/)
+    await page.locator('[data-prueba="router-red-acceso"] tr').filter({ has: page.locator('[data-vlan="2"]') }).getByRole('button', { name: /^Más acciones/ }).click()
+    await page.getByRole('menuitem', { name: /Tomar control de la VLAN 201/ }).click()
     const control = page.getByRole('dialog', { name: /Tomar control · VLAN 201/ })
     await expect(control.locator('[data-prueba="tomar-control-no-disponible"]')).toContainText('Todavía no disponible')
     await expect(control.getByRole('button', { name: 'Reintentar' })).toBeVisible()

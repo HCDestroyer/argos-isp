@@ -9,9 +9,19 @@ import type { Problem } from '@argosisp/contracts'
  * en cada cambio de red o de bloque; si falla, error con «Reintentar» y ninguna celda inventada.
  * Colores con texto en la leyenda y en `aria-label` de cada celda: el color nunca va solo.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     red: RedIpv4
-}>()
+    /**
+     * Vista rápida (tablero `Redes1216RouterRed`): las primeras 4 filas del bloque, con el rango que
+     * se ve junto al título y «Ver completo» para el bloque entero.
+     */
+    compacto?: boolean
+}>(), {
+    compacto: false,
+})
+
+const FILAS_COMPACTO = 4
+const completo = ref(false)
 
 const TAMANO_BLOQUE = 256
 const COLUMNAS = 32
@@ -69,12 +79,23 @@ async function cargar() {
 
 watch(() => props.red.id, () => {
     bloque.value = '0'
+    completo.value = false
     void cargar()
 })
 watch(bloque, () => void cargar())
 // Editar la red (rango, gateway) cambia lo que es libre o reservada.
 watch(() => props.red.version, () => void cargar())
 onMounted(cargar)
+
+/** Las celdas que se dibujan: en compacto, solo las primeras filas hasta «Ver completo». */
+const recortado = computed(() => props.compacto && !completo.value && huecos.value + celdas.value.length > FILAS_COMPACTO * COLUMNAS)
+const visibles = computed(() => (recortado.value ? celdas.value.slice(0, FILAS_COMPACTO * COLUMNAS - huecos.value) : celdas.value))
+/** «10.20.4.0 – 10.20.4.127»: lo que se ve del mapa. */
+const rangoVisible = computed(() => {
+    const desde = actual.value.desde
+    const cuantas = recortado.value ? FILAS_COMPACTO * COLUMNAS : Math.min(TAMANO_BLOQUE, huecos.value + celdas.value.length + 1)
+    return `${texto(desde)} – ${texto(desde + Math.max(1, cuantas) - 1)}`
+})
 
 /** Huecos antes de la primera celda para que cada dirección caiga en su columna (la .0 no es utilizable). */
 const huecos = computed(() => (celdas.value[0] ? numero(celdas.value[0].ip) - actual.value.desde : 0))
@@ -136,14 +157,24 @@ const detalle = computed(() => {
         data-prueba="mapa-red"
     >
         <div class="flex items-center gap-2">
-            <span class="text-xs font-semibold tracking-wide text-muted uppercase">Mapa</span>
+            <span class="text-xs font-semibold tracking-wide text-muted uppercase">Mapa<template v-if="compacto && !cargando && celdas.length"> · <span class="font-mono normal-case">{{ rangoVisible }}</span></template></span>
+            <UButton
+                v-if="compacto && (recortado || completo)"
+                :label="completo ? 'Ver menos' : 'Ver completo'"
+                variant="link"
+                size="xs"
+                class="ms-auto px-0"
+                data-prueba="mapa-completo"
+                @click="completo = !completo"
+            />
             <USelect
                 v-if="bloques.length > 1"
                 v-model="bloque"
                 :items="itemsBloque"
                 size="sm"
                 aria-label="Bloque de direcciones"
-                class="ms-auto w-44 font-mono"
+                class="w-44 font-mono"
+                :class="compacto && (recortado || completo) ? '' : 'ms-auto'"
                 data-prueba="mapa-bloque"
             />
         </div>
@@ -163,7 +194,7 @@ const detalle = computed(() => {
                 data-prueba="mapa-cargando"
             >
                 <USkeleton
-                    v-for="n in TAMANO_BLOQUE"
+                    v-for="n in (compacto ? FILAS_COMPACTO * COLUMNAS : TAMANO_BLOQUE)"
                     :key="n"
                     class="aspect-square rounded-xs"
                 />
@@ -180,7 +211,7 @@ const detalle = computed(() => {
                     aria-hidden="true"
                 />
                 <UButton
-                    v-for="celda in celdas"
+                    v-for="celda in visibles"
                     :key="celda.ip"
                     color="neutral"
                     variant="ghost"
