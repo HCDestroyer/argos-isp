@@ -197,7 +197,7 @@ export function programarEnvio(dte: Dte): void {
 }
 
 /** Crea el DTE de una factura (FACT, o NDEB para la mora) y lo pone en cola. */
-function solicitarDteFactura(factura: Factura, solicitud: Dte['solicitud']): Dte {
+export function solicitarDteFactura(factura: Factura, solicitud: Dte['solicitud']): Dte {
     const momento = ahora()
     const contingencia = bd.fel.configuraciones[factura.empresa_id ?? 1]?.contingencia_activa === true
     const origen = factura.factura_origen_id ? dteDe('factura', factura.factura_origen_id) : null

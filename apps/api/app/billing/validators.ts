@@ -1336,3 +1336,15 @@ export const listarDevolucionesValidator = vine.compile(
         estado: vine.enum(['vigente', 'anulada'] as const).optional(),
     }),
 )
+
+/** `GET /iptv/abonados/:id/estado-cuenta` (Nodo, `contratos/nodo-iptv.md` §4.2): comprobaciones opcionales. */
+export const estadoCuentaIptvValidator = vine.compile(
+    vine.object({
+        cliente_id: idEntidad().optional().meta({
+            description: 'Si viene y no es el cliente del servicio: 422 `servicio_no_coincide`',
+        }),
+        empresa_id: idEntidad().optional().meta({
+            description: 'Si viene y no es la de `X-Empresa-Id`: 422 `servicio_no_coincide`',
+        }),
+    }),
+)

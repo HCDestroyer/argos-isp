@@ -132,7 +132,7 @@ export interface ServicioIptvResumen {
     usuario: string
     abonado_id: string | null
     /** `argos`: la generó o la recibió Argos; `nodo`: se ligó un abonado de Nodo y la contraseña se puso allí */
-    origen_contrasena: 'argos' | 'nodo'
+    origen_contrasena: 'argos' | 'nodo' | 'iris'
     vinculado_en: string | null
     primer_ingreso_en: string | null
 }
@@ -325,6 +325,8 @@ export interface FiltrosServicios extends OpcionesPaginacion {
     tipo_servicio?: TipoServicio
     /** sin los servicios `retirado` (contrato Iris 0.8.0) */
     excluir_retirados?: boolean
+    /** modelo de la ONU (tipo de SmartOLT o clase del ACS), sin mayúsculas (A6, ◆8 de «Configuración de TV») */
+    modelo_onu?: string
     /**
      * true: no retirados con `ip_publica_pendiente_desde` (cambio de router sin IP pública libre,
      * `contratos/antenas.md` §4); false: sin la marca
@@ -369,6 +371,16 @@ export async function listarServicios(
     }
     if (filtros.tipo_conexion) consulta.where('s.tipo_conexion', filtros.tipo_conexion)
     if (filtros.tipo_servicio) consulta.where('s.tipo_servicio', filtros.tipo_servicio)
+    if (filtros.modelo_onu) {
+        consulta.whereExists((c) =>
+            c
+                .from('integraciones.equipos_servicio as e_mo')
+                .whereRaw('e_mo.servicio_id = s.id')
+                .whereRaw('lower(btrim(coalesce(e_mo.smartolt_onu_tipo, e_mo.modelo))) = lower(?)', [
+                    filtros.modelo_onu!.trim(),
+                ]),
+        )
+    }
     if (filtros.tipo) {
         consulta.whereExists((c) =>
             c

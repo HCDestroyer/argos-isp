@@ -1088,6 +1088,7 @@ Aprobado por el PM el 16 dic 2026 con todas las recomendaciones («apruebo cuent
 - **Multiempresa:** la cuenta es de cada empresa, también para los planes compartidos.
 - **Estados:** con datos, vacío por pestaña, error con «Reintentar» (sin mostrar cuentas), cargando, solo lectura, cuenta inactiva (422 en el campo) y conflicto de versión (isla con «Volver a cargar»). Teléfono: `CuentasIngresoMovil`.
 
+
 ### Tableros
 
 | Tablero | Qué muestra | Estados (`render.js`) |
@@ -1320,6 +1321,17 @@ Pedido del PM, 16 dic 2026: «agrega búsqueda por dirección y número de factu
 - **«Entre otros»:** el mismo componente en **Facturas** (caja por cualquier número; criterios estado, SAT, tipo, periodo, vencida hace, saldo, emitida, cliente, zona, router o plan; contador con el saldo total) y en **Pagos** (recibo, boleta, referencia, factura pagada; monto, estado, quién cobró, origen), y después en **Servicios** (código, dirección, PPPoE, IP, MAC, serie de ONU; sin conexión hace N días, comodato, punto de acceso). Orden: Clientes → Facturas y Pagos → Servicios.
 - **Teléfono:** búsqueda fija arriba, «Filtros (n)» abre la hoja de criterios a pantalla completa con «Ver 37 clientes» fijo abajo, chips debajo y el porqué en cada tarjeta.
 
+
+## Pagos (aprobado 16 dic)
+
+**Aprobado por el PM el 16 dic: «apruebo el diseño de pagos como recomiendas».** Valen las 8 recomendaciones: vista rápida y página propia; «Mover» en panel lateral; anular con motivo (nivel 2); se esconde lo que el rol no puede y se apaga con motivo lo que el estado no permite; reimpresión marcada sin confirmar; origen del pago cuando no hay caja; «Cerrar diferencia» solo con saldo pequeño; en el teléfono todo lo dibujado.
+
+Pedido del PM, 16 dic 2026: «en la vista de pagos no tiene menú contextual, no tiene ficha, hay acciones que se pueden resolver en modales». Rama `lider/diseno-pagos`. Generador `generadores/pagos_1216.py`, tableros `Pagos1216*` en la página «Pagos (propuesta 16 dic)» de `canvas.json`, imágenes en `capturas/pagos-1216/` (`1280-claro`, `1280-oscuro`, `390-claro` y `390-oscuro` con todos los estados; `antes/` = la pantalla de hoy armada desde el código, sin levantar el panel). **Nada de esto es regla hasta que el PM lo apruebe.**
+
+Hoy (`apps/web/app/pages/pagos/index.vue`): el menú «⋯» solo trae «Ver pago», «Ver cliente» y «Cobrar otra vez»; la fila sale a `/pagos/:id`, una página sin vista rápida; anular, cerrar diferencia y el recibo solo están en esa página, y «Mover» abre otra página más (`/pagos/:id/mover`). No hay columna de caja ni cajero, ni comprobante ni SAT, y el cliente aparece como «Cliente #412».
+
+Suma, sin cambiarlos, los diseños aprobados que tocan Pagos: el adjunto al cobrar (`AdjPago`: clip en la fila, filtro de comprobante, comprobante en la vista rápida, agregar después y reemplazar con motivo), la certificación opcional (`CertCajaPago`: columna «SAT», filtro «Sin certificar», «Certificar ahora» en la ficha), el patrón de listas `Aud1216Listas` (búsqueda, pestañas, filtros y cabecera fijos con scroll solo en las filas, «Ver 25/50/100», Anterior/Siguiente), los mensajes por gravedad `Aud1216Mensajes`, los avisos «Combinado» `Aud1216Avisos`, las pestañas Pagos / Anulados / Devoluciones de saldo (`ContaB5Devoluciones`) y los 4 niveles de confirmación (`auditoria-2026-11-30.md`).
+
 ### Tableros
 
 | Tablero | Qué muestra | Estados |
@@ -1370,6 +1382,52 @@ Ctrl K no necesita un endpoint nuevo: llama a las cuatro listas con `q` y `limit
 6. **¿Ctrl K busca datos y no solo secciones?** Recomiendo sí: clientes, servicios, facturas, pagos y secciones, hasta 5 de cada uno, para ir directo a una ficha desde cualquier pantalla.
 7. **¿En qué orden se hace?** Recomiendo Clientes primero (con dirección y factura en la caja), luego Facturas y Pagos, y Servicios al final.
 8. **Las 4 tarjetas de arriba en Clientes** (Al día, Con deuda, Suspendidos, Con promesa) hacen lo mismo que las pestañas. Recomiendo quitarlas y dejar las pestañas como atajos, para que la lista tenga más espacio; «Más filtros» se reemplaza por la búsqueda avanzada.
+
+| `Pagos1216Lista` (+`Movil`) | Lista con el patrón de listas. Columnas: fecha y recibo, cliente (nombre y código), monto, método (con boleta o referencia), caja o cajero (sin caja: «En línea · Portal» o «Banco · conciliación»), estado, clip del comprobante y SAT («Sin certificar · 0 de 2», «Certificada», «Rechazada», «Solo recibo» en caja sin factura). Filtros fijos: fechas, método, caja o cajero, comprobante y SAT. Menú «⋯» por fila (el mismo con clic derecho): Ver ficha, Abrir el pago, Ver o reimprimir recibo, Ver o adjuntar comprobante, Certificar ahora (o Reintentar si la SAT la rechazó); luego Ir al cliente y Cobrar otra vez; al final, separadas y en rojo, Mover a otra factura o a saldo a favor y Anular pago. Cerrar diferencia aparece solo cuando quedó un saldo pequeño. Lo que el rol no puede hacer se esconde; lo que el estado no permite se apaga con el motivo. En el teléfono: búsqueda fija, «Filtros (n)» en una hoja y el menú en una hoja desde abajo | `s`: datos, inicial, actualizando, vaciofiltro, vacio, error, errorpag, lectura; `m`: no, menu, lect, sin, anu · teléfono `p`: datos, cargando, vacio, error, filtros, menu, lect |
+| `Pagos1216Vista` | Vista rápida al lado de la lista (clic en la fila): estado, método, caja y turno, quién cobró; facturas que cubre y el saldo a favor que dejó (con «Devolver»); comprobante (Ver, Descargar, Reemplazar o «Adjuntar»); FEL con «Certificar ahora» o «Reintentar». Pie: «Abrir el pago», «Reimprimir recibo» y «⋯» | `v`: con, saldo, sinadj, anulado, cargando, error, no |
+| `Pagos1216Ficha` (+`Movil`) | Página propia (`/pagos/:id`): franja con la identidad (recibo, monto, estado, cliente, fecha, caja, cajero), contadores (facturas, saldo a favor, comprobante, SAT), una acción principal («Reimprimir recibo») y «Más». Pestañas dentro de la tarjeta: Resumen (datos, facturas que cubre y saldo a favor, comprobante, FEL), Contabilidad (asiento del cobro y, si se anuló, el reverso; códigos en «Detalle técnico» plegado) e Historial (qué pasó, quién, desde qué caja y turno, cuándo; canal y solicitud en «Detalle técnico»). En el teléfono, pantalla completa con «Reimprimir recibo» fijo abajo | `t`: res, asi, his; `e`: ok, anulado, lectura, cargando, error; `m`: no, menu |
+| `Pagos1216Acciones` (+`Movil`) | Acciones cortas en ventanas con su nivel: anular con motivo (nivel 2, resumen, consecuencia y botón rojo con el monto), el 409 con su motivo (saldo ya devuelto; otra persona movió el pago mientras lo veías, con el dato cambiado resaltado y «Anular con los datos nuevos»), mover (5 campos → panel lateral con «Así queda»; en el teléfono, pantalla completa), reimprimir (formato ticket de la caja o carta, marcado «REIMPRESIÓN»), adjuntar (nivel 1) y reemplazar comprobante (nivel 2), certificar ahora (nivel 1) con la isla «Certificando…», cerrar diferencia (nivel 1) y el aviso de éxito al terminar; el error que bloquea va sólido rojo y además en la ventana | `m`: anular, e409, e409v, mover, reimp, adjuntar, reemplazar, certificar, cert_ok, diferencia, hecho · teléfono `p`: anular, e409, certificar, adjuntar, reimp, mover, hecho |
+| `Pagos1216Antes` | La pantalla de hoy armada desde el código, con su menú de 3 opciones | `m`: no, menu |
+
+En todos, `{"tema":"osc"}` oscuro y `{"notas":"no"}` oculta las cajas de estados y de preguntas.
+
+### Permisos de cada opción (nombres de `apps/api/app/core/permisos.ts`)
+
+| Opción | Permiso | Cajero | Contabilidad | Lectura |
+| --- | --- | --- | --- | --- |
+| Ver ficha, abrir el pago, ver o reimprimir recibo | `pagos.ver` | sí | sí | sí |
+| Ver comprobante / adjuntar o reemplazar | `pagos.ver_comprobante` / `pagos.adjuntar_comprobante` (aprobados con el adjunto, aún no están en `permisos.ts`) | sí / sí | sí / sí | — |
+| Certificar ahora | `fel.certificar` | según la certificación opcional | sí | — |
+| Cobrar otra vez | `pagos.registrar` | sí | sí | — |
+| Cerrar diferencia | `pagos.cerrar_diferencia` | — | sí | — |
+| Mover a saldo a favor / a otra factura | `pagos.desaplicar` / `pagos.reasignar` | — | sí | — |
+| Anular pago | `pagos.anular` | — | sí | — |
+| Contabilidad (pestaña) | `libro.ver` | — | sí | — |
+
+### API que piden los tableros (marcas «◆»)
+
+| Pedido | A | Para qué |
+| --- | --- | --- |
+| `GET /pagos`: `cliente_nombre`, `caja_nombre`, `cajero_nombre` (o el origen sin caja: portal, conciliación, comprobante), `tiene_comprobante` y un resumen SAT por pago (`sat: { certificadas, total, estado }`) | A3 | Las columnas sin pedir cada cliente ni cada pago aparte (hoy «Cliente #412») |
+| `GET /pagos` con `q` (recibo, boleta, referencia o cliente), `comprobante=con\|sin`, `sat=sin_certificar\|rechazada` y `cajero_id` | A3 | Búsqueda y filtros fijos; hoy solo filtra por `cliente_id`, caja, método, estado y fechas |
+| `total` opcional (`?con_total=1`), ya pedido en la auditoría de pantallas | A3 | «Mostrando 1–50 de 1,284» |
+| `GET /pagos/:id/historial` con permiso `pagos.ver`: acción, actor con nombre, canal, caja y turno, cuándo, y el detalle técnico (request_id) aparte | A3/A1 | La pestaña Historial; hoy solo existe `/bitacora/acciones`, que pide `bitacora.ver` (el cajero no lo tiene) |
+| `GET /pagos/:id`: `acciones: { anular, mover, cerrar_diferencia, adjuntar, certificar }` con `permitido` y `motivo` (anulado, con retención, saldo ya devuelto, castigada, sin diferencia) | A3 | Apagar la opción del menú con su motivo antes del clic, en vez de un 409/422 después |
+| Reimpresión auditada: `POST /pagos/:id/recibo/reimpresion` (o `GET /pagos/:id/recibo?reimpresion=1` que deja la fila) con la marca «REIMPRESIÓN · fecha · usuario» en el documento | A3 | Saber quién reimprimió y que la copia se distinga |
+| `version` del pago y `If-Match` en anular, desaplicar, reasignar y cerrar diferencia → 409 `pago_cambiado` con lo que cambió | A3 | El 409 «otra persona movió el pago mientras lo veías». Opcional: sin él, solo se dibuja el 409 de negocio |
+| `type` estable en cada 409/422 de pagos (`pago_anulado`, `saldo_ya_devuelto`, `factura_castigada`, `saldo_a_favor_con_deuda`, `pago_con_retencion`…), ya pedido en la auditoría | A3 | Traducir cada problema a texto simple |
+| Comprobante del pago (ver, adjuntar, reemplazar) y FEL por factura en `GET /pagos/:id` | A3 | Ya pedidos en «Adjuntar comprobante al cobrar» y en la certificación opcional (C2); aquí solo se reusan |
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿Vista rápida, página o las dos?** Recomiendo las dos: el clic en la fila abre la vista rápida al lado (ver, reimprimir, adjuntar y certificar sin perder la lista ni los filtros, que es lo que la caja hace varias veces al día) y «Abrir el pago» lleva a la página completa con contabilidad e historial y un enlace que se puede compartir (lo que contabilidad revisa en pocos pagos).
+2. **«Mover» en página o en panel.** Hoy abre otra página. Recomiendo panel lateral sobre la lista o la ficha (son 5 campos con «Así queda»); en el teléfono, pantalla completa. Al guardar, la fila cambia en el mismo lugar.
+3. **Nivel de «Anular pago».** Recomiendo nivel 2 (motivo, resumen y botón rojo con el monto), no 3 (escribir para confirmar): el cobro se puede volver a registrar y así ya está «Anular factura».
+4. **Qué se esconde y qué se apaga en el menú.** Recomiendo esconder lo que el rol no puede hacer (el cajero no ve «Anular» ni «Mover») y apagar con su motivo lo que el estado del pago no permite (anulado, con retención, saldo ya devuelto).
+5. **Reimprimir.** Recomiendo que la copia salga marcada «REIMPRESIÓN · fecha · usuario» y que quede en el historial (◆), sin pedir confirmación (nivel 0: no cambia nada).
+6. **Pagos sin caja.** Recomiendo que la columna «Caja o cajero» diga de dónde vino («En línea · Portal», «Banco · conciliación», «Comprobante aprobado») en vez de quedar vacía.
+7. **Cerrar diferencia en el menú.** Recomiendo que aparezca en el menú «⋯» solo cuando el pago dejó un saldo pequeño (por debajo del tope de la empresa), en la zona de las peligrosas pero sin rojo (no destruye nada).
+8. **Teléfono.** Recomiendo construir todo lo dibujado: ver, recibo (compartir o imprimir), adjuntar con «Tomar foto», certificar, anular en una hoja y mover a pantalla completa.
 
 ## Abrir y cerrar caja (aprobado 16 dic)
 
@@ -1441,3 +1499,53 @@ Sin la API nueva se puede construir casi todo: el contenedor, el encabezado, el 
 4. **¿Imprimir algo al abrir?** Recomiendo que no: la apertura aparece en el corte del cierre (con qué abrió y si cuadró). Así se imprime una sola hoja por turno.
 5. **¿Quién ve la diferencia de apertura?** Recomiendo un aviso sólido ámbar a quien recibió la entrega del turno anterior y a admin y contabilidad, con «Ver el turno».
 6. **Abrir y cerrar desde el teléfono.** Recomiendo que los dos funcionen a pantalla completa, como ya funciona el cierre hoy.
+
+## Configuración de TV (aprobada 18 dic)
+
+**Aprobada con las 12 recomendaciones (18 dic 2026):** el PM pidió seguir las recomendaciones de lo pendiente («sigue las recomendaciones… asume y recomienda»). Si el PM cambia alguna respuesta, se ajusta aquí y en el panel.
+
+Propuesta del 18 dic 2026 (rama `lider/diseno-tv-config`). Son las pantallas de configuración de la TV que aún no tenían tablero, con la API ya hecha en sus ramas (todavía no en `main`): el pedido **N-A7** del contrato `contratos/nodo-iptv.md` (rama `agente/a6-nodo-conciliar`: conector, envíos, conciliación y tokens de Nodo; credenciales de TV y planes con IPTV de A1) y el **CATV por modelo de ONU** en el ACS (rama `agente/a6-catv-corte`, `/integraciones/acs/modelos-catv`). Generador `generadores/tv_config_1218.py`; página «Configuración de TV (propuesta 18 dic, pendiente de aprobar)» de `canvas.json`; imágenes en `capturas/tv-config-1218/despues/` (1280 y 390, claro y oscuro; son pantallas nuevas, no hay «antes»). Sistema visual de `auditoria-2026-11-30.md`.
+
+### Qué incluye
+
+| Tablero | Qué muestra | Estados |
+| --- | --- | --- |
+| `TvNodo` | Ajustes › Integraciones › **Nodo (IPTV)**, subpágina con «‹ Atrás» como Iris. Franja con el estado (Conectado, Encendido sin probar, La prueba falló, Apagado, Sin configurar), el interruptor y «Probar conexión». Pestañas: **Conexión** (URL, token y secreto de salida enmascarados con «Cambiar», secreto de entrada con «Regenerar» que se ve una sola vez con «Copiar», última prueba, empresas que comparten el Nodo con «y 1 más que no ves», lo que hay en cola); **Envíos** (Por revisar, En cola, Todos; «Reintentar» en rechazados y en los que Nodo no respondió; descartados sin botón porque los corrige la conciliación); **Conciliación** (corridas con su resultado, contadores de la elegida, ejemplos con sus diferencias, «Conciliar ahora» con avance en la isla, 409 si ya corre una, apagada si Nodo está apagado); **Acceso de Nodo** (tokens del usuario «Nodo»: generar, ver una sola vez, revocar); **Entrega de la clave** (ajuste por empresa `iptv.entrega_credenciales`: en persona, por Iris o por Argos) | `{"t":"conexion\|envios\|conciliacion\|acceso\|entrega"}`, `{"c":"operativo\|sinprobar\|falla\|apagado\|sinconf"}`, `{"m":"no\|regenerar\|secreto\|apagar\|probado\|conflicto\|reintentado\|conciliando\|encurso\|generar\|token\|revocar\|guardado"}`, `{"e":"ok\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
+| `TvNodoMovil` | Lo mismo en el teléfono, por pantallas, con la acción principal fija abajo | `{"p":"conexion\|secreto\|envios\|conciliacion\|corrida\|acceso\|token\|entrega\|error\|cargando\|lectura\|sinconf"}` |
+| `TvNodoPlan` | El **formulario del plan con IPTV** (el de Red › Planes, `RedPlanForm`) con la sección «Televisión»: pantallas a la vez, equipos máximos («Lo de Nodo (pantallas + 2)» u «Otro número», 422 si es menor que las pantallas), grupos de canales del catálogo de Nodo (cargando, error con «Reintentar», vacío, grupo que ya no existe en Nodo) y, en «Así queda», **En Nodo** con su estado (al día, enviando, rechazado, no respondió, nunca enviado, Nodo apagado o sin configurar) y «Reintentar» o «Enviar a Nodo» | `{"s":"enviado\|pendiente\|rechazado\|fallido\|nunca\|apagado\|sinconf"}`, `{"g":"ok\|borrado\|cargando\|error\|vacio"}`, `{"v":"ok\|e422\|guardado"}`, `{"pm":"lectura"}` |
+| `TvNodoPlanMovil` | El plan en el teléfono: pantallas, equipos, grupos a pantalla completa y En Nodo | `{"p":"tv\|grupos\|sinc\|error"}` |
+| `TvNodoFicha` | **Solo lo que cambia** en la vista rápida del servicio IPTV: el bloque de usuario y contraseña de TV («Ver contraseña» auditado, «Restablecer», «Contraseña puesta en Nodo») y los decodificadores ya están en `ServClienteIptv` / `ServClienteIptvMovil` («Servicios del cliente», aprobada el 17 dic) y no se repiten. Aquí: primer ingreso, cómo se entrega la clave según el ajuste de la empresa y «Restablecer» con «Que la genere Argos» o «Escribirla» (la API acepta las dos) y su error de formato | `{"r":"generar\|escribir\|e422\|ninguno\|iris\|argos\|hecho"}` |
+| `TvNodoFichaMovil` | Restablecer en el teléfono | `{"r":"generar\|escribir\|hecho"}` |
+| `TvCatvModelos` | Ajustes › Integraciones › ACS (GenieACS) › **Cable por modelo**: ayuda corta («la ruta es el interruptor del cable dentro de la ONU; cambia según el fabricante; Argos nunca inventa una»), lista con modelo, ruta TR-069, valores de encendido y apagado, tipo, nota y última prueba; agregar y editar en panel lateral (con `version`), 422 en la ruta o en el valor de apagado, 409 por otra persona y 409 por modelo repetido; «Probar» con lo que guarda el ACS o en vivo con un servicio (no cambia nada en el equipo) y su resultado, 422 `equipo_sin_acs` y 409 `acs_no_operativo`; quitar con confirmación; aviso si el ACS no está operativo | `{"m":"no\|nuevo\|editar\|e422\|e409\|repetido\|probar\|prueba_ok\|prueba_err\|prueba_acs\|quitar\|guardado"}`, `{"a":"operativo\|apagado"}`, `{"e":"ok\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
+| `TvCatvModelosMovil` | Lo mismo en el teléfono | `{"p":"lista\|form\|e422\|probar\|resultado\|vacio\|error\|cargando\|lectura"}` |
+
+Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`. En la computadora, las cajas oscuras cambian de estado y la caja índigo trae las preguntas.
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿Dónde se elige cómo recibe el cliente su clave de TV?** Es un ajuste de cada empresa: en persona, la manda Iris o la manda Argos. Recomiendo ponerlo como pestaña «Entrega de la clave» en la pantalla de Nodo, que es donde se piensa en la TV, y que en Ajustes › Empresas se vea sin poder cambiarlo, con un enlace aquí.
+2. **¿«Conciliar ahora» pide confirmación?** Solo vuelve a mandar a Nodo lo que no coincide; no corta ni borra a nadie. Recomiendo que no pida confirmación: la barra de abajo muestra el avance y se puede seguir trabajando.
+3. **Regenerar el secreto de entrada.** Mientras el equipo de Nodo no pegue el nuevo, Nodo no puede avisarle nada a Argos. Recomiendo pedir confirmación con el botón rojo y mostrar el secreto nuevo una sola vez, con «Copiar».
+4. **Revocar el token de Nodo.** La regla de la casa pide un motivo al revocar, pero hoy la API no lo guarda. Recomiendo pedir el motivo y que la API lo guarde (◆); mientras tanto, solo la confirmación.
+5. **Abonados que solo están en Nodo** (los que Nodo factura o regala). Recomiendo mostrarlos en la conciliación como «Solo en Nodo», sin botón: Argos no los toca y los decide el equipo de Nodo.
+6. **Equipos máximos del plan.** Si no se dice nada, Nodo deja pantallas + 2. Recomiendo dejar «Lo de Nodo» marcado de fábrica y usar «Otro número» solo para planes especiales.
+7. **Un plan que todavía no llegó a Nodo** no se puede asignar a ningún cliente. Recomiendo avisarlo también en la lista de planes («Aún no está en Nodo» con «Enviar a Nodo»), no solo dentro del plan.
+8. **Restablecer la contraseña de TV: ¿la inventa Argos o se escribe?** Recomiendo que Argos la genere de fábrica y que se pueda escribir una a mano cuando el cliente pide una que recuerde.
+9. **¿Dónde va «Cable por modelo»?** La lista no cabe en el panel del ACS. Recomiendo una página propia con «‹ Atrás», y en el ACS una fila «Cable por modelo · 4 modelos · 1 falló» que la abre.
+10. **¿Traer rutas de ejemplo por fabricante?** Ahorraría tiempo, pero una ruta equivocada simplemente no corta el cable. Recomiendo no traerlas: se cargan probándolas en una ONU real, y el manual explica dónde buscarlas.
+11. **Quitar la ruta de un modelo.** Los cortes de cable de esas ONU dejan de hacerse solos y pasan a Iris como orden de campo. Recomiendo pedir confirmación con botón rojo y decir cuántos servicios de cable lo usan.
+12. **Modelos que el ACS tiene y aún no tienen ruta.** Recomiendo mostrar arriba «3 modelos del ACS sin ruta» para cargarlos con un clic (◆).
+
+### API que falta (◆)
+
+| ◆ | Qué falta | Dónde se ve | Dueño |
+| --- | --- | --- | --- |
+| 1 | Ajuste por empresa `iptv.entrega_credenciales` (`ninguno` \| `iris` \| `argos`): `GET/PUT` con `version` (409), permiso propio, auditoría y evento de configuración; y el envío por notify del aviso «Datos de tu TV» (WhatsApp o correo) cuando vale `argos`. Hoy no existe en ninguna rama (N-A6) | `TvNodo` › Entrega de la clave; `TvNodoFicha` («Se entrega») | A1 (ajuste) y A6 / notify (envío) |
+| 2 | `EnvioNodo` y los `ejemplos[]` de `ConciliacionNodo` traen solo `servicio_id` / `plan_id`: faltan el código y nombre del servicio, el nombre del cliente y el nombre del plan, para no leer cada servicio aparte | `TvNodo` › Envíos y Conciliación | A6 |
+| 3 | `GET /integraciones/nodo/envios` acepta un solo `estado`: «Por revisar» necesita `estado=rechazado,fallido` en una consulta | `TvNodo` › Envíos | A6 |
+| 4 | `POST /integraciones/nodo/tokens/:id/revocar` sin `motivo` (la regla de confirmación de nivel 2 lo pide) | `TvNodo` › Acceso de Nodo | A1 |
+| 5 | Corrida `en_curso` sin el total a revisar: la barra de avance necesita `total` (o `lotes_total`) | `TvNodo` › Conciliación (isla) | A6 |
+| 6 | Catálogo de grupos (`GrupoCanalesNodo`) con la cantidad de canales de cada grupo, si Nodo la da | `TvNodoPlan` | A6 (y Nodo) |
+| 7 | CATV: probar una ruta **antes de guardarla** (`POST /integraciones/acs/modelos-catv/probar` con modelo, ruta, valores y tipo en el cuerpo); hoy solo se prueba una guardada (`…/:id/probar`) | `TvCatvModelos` (agregar) | A6 |
+| 8 | CATV: cuántos servicios de cable usan cada modelo y buscar servicios por modelo de ONU para «Probar en vivo» (`GET /servicios?modelo_onu=&tipo_servicio=cable`) | `TvCatvModelos` (lista, probar, quitar) | A6 (con A1) |
+| 9 | CATV: modelos que el ACS conoce y aún no tienen ruta (`GET /integraciones/acs/modelos-vistos`) | `TvCatvModelos` (pregunta 12) | A6 |

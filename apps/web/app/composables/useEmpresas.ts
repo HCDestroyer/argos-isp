@@ -7,6 +7,9 @@ export type PaisLocalizacion = Schema<'PaisLocalizacion'>
 /** Las 8 secciones de la empresa con su avance (tablero PlanEmpresaConfig). */
 export type ConfiguracionEmpresa = Schema<'ConfiguracionEmpresa'>
 export type SeccionEmpresa = ConfiguracionEmpresa['secciones'][number]
+/** Cómo recibe el cliente su clave de TV (`iptv.entrega_credenciales`, ◆1 de Configuración de TV). */
+export type AjustesIptvEmpresa = Schema<'AjustesIptvEmpresa'>
+export type EntregaCredencialesIptv = AjustesIptvEmpresa['entrega_credenciales']
 
 /** Límites del logo que impone la API (`contratos/multiempresa.md`): PNG o SVG, hasta 512 KB. */
 export const LOGO_TIPOS = ['image/png', 'image/svg+xml'] as const
@@ -105,5 +108,18 @@ export function useEmpresas() {
         return resolver(api.GET('/api/v1/empresas/{id}/configuracion', { params: { path: { id } } }))
     }
 
-    return { listar, ver, crear, editar, desactivar, cambiarLogo, paises, cambiarPais, configuracion }
+    /** `GET /empresas/:id/iptv` (`empresas.ver`): cómo se entrega la clave de TV. */
+    function iptv(id: number): Promise<Resultado<AjustesIptvEmpresa>> {
+        return resolver(api.GET('/api/v1/empresas/{id}/iptv', { params: { path: { id } } }))
+    }
+
+    /** `PUT /empresas/:id/iptv` (`empresas.configurar_iptv`, con `version`: 409 `conflicto_version`). */
+    function configurarIptv(id: number, version: number, entrega: EntregaCredencialesIptv, clave: string): Promise<Resultado<AjustesIptvEmpresa>> {
+        return resolver(api.PUT('/api/v1/empresas/{id}/iptv', {
+            params: { path: { id }, header: { 'Idempotency-Key': clave } },
+            body: { version, entrega_credenciales: entrega },
+        }))
+    }
+
+    return { listar, ver, crear, editar, desactivar, cambiarLogo, paises, cambiarPais, configuracion, iptv, configurarIptv }
 }

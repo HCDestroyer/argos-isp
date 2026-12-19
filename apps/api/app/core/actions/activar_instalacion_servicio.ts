@@ -15,6 +15,17 @@ import {
     tieneAsignaciones,
 } from '#core/instalacion_iris'
 import { registrarTramo } from '#network/historial'
+import { crearPasoIptv, equipoDelServicio } from '#integraciones/equipos/paso_iptv'
+import { iniciadoPor } from '#integraciones/equipos/aprovisionamientos'
+import { AprovisionamientoEnCurso } from '#integraciones/equipos/equipos'
+import { esActorIris } from '#inventario/vinculos_iris'
+import {
+    IptvSinServicioIptv,
+    credencialesDelPedido,
+    servicioConIptv,
+    validarCredencialesIris,
+    type CredencialesIris,
+} from '#core/iptv_aprovisionamiento'
 
 export interface EntradaActivarInstalacion {
     id: number
@@ -30,7 +41,17 @@ export interface EntradaActivarInstalacion {
     origen_id?: string
     /** referencia de planta (pedido A9 de Iris); se guarda tal cual, sin validar contra nada */
     planta?: PlantaServicio
+    /**
+     * 0.17.0 (`contratos/nodo-iptv.md` §7): usuario y contraseña de TV que escribió el técnico, los dos
+     * opcionales. Solo en servicios con IPTV (si no, 422 `servicio_sin_iptv`).
+     */
+    iptv?: CredencialesIris | null
+    /** `Idempotency-Key` de la petición (la pone la ruta): queda en el aprovisionamiento del paso Nodo */
+    idempotency_key?: string | null
 }
+
+/** Con `iptv` (Iris 0.17.0), el aprovisionamiento `tipo: iptv` del paso Nodo; null sin `iptv`. */
+export type ServicioActivado = ServicioVista & { aprovisionamiento_id?: number | null }
 
 /**
  * `servicios.activar_instalacion` (`POST /servicios/:id/activar-instalacion`,
@@ -58,15 +79,18 @@ export interface EntradaActivarInstalacion {
  *   asignado a ese router (si no, 422 `plan_no_permitido`, §3.4.5). Con `origen_tipo`/`origen_id`
  *   sobre un servicio de Iris, la orden queda registrada (alcance de §3.4).
  *
+ * - Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV
+ *   guarda las credenciales de TV (contraseña cifrada, `***` en la auditoría) y encola el alta a Nodo.
+ *
  * El estado no lo decide esta acción por facturas: es el hecho de la instalación, como `retirar`.
  */
 export default class ActivarInstalacionServicio extends DomainAction<
     EntradaActivarInstalacion,
-    ServicioVista
+    ServicioActivado
 > {
     readonly nombre = 'servicios.activar_instalacion'
 
-    protected async handle(input: EntradaActivarInstalacion, t: Transaccion): Promise<ServicioVista> {
+    protected async handle(input: EntradaActivarInstalacion, t: Transaccion): Promise<ServicioActivado> {
         t.fijarEntidad('servicio', input.id)
         const fila = (await t.trx
             .from('core.servicios')
@@ -92,6 +116,16 @@ export default class ActivarInstalacionServicio extends DomainAction<
         }
         if (input.version !== undefined) {
             verificarVersion('servicio', input.id, Number(fila.version), input.version)
+        }
+
+        // 0.17.0: credenciales de TV de Iris (422 credenciales_invalidas, iptv_usuario_ocupado)
+        if (input.iptv) {
+            if (!(await servicioConIptv(t.trx, input.id))) throw new IptvSinServicioIptv(input.id)
+            await validarCredencialesIris(
+                t.trx,
+                { id: input.id, empresa_id: empresaId },
+                credencialesDelPedido(input.iptv),
+            )
         }
 
         const ahora = new Date()
@@ -192,6 +226,28 @@ export default class ActivarInstalacionServicio extends DomainAction<
             })
         }
         refrescarAaaAlConfirmar(t, { servicioId: input.id })
-        return despues
+        if (!input.iptv) return despues
+        // 0.17.0: con `iptv`, un aprovisionamiento `tipo: iptv` del paso Nodo (con su `instalacion.*` y
+        // reintentable con `reintentar-iptv`) guarda las credenciales y encola el alta con el estado activo
+        const enCurso = (await t.trx
+            .from('integraciones.aprovisionamientos')
+            .where({ servicio_id: input.id, estado: 'en_proceso' })
+            .select('id', 'origen_tipo')
+            .first()) as { id: number; origen_tipo: string | null } | null
+        if (enCurso) throw new AprovisionamientoEnCurso(Number(enCurso.id), iniciadoPor(enCurso.origen_tipo))
+        const deIris = await esActorIris(t)
+        const paso = await crearPasoIptv(t, {
+            servicio_id: input.id,
+            empresa_id: empresaId,
+            cliente_id: Number(despues.cliente_id),
+            origen_tipo: deIris ? (input.origen_tipo === 'iris_orden' ? 'iris_orden' : null) : 'argos_panel',
+            origen_id: deIris && input.origen_tipo === 'iris_orden' ? (input.origen_id ?? null) : null,
+            idempotency_key: input.idempotency_key ?? null,
+            equipo: await equipoDelServicio(t, input.id),
+            credenciales: credencialesDelPedido(input.iptv),
+            origen_contrasena: deIris ? 'iris' : 'argos',
+        })
+        t.anotarAuditoria({ aprovisionamiento_id: paso.aprovisionamiento_id })
+        return { ...despues, aprovisionamiento_id: paso.aprovisionamiento_id }
     }
 }

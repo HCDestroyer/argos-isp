@@ -274,8 +274,53 @@ const puedeCobrar = computed(() => Boolean(cliente.value
     && montoActual.value?.gt(0)
     && datosValidos.value
     && (estado.metodo !== 'caja' || revisionRecibido.value?.ok)
+    && !(conComprobante.value && subiendoComprobante.value)
     && !enviando.value))
-const textoCobrar = computed(() => (montoActual.value?.gt(0) ? `Cobrar ${formatearQuetzales(montoActual.value)}${cobroSinFactura.value ? ' y dar recibo' : ''}` : 'Marca qué paga'))
+
+/*
+ * Comprobante (foto o PDF) del cobro (tablero `AdjCobro`, aprobado por el PM el 16 dic 2026): solo
+ * con transferencia, ACH, depósito, agente y remesa, siempre opcional. Se sube al elegirlo; el pago
+ * lleva su `comprobante_adjunto_id`. Mientras sube, Cobrar espera.
+ */
+const adjuntoComprobante = shallowRef<AdjuntoPago | null>(null)
+const subiendoComprobante = ref(false)
+const errorComprobante = ref(false)
+const vistaComprobante = ref<string | null>(null)
+const conComprobante = computed(() => aceptaComprobante(estado.metodo))
+/** El nombre del comprobante que se guardó con el último cobro («¡Cobro listo!»). */
+const comprobanteCobrado = ref<string | null>(null)
+/** El pago recién registrado con su FEL por factura (`GET /pagos/:id`): «Certificar ahora» en «¡Cobro listo!». */
+const detalleCobrado = shallowRef<PagoDetalle | null>(null)
+const etiquetasCobradas = computed<Record<number, string>>(() => Object.fromEntries(facturasAntes.value.map((f) => {
+    const periodo = etiquetaPeriodo(f.periodo)
+    return [f.id, `${periodo.charAt(0).toUpperCase()}${periodo.slice(1)} · ${numeroFactura(f)}`]
+})))
+
+async function leerDetalleCobrado() {
+    const id = pago.value?.id
+    if (!id || !puede('pagos.ver') || cobroRepartido.value) {
+        return
+    }
+    const leido = await usePagos().ver(id)
+    if (leido.ok && pago.value?.id === id) {
+        detalleCobrado.value = leido.data
+    }
+}
+
+/*
+ * Certificación opcional al cobrar (C2, contrato `certificacion-en-caja.md`): la caja que decide es
+ * la del efectivo o, con otro método, la caja del cajero. El interruptor va en la confirmación.
+ */
+const modoFel = computed(() => (cobroRepartido.value ? 'nada' : modoCertificacion(cajaDestino.value, puede('pagos.elegir_certificacion'))))
+const certificarFel = ref(true)
+const motivoNoCertificar = ref<MotivoNoCertificar | null>(null)
+const textoConfirmar = computed(() => (modoFel.value === 'interruptor' && !certificarFel.value ? 'Confirmar cobro sin certificar' : 'Confirmar cobro'))
+const textoCobrar = computed(() => {
+    if (subiendoComprobante.value && conComprobante.value) {
+        return 'Subiendo el comprobante…'
+    }
+    return montoActual.value?.gt(0) ? `Cobrar ${formatearQuetzales(montoActual.value)}${cobroSinFactura.value ? ' y dar recibo' : ''}` : 'Marca qué paga'
+})
 
 /** Montos rápidos de lo recibido: exacto y billetes grandes. */
 const RAPIDOS = [
@@ -913,6 +958,7 @@ function limpiarFormulario() {
     marcaTarjeta.value = 'Visa'
     ultimos4.value = ''
     conNota.value = false
+    adjuntoComprobante.value = null
 }
 
 async function elegirCliente(id: number) {
@@ -964,6 +1010,8 @@ function pedirConfirmacion(evento: FormSubmitEvent<SalidaCobro>) {
     }
     errorConstancia.value = null
     pendiente.value = { datos: evento.data, retenciones: conRetenciones }
+    certificarFel.value = interruptorPorDefecto(cajaDestino.value)
+    motivoNoCertificar.value = null
     confirmacionAbierta.value = true
 }
 
@@ -1024,6 +1072,12 @@ async function confirmarCobro() {
         nota: notaDelCobro(datos) || null,
         // En el orden de la pantalla; sin marcadas, la API aplica a la más antigua.
         ...(marcadas.value.length ? { facturas: [...marcadas.value] } : {}),
+        ...(conComprobante.value && adjuntoComprobante.value ? { comprobante_adjunto_id: adjuntoComprobante.value.adjunto_id } : {}),
+        // Con otro método, la caja del cajero decide la certificación (solo si no es automática).
+        ...(datos.metodo !== 'caja' && cajaDecideCertificacion(cajaDestino.value) && cajaDestino.value ? { caja_id: cajaDestino.value.id } : {}),
+        ...(modoFel.value === 'interruptor'
+            ? { certificar: certificarFel.value, ...(!certificarFel.value && motivoNoCertificar.value ? { motivo_no_certificar: motivoNoCertificar.value } : {}) }
+            : {}),
     }
     await registrar(ultimoEnvio, datos)
 }
@@ -1092,6 +1146,10 @@ async function registrar(cuerpo: DatosPago, datos: SalidaCobro) {
     cajaPedida.value = datos.metodo === 'caja' ? datos.caja_id : null
     pago.value = resultado.data
     reciboPago.value = null
+    comprobanteCobrado.value = resultado.data.comprobante?.nombre ?? (resultado.data.comprobante ? 'el comprobante' : null)
+    adjuntoComprobante.value = null
+    detalleCobrado.value = null
+    void leerDetalleCobrado()
     const conRecibo = cobroSinFactura.value || facturasAntes.value.some(f => marcadas.value.includes(f.id) && f.no_fiscal === 'cargo_no_facturable')
     if (conRecibo && puede('pagos.ver')) {
         // Recibo de pago (B11): el número que sigue de la empresa. Sin él (no se pudo leer) no se inventa.
@@ -1131,6 +1189,8 @@ function avisarImpresionFallida(detalle?: string) {
 
 function nuevoCobro() {
     reciboPago.value = null
+    detalleCobrado.value = null
+    comprobanteCobrado.value = null
     pantalla.value = 'lista'
     cambioEntregado.value = null
     pago.value = null
@@ -1274,6 +1334,9 @@ function alTeclear(evento: KeyboardEvent) {
 
 watch(clienteId, id => elegirCliente(id))
 watch(() => estado.metodo, (metodo) => {
+    if (!aceptaComprobante(metodo)) {
+        adjuntoComprobante.value = null
+    }
     if (metodo === 'caja') {
         cajaPorDefecto()
     }
@@ -2393,6 +2456,19 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     class="w-full"
                                 />
                             </UFormField>
+                            <UFormField
+                                v-if="conComprobante"
+                                label="Comprobante (foto o PDF)"
+                                hint="Opcional"
+                            >
+                                <ComprobanteAdjuntoCampo
+                                    v-model:adjunto="adjuntoComprobante"
+                                    v-model:subiendo="subiendoComprobante"
+                                    v-model:vista-previa="vistaComprobante"
+                                    v-model:con-error="errorComprobante"
+                                    :ayuda="ayudaComprobante(estado.metodo)"
+                                />
+                            </UFormField>
                         </template>
 
                         <UButton
@@ -2526,6 +2602,13 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             aria-keyshortcuts="Enter"
                             data-prueba="cobrar"
                         />
+                        <p
+                            v-if="conComprobante && errorComprobante"
+                            class="-mt-1 text-center text-xs text-muted"
+                            data-prueba="cobrar-sin-comprobante"
+                        >
+                            Si cobras ahora, el pago queda sin comprobante.
+                        </p>
                     </div>
                 </template>
             </section>
@@ -2543,8 +2626,29 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
             :vuelto="resumenConfirmacion.vuelto"
             :otros="resumenConfirmacion.otros"
             :enviando="enviando"
+            :texto-confirmar="textoConfirmar"
             @confirmar="confirmarCobro"
-        />
+        >
+            <template
+                v-if="conComprobante && adjuntoComprobante"
+                #adjunto
+            >
+                <CobroConfirmacionAdjunto
+                    :adjunto="adjuntoComprobante"
+                    :vista-previa="vistaComprobante"
+                />
+            </template>
+            <template
+                v-if="modoFel !== 'nada'"
+                #extra
+            >
+                <CobroCertificacion
+                    v-model:certificar="certificarFel"
+                    v-model:motivo="motivoNoCertificar"
+                    :modo="modoFel"
+                />
+            </template>
+        </CobroConfirmacion>
 
         <!-- Recibo para imprimir (ticket de 80 mm): fuera de la vista, sale solo al imprimir. -->
         <div
@@ -2615,6 +2719,24 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             · {{ nombreCaja }}
                         </template>
                     </p>
+                    <p
+                        v-if="comprobanteCobrado"
+                        class="flex w-full items-start gap-2 rounded-xl bg-(--ax-panel) px-3 py-2 text-start text-sm"
+                        data-prueba="cobro-listo-comprobante"
+                    >
+                        <UIcon
+                            name="i-lucide-paperclip"
+                            class="mt-0.5 size-4 shrink-0 text-muted"
+                        />
+                        <span>Comprobante adjunto: <strong class="text-highlighted">{{ comprobanteCobrado }}</strong>. Se ve en el pago.</span>
+                    </p>
+                    <PagoFelSeccion
+                        v-if="detalleCobrado"
+                        :pago="detalleCobrado"
+                        :etiquetas="etiquetasCobradas"
+                        class="w-full text-start"
+                        @recargar="leerDetalleCobrado"
+                    />
                     <p
                         v-if="cambioEntregado"
                         class="text-base text-highlighted"

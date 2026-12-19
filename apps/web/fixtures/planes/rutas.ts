@@ -2,7 +2,8 @@ import type { Problem, Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId } from '../bd'
-import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, numeroQuery, paginar, registrarAccion, versionCambiada } from '../comun'
+import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, numeroQuery, paginar, problemaTipado, registrarAccion, versionCambiada } from '../comun'
+import { problemasTipoPlan } from '~/utils/esquemasPlan'
 import { advertenciasPlan, TIPOS_PLAN } from './tipos'
 import { validarVelocidad, velocidadDePlan, vistaPreviaVelocidad } from './velocidad'
 
@@ -19,8 +20,33 @@ function entero(valor: unknown, min: number, max: number): boolean {
  * Como `crearPlanValidator` + `validarVelocidad` (A1): tipos y rangos por campo y luego las
  * reglas cruzadas del modelo de velocidad, cada una en su campo.
  */
+const TIPOS_SERVICIO_PLAN = ['internet', 'cable', 'iptv', 'mixto'] as const
+const COMPONENTES_PLAN = ['internet', 'cable', 'iptv'] as const
+
+/** Sin velocidad solo el cable solo (`capacidadesDe(...).requiereVelocidad` de A1). */
+function planConVelocidadFixture(plan: Plan): boolean {
+    return (plan.componentes ?? ['internet']).some(c => c !== 'cable')
+}
+
 function validar(plan: Plan): Errores {
     const errores: Errores = []
+    // Tipo de servicio (`validarPlanPorTipo` de A1).
+    for (const p of problemasTipoPlan({ tipo_servicio: plan.tipo_servicio ?? 'internet', componentes: plan.componentes ?? [], precio: plan.precio, precio_cable: plan.precio_cable ?? '', precio_iptv: plan.precio_iptv ?? '' })) {
+        errores.push({ field: p.campo, message: p.mensaje, rule: 'tipo_servicio' })
+    }
+    if (plan.equipos_max !== null && plan.equipos_max !== undefined && plan.pantallas !== null && plan.pantallas !== undefined && plan.equipos_max < plan.pantallas) {
+        errores.push({ field: 'equipos_max', message: 'No puede ser menor que las pantallas', rule: 'equipos_max' })
+    }
+    if (!planConVelocidadFixture(plan)) {
+        // El cable no tiene velocidad: solo nombre, precio y tipo.
+        if (plan.nombre.trim().length < 2 || plan.nombre.length > 100) {
+            errores.push({ field: 'nombre', message: 'El nombre debe tener entre 2 y 100 caracteres', rule: 'minLength' })
+        }
+        if (!MONTO.test(plan.precio)) {
+            errores.push({ field: 'precio', message: 'Monto inválido', rule: 'dinero' })
+        }
+        return errores
+    }
     if (plan.nombre.trim().length < 2 || plan.nombre.length > 100) {
         errores.push({ field: 'nombre', message: 'El nombre debe tener entre 2 y 100 caracteres', rule: 'minLength' })
     }
@@ -64,7 +90,22 @@ function planDe(cuerpo: Record<string, unknown>, base: Plan): Plan {
         tamano_prefijo_delegado: valor('tamano_prefijo_delegado'),
         global: valor('global'),
         activo: valor('activo'),
+        ...tipoDe(cuerpo, base),
+        pantallas: valor('pantallas') ?? null,
+        equipos_max: valor('equipos_max') ?? null,
+        grupos: valor('grupos') ?? [],
     }
+}
+
+/** Tipo y componentes como `exigirTipoPlanValido` (A1): al cambiar de tipo sin componentes, se recalculan. */
+function tipoDe(cuerpo: Record<string, unknown>, base: Plan): Pick<Plan, 'tipo_servicio' | 'componentes' | 'precio_cable' | 'precio_iptv'> {
+    const tipo = TIPOS_SERVICIO_PLAN.find(t => t === cuerpo.tipo_servicio) ?? base.tipo_servicio ?? 'internet'
+    const pedidos = Array.isArray(cuerpo.componentes) ? COMPONENTES_PLAN.filter(c => (cuerpo.componentes as unknown[]).includes(c)) : null
+    const componentes = tipo === 'mixto'
+        ? (pedidos?.length ? pedidos : (base.tipo_servicio === 'mixto' ? base.componentes ?? [] : []))
+        : [tipo]
+    const precio = (campo: 'precio_cable' | 'precio_iptv') => (campo in cuerpo ? (typeof cuerpo[campo] === 'string' ? cuerpo[campo] : null) : (base[campo] ?? null))
+    return { tipo_servicio: tipo, componentes, precio_cable: tipo === 'mixto' ? precio('precio_cable') : null, precio_iptv: tipo === 'mixto' ? precio('precio_iptv') : null }
 }
 
 function guardar(solicitud: SolicitudFixture, base: Plan, accion: string, status: number): RespuestaFixture {
@@ -72,6 +113,16 @@ function guardar(solicitud: SolicitudFixture, base: Plan, accion: string, status
     const errores = validar(plan)
     if (errores.length) {
         return datosInvalidos(errores)
+    }
+    // Cambiar el tipo de un plan con servicios (`EditarPlan` de A1): a cable aún no; sin router, no.
+    const servicios = bd.servicios.filter(s => s.plan_id === plan.id)
+    if (plan.tipo_servicio !== (base.tipo_servicio ?? 'internet') && servicios.length) {
+        if (!planConVelocidadFixture(plan)) {
+            return problemaTipado(422, 'alta_cable_pendiente', 'Regla de negocio', 'Pasar a cable un plan con servicios llega en el lote T2 del plan v3')
+        }
+        if (servicios.some(s => s.router_id === null)) {
+            return problemaTipado(422, 'tipo_sin_router', 'Regla de negocio', `Hay servicios del plan sin router: no pueden pasar a ${plan.tipo_servicio}`)
+        }
     }
     if (bd.planes.some(p => p.id !== plan.id && p.nombre.toLowerCase() === plan.nombre.toLowerCase())) {
         const cuerpo: Problem = { type: 'urn:argosisp:problema:plan_duplicado', title: 'Conflicto', status: 409, detail: `Ya existe el plan ${plan.nombre}` }
@@ -98,7 +149,9 @@ export const rutasPlanes: RutasFixture = {
         if (tipo && !(TIPOS_PLAN as readonly string[]).includes(tipo)) {
             return datosInvalidos([{ field: 'tipo', message: 'Debe ser residencial, empresarial o dedicado', rule: 'enum' }])
         }
+        const tipoServicio = solicitud.query.get('tipo_servicio')
         const filas = bd.planes
+            .filter(plan => !tipoServicio || (plan.tipo_servicio ?? 'internet') === tipoServicio)
             .filter(plan => !tipo || (plan.tipo ?? 'residencial') === tipo)
             .filter(plan => activo === null || String(plan.activo) === activo)
             .filter(plan => router === undefined || (bd.planesPorRouter[router] ?? []).includes(plan.id))

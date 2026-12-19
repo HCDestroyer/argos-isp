@@ -221,7 +221,7 @@ const capacidades = {
                 },
             },
         },
-        required: ['aprovisionamiento', 'equipos'],
+        required: ['aprovisionamiento', 'equipos', 'iptv'],
         additionalProperties: false,
     },
 }

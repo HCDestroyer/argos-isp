@@ -160,6 +160,18 @@ servicios.cambiar_wifi ──▶ integraciones.wifi_solicitudes ──▶ equipo
   la otra lo omite. Además cada acción bloquea la fila del pedido (`FOR UPDATE`) y no hace nada si ya
   no está `en_proceso`.
 
+## Paso Nodo (IPTV; contrato Iris 0.17.0 §12.2, N-A6 de A1)
+
+En un servicio con IPTV, `aprovisionar` suma el paso `iptv` (con el token de Iris: si manda `iptv { usuario?, contrasena? }`
+o habla ≥ 0.17.0). La contraseña va cifrada en `iptv_contrasena_cifrada` hasta usarla (CHECK: vacía al terminar). Después
+de activar, `equipos.activar_aprovisionamiento` llama a `ejecutarPasoNodo` (`#core/iptv_aprovisionamiento`, de A1): encola el
+alta en la cola de Nodo de A6 y guarda los ids en `iptv.envios`; el pedido queda `en_proceso`. El worker solo **lee** el
+resultado de esos envíos mientras siguen en la cola y, cuando es final, `equipos.resolver_paso_iptv` lo cierra: `listo` con
+`instalacion.aprovisionada` + `iptv { usuario, estado, equipos[] }`, o `fallido` con `nodo_rechazo` (`codigo_nodo`) o
+`nodo_no_disponible` (10 min sin confirmar). `POST /aprovisionamientos/:id/reintentar-iptv` crea otro pedido `tipo: iptv`
+(solo el paso Nodo, sin ONU, comodato ni activación; no mira la orden de Iris). `activar-instalacion` con `iptv` crea
+uno igual (`paso_iptv.ts`, `crearPasoIptv`). `instalacion.*` llevan `tipo` (`instalacion` | `iptv`).
+
 ## Eventos
 
 **Emite** (por outbox): `instalacion.aprovisionada`, `instalacion.fallida`, `equipo.wifi_resuelto`
@@ -318,5 +330,13 @@ Contrato: `contratos/tipos-servicio.md` §5 y §5 bis. Código: `catv.ts`, `cons
   (`catv.reintentar`, admin y soporte) y `GET|POST /integraciones/acs/modelos-catv`, `PUT|DELETE …/:id`,
   `POST …/:id/probar` (`acs.ver`, `acs.guardar_modelo_catv`, `acs.eliminar_modelo_catv`,
   `acs.probar_modelo_catv`; admin). Solo el panel.
-- **Variables:** `CATV_MAX_INTENTOS` (4) y `CATV_CONFIRMAR_CADA_S` (30).
+- **Panel «Configuración de TV» (18 dic):** `POST /integraciones/acs/modelos-catv/probar` prueba una
+  ruta **sin guardarla** (modelo, ruta, valores y tipo en el cuerpo, `servicio_id` opcional): la misma
+  acción `acs.probar_modelo_catv` con `sin_guardar`, mismos 422, sin evento ni fila y sin escribir en el
+  equipo (solo `getParameterValues`); responde `PruebaRutaCatv` con `clase_producto` (◆7). La lista trae
+  `servicios_cable` por modelo (servicios con el componente `cable`, no retirados) y `GET /servicios`
+  acepta `modelo_onu` (◆8). `GET /integraciones/acs/modelos-vistos` (`acs.ver`) lee las clases de
+  producto del ACS (hasta `GENIEACS_MUESTRA_CLASES`, 5000; `truncado`) y devuelve las que no tienen ruta,
+  con sus servicios de cable; `409 acs_no_operativo`, `502 acs_no_responde` (◆9).
+- **Variables:** `CATV_MAX_INTENTOS` (4), `CATV_CONFIRMAR_CADA_S` (30) y `GENIEACS_MUESTRA_CLASES` (5000).
 - **Pruebas:** `tests/integraciones/catv_corte.spec.ts` (SmartOLT y GenieACS simulados).

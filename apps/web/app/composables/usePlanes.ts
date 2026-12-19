@@ -70,5 +70,10 @@ export function usePlanes() {
         return resolver(api.PUT('/api/v1/planes/{id}/routers/{routerId}', { params: { path: { id, routerId } }, body: datos }))
     }
 
-    return { listar, ver, crear, editar, vistaPrevia, adicionales, definirAdicionales, implementaciones, implementar }
+    /** `POST /planes/:id/sincronizar-nodo` (`planes.sincronizar_nodo`): «Reintentar» o «Enviar a Nodo». */
+    function sincronizarNodo(id: number, clave: string): Promise<Resultado<{ plan: Plan, encolado: boolean }>> {
+        return resolver(api.POST('/api/v1/planes/{id}/sincronizar-nodo', { params: { path: { id }, header: { 'Idempotency-Key': clave } } }))
+    }
+
+    return { listar, ver, crear, editar, vistaPrevia, adicionales, definirAdicionales, implementaciones, implementar, sincronizarNodo }
 }

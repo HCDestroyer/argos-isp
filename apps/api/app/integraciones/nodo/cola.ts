@@ -3,6 +3,7 @@ import { Queue, Worker, type RedisOptions } from 'bullmq'
 import logger from '@adonisjs/core/services/logger'
 import env from '#start/env'
 import { procesarClaveNodo, procesarPendientesNodo } from '#integraciones/nodo/envios'
+import { correrJobCron } from '#monitoreo/crons/corridas'
 
 /**
  * Cola BullMQ `nodo` (`node ace nodo:worker`):
@@ -11,6 +12,7 @@ import { procesarClaveNodo, procesarPendientesNodo } from '#integraciones/nodo/e
  * | --- | --- | --- |
  * | `clave` | al confirmar la transacción que encoló una llamada | entrega en orden lo pendiente de esa clave (`servicio:<id>` o `plan:<id>`) |
  * | `pendientes` | cada 30 s (`NODO_PENDIENTES_CADA_MS`), un solo job por repetición (scheduler de BullMQ) | todo lo pendiente con su reintento vencido y lo que se perdió en Redis |
+ * | `conciliar` | cada noche a `NODO_CONCILIAR_HORA` (02:50 de Guatemala) y con «Ejecutar ahora» en Tareas programadas | conciliación Argos → Nodo de cada empresa con el conector encendido (§8, `conciliacion.ts`), con advisory lock de toda la vuelta |
  *
  * Varias instancias (regla 14): BullMQ reparte los jobs y el advisory lock por clave de
  * `procesarClaveNodo` impide que dos trabajen la misma clave a la vez. La fila en Postgres es la
@@ -71,6 +73,17 @@ export function crearWorkerNodo(opciones: { concurrencia?: number } = {}): Worke
         NOMBRE_COLA_NODO,
         async (job) => {
             if (job.name === 'pendientes') return procesarPendientesNodo()
+            if (job.name === 'conciliar') {
+                // import dinámico: la conciliación importa `#core/iptv`, que importa esta cola
+                const { conciliarNodoProgramado } = await import('#integraciones/nodo/conciliacion')
+                const datos = (job.data ?? {}) as { origen?: unknown; request_id?: unknown }
+                return correrJobCron(NOMBRE_COLA_NODO, job, () =>
+                    conciliarNodoProgramado({
+                        origen: datos.origen === 'manual' ? 'manual' : 'programado',
+                        request_id: typeof datos.request_id === 'string' ? datos.request_id : null,
+                    }),
+                )
+            }
             const datos = job.data as { empresa_id?: unknown; clave?: unknown }
             const empresaId = Number(datos.empresa_id)
             if (!Number.isSafeInteger(empresaId) || empresaId <= 0 || typeof datos.clave !== 'string') {
@@ -87,9 +100,20 @@ export function crearWorkerNodo(opciones: { concurrencia?: number } = {}): Worke
     return worker
 }
 
+/** Hora de la conciliación nocturna (`HH:mm` de Guatemala; `NODO_CONCILIAR_HORA`, 02:50 por defecto). */
+export function horaConciliarNodo(): string {
+    const valor = process.env.NODO_CONCILIAR_HORA ?? '02:50'
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(valor) ? valor : '02:50'
+}
+
+export function pendientesCadaMs(): number {
+    return Number(process.env.NODO_PENDIENTES_CADA_MS ?? 30_000)
+}
+
 /**
- * Agenda el job repetible `pendientes` (scheduler de BullMQ) en una cola propia, con el prefijo que se
- * pida. La usa el worker al arrancar y la prueba del catálogo de crons.
+ * Agenda los crons de la cola `nodo` (idempotente: varias instancias pueden llamarlo): `pendientes` y
+ * `conciliar`, en una cola propia con el prefijo que se pida (la usa el worker al arrancar y la prueba
+ * del catálogo de crons).
  */
 export async function programarCronsNodo(
     opciones: { prefijo?: string; cadaMs?: number } = {},
@@ -100,11 +124,21 @@ export async function programarCronsNodo(
     })
     await q.upsertJobScheduler(
         'pendientes',
-        { every: opciones.cadaMs ?? Number(process.env.NODO_PENDIENTES_CADA_MS ?? 30_000) },
+        { every: opciones.cadaMs ?? pendientesCadaMs() },
         {
             name: 'pendientes',
             data: {},
             opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+        },
+    )
+    const [hora, minuto] = horaConciliarNodo().split(':').map(Number)
+    await q.upsertJobScheduler(
+        'conciliar',
+        { pattern: `${minuto} ${hora} * * *`, tz: 'America/Guatemala' },
+        {
+            name: 'conciliar',
+            data: {},
+            opts: { removeOnComplete: { count: 30 }, removeOnFail: { count: 60 } },
         },
     )
     return q

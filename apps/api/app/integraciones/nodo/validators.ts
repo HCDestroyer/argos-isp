@@ -33,11 +33,34 @@ export const configurarNodoValidator = vine.compile(
 
 export const ESTADOS_ENVIO_NODO = ['pendiente', 'enviado', 'rechazado', 'fallido', 'descartado'] as const
 
+/**
+ * `?estado=rechazado,fallido` (el parser de la consulta ya lo da como lista) o `?estado=a&estado=b`: una
+ * lista de estados sin repetidos.
+ */
+function listaDeEstados(valor: unknown): unknown {
+    if (valor === undefined || valor === null) return valor
+    const partes = (Array.isArray(valor) ? valor : [valor]).flatMap((v) =>
+        typeof v === 'string' ? v.split(',').map((x) => x.trim()) : [v],
+    )
+    return [...new Set(partes)]
+}
+
 export const listarEnviosNodoValidator = vine.compile(
     vine.object({
         ...reglasPaginacion,
-        estado: vine.enum(ESTADOS_ENVIO_NODO).optional(),
+        estado: vine
+            .array(vine.enum(ESTADOS_ENVIO_NODO))
+            .minLength(1)
+            .parse(listaDeEstados)
+            .optional()
+            .meta({
+                description:
+                    'Uno o varios estados separados por coma (`rechazado,fallido` = «Por revisar») o repitiendo el ' +
+                    'parámetro',
+            }),
         servicio_id: idEntidad().optional(),
         plan_id: idEntidad().optional(),
     }),
 )
+
+export const listarConciliacionesNodoValidator = vine.compile(vine.object({ ...reglasPaginacion }))

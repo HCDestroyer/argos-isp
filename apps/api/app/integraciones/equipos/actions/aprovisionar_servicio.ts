@@ -27,6 +27,14 @@ import { CONTRATO_CAPACIDADES_EQUIPOS, CapacidadNoDisponible } from '#integracio
 import { conectorAdmite } from '#integraciones/iris/configuracion'
 import { actorDesconocido, esActorIris, estadoVinculos, vinculosEnCarga } from '#inventario/vinculos_iris'
 import { accesoDelTecnico } from '#inventario/cuadrillas'
+import {
+    CONTRATO_PASO_NODO,
+    IptvSinServicioIptv,
+    credencialesDelPedido,
+    servicioConIptv,
+    validarCredencialesIris,
+    type CredencialesIris,
+} from '#core/iptv_aprovisionamiento'
 
 export interface EntradaAprovisionar {
     servicio_id: number
@@ -48,6 +56,11 @@ export interface EntradaAprovisionar {
     wireless?: { ap?: string | null; sector?: string | null; antena_id?: number | null } | null
     wifi?: { ssid?: string | null; clave?: string | null } | null
     tecnico?: { id_externo: string } | null
+    /**
+     * 0.17.0 (paso Nodo, `contratos/nodo-iptv.md` §7): usuario y contraseña de TV que escribió el
+     * técnico, los dos opcionales (sin ellos, los de Argos). Solo en servicios con IPTV.
+     */
+    iptv?: CredencialesIris | null
     /** del token de Iris; el panel de Argos siempre guarda `argos_panel` (0.14.3) */
     origen_tipo?: 'iris_orden' | null
     origen_id?: string | null
@@ -225,11 +238,16 @@ async function validarUnidad0143(
  *   en su bodega o ya asignada, búsqueda en todo el inventario) y `wifi` sin la marca `wifi`:
  *   `422 capacidad_no_disponible`. Lo que pide el panel de Argos lleva `origen_tipo: argos_panel` y
  *   `origen_id: null` (`iniciado_por: argos`); el 409 dice `iniciado_por`.
+ * - **0.17.0 (paso Nodo, N-A6):** en un servicio con IPTV agrega el paso `iptv` (con el token de Iris,
+ *   solo si manda `iptv` o habla ≥ 0.17.0). Valida `iptv` (`422 credenciales_invalidas`,
+ *   `iptv_usuario_ocupado`; `servicio_sin_iptv` si el servicio no trae IPTV) y guarda la contraseña
+ *   cifrada hasta usarla. El alta la hace `equipos.activar_aprovisionamiento` (`ejecutarPasoNodo`).
  * - Guarda el pedido con la clave Wi-Fi y el SSID **cifrados** (se borran al terminar); en la
  *   auditoría `wifi` va como `***`. Encola el trabajo al confirmar.
  */
 export default class AprovisionarServicio extends DomainAction<EntradaAprovisionar, SalidaAprovisionar> {
     readonly nombre = 'servicios.aprovisionar'
+    // `iptv.contrasena` queda `***` por su nombre (`#shared/enmascarar`); el usuario sí se audita
     protected override readonly camposEntradaOcultos = ['wifi']
 
     protected async handle(input: EntradaAprovisionar, t: Transaccion): Promise<SalidaAprovisionar> {
@@ -295,6 +313,20 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
             ])
         }
         if (input.wifi) validarWifi(input.wifi, 'wifi.')
+        // 0.17.0: paso Nodo en un servicio con IPTV. Con el token de Iris, solo si manda `iptv` o habla
+        // ≥ 0.17.0 (un Iris anterior sigue igual: el alta a Nodo sale sola por la sincronización)
+        const conTv = await servicioConIptv(t.trx, input.servicio_id)
+        const credencialesIris = credencialesDelPedido(input.iptv)
+        if (input.iptv && !conTv) throw new IptvSinServicioIptv(input.servicio_id)
+        const pasoIptv =
+            conTv && (!deIris || Boolean(input.iptv) || (await conectorAdmite(CONTRATO_PASO_NODO, t.trx)))
+        if (pasoIptv) {
+            await validarCredencialesIris(
+                t.trx,
+                { id: input.servicio_id, empresa_id: empresaId },
+                credencialesIris,
+            )
+        }
 
         const gestion = await gestionDe(empresaId, t.trx)
         const acs = await acsDeEmpresa(empresaId, t.trx)
@@ -456,7 +488,14 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
                 origen_tipo: origenTipo,
                 origen_id: origenId,
                 idempotency_key: input.idempotency_key ?? null,
-                pasos: JSON.stringify(pasosIniciales({ equipo: pasoEquipo, wifi: Boolean(input.wifi) })),
+                pasos: JSON.stringify(
+                    pasosIniciales({ equipo: pasoEquipo, wifi: Boolean(input.wifi), iptv: pasoIptv }),
+                ),
+                iptv: pasoIptv
+                    ? JSON.stringify({ usuario: credencialesIris.usuario ?? null, envios: null, desde: null })
+                    : null,
+                iptv_contrasena_cifrada:
+                    pasoIptv && credencialesIris.contrasena ? cifrar(credencialesIris.contrasena) : null,
                 equipo: JSON.stringify({
                     tipo: equipo.tipo,
                     serie: normalizarSerie(equipo.serie),
