@@ -99,7 +99,6 @@ test.group('RouterOS · bypass del portal de corte', (group) => {
                 host: falso.url,
                 api_usuario: falso.usuario,
                 api_password: cifrar(falso.password),
-                nas_ip: `127.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}`,
                 capacidad_bajada_kbps: 1_000_000,
                 capacidad_subida_kbps: 500_000,
             })

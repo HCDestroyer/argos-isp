@@ -3,7 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import { cifrar, claveDesdeTexto } from '#shared/cifrado'
 import env from '#start/env'
 import { contextoPrueba, estado, unico, usuarioConRoles } from '#tests/ayudas'
-import { crearClienteFila, crearEscenarioRouter, crearPlanFila } from '#tests/core/fabricas'
+import { crearClienteFila, crearEscenarioRouter, crearPlanFila, ipUnica } from '#tests/core/fabricas'
 import CambiarEstadoServicio from '#core/actions/cambiar_estado_servicio'
 import { construirRegistroAaa } from '#core/aaa'
 import { RouterOSFalso } from '#network/routeros/falso'
@@ -93,21 +93,31 @@ test.group('Control de velocidad · solo las reglas del modo activo (bug del PM)
     group.each.setup(async () => {
         falso = new RouterOSFalso()
         await falso.levantar()
-        ;({ token: tokenAdmin } = await usuarioConRoles(['admin']))
-        ;({ routerId, base } = await crearEscenarioRouter())
-        nasIp = `127.8.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}`
-        await db
-            .from('network.routers')
-            .where('id', routerId)
-            .update({
-                host: falso.url,
-                api_usuario: falso.usuario,
-                api_password: cifrar(falso.password),
-                nas_ip: nasIp,
-                capacidad_bajada_kbps: 1_000_000,
-                capacidad_subida_kbps: 500_000,
-            })
-        clienteId = await crearClienteFila()
+        // Japa solo registra la limpieza si el setup termina bien: si algo falla después de levantar el
+        // router falso, se cierra aquí (si no, su servidor HTTP queda escuchando y la corrida no sale).
+        try {
+            ;({ token: tokenAdmin } = await usuarioConRoles(['admin']))
+            ;({ routerId, base } = await crearEscenarioRouter())
+            // `nas_ip` es único en `network.routers` y las pruebas no truncan: una IP al azar en un /16
+            // (antes `127.8.x.y`) llegó a repetirse con la de otro router de la misma corrida en CI.
+            // `ipUnica()` no se repite en la corrida, igual que la del router de `crearEscenarioRouter`.
+            nasIp = ipUnica()
+            await db
+                .from('network.routers')
+                .where('id', routerId)
+                .update({
+                    host: falso.url,
+                    api_usuario: falso.usuario,
+                    api_password: cifrar(falso.password),
+                    nas_ip: nasIp,
+                    capacidad_bajada_kbps: 1_000_000,
+                    capacidad_subida_kbps: 500_000,
+                })
+            clienteId = await crearClienteFila()
+        } catch (error) {
+            await falso.cerrar()
+            throw error
+        }
         return () => falso.cerrar()
     })
 
