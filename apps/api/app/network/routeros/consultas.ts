@@ -371,6 +371,12 @@ export function planesDeRouter(router: RouterVelocidad, servicios: ServicioRed[]
             }
         }
         g.servicios++
+        // Direcciones de su sesión (o las fijas): cubren su cola dinámica `<pppoe-usuario>` en el `target`
+        // del padre (`targetPadre`).
+        if (s.tipo_conexion === 'pppoe' && s.user_ppp) {
+            const direcciones = targetsColaServicio(s)
+            if (direcciones.length > 0) (g.sesiones_ppp ??= {})[s.user_ppp] = direcciones
+        }
         // Un suspendido no es hijo de ningún padre (su cola sale del padre o va al perfil de corte).
         if (s.estado === 'suspendido') continue
         const vel = velocidadConExtras(s.velocidad, vigente.extras)
