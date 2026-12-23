@@ -41,6 +41,7 @@ import {
 } from '#network/qos'
 import { diferencias, normalizarValor } from '#network/routeros/normalizar'
 import { perfilesLocales, type PoolsPlan } from '#network/routeros/pppoe_local'
+import { agregarTarget, excedeTarget, MAX_ELEMENTOS_TARGET } from '#network/routeros/target'
 import {
     commentPerfilPlanServidor,
     nombrePerfilPlanServidor,
@@ -77,7 +78,15 @@ import {
  *
  * - `target` de cada cola padre = los `target` de sus hijas (colas WISP, colas `-pcq`, padres de plan y
  *   colas dinámicas de PPPoE que el router ya puso bajo ella). Un `target` amplio capturaría el
- *   tráfico de clientes de otros planes; sin hijas se usa `TARGET_SIN_HIJAS`.
+ *   tráfico de clientes de otros planes; sin hijas se usa `TARGET_SIN_HIJAS`. El `target` se agrega de forma
+ *   exacta (`agregarTarget`: /32 y prefijos contiguos colapsados, sin cubrir direcciones ajenas).
+ * - RouterOS 7 acepta como mucho `MAX_ELEMENTOS_TARGET` (128) elementos en `target`. Una cola padre que
+ *   aun agregada pasaría el tope **no se escribe**: queda la regla de oro `target_maximo` (fila en
+ *   `audit.red`, `routeros.fallido`, aviso en el diagnóstico) y el router conserva la que tiene. No se parte
+ *   en varios padres hermanos (perdería el techo compartido) ni se ensancha a la red de clientes (el padre
+ *   tomaría el tráfico de clientes de otros planes): según el manual de RouterOS 7 un paquete va a la
+ *   primera cola cuyo `target` coincide y el padre solo cuenta el tráfico de las hijas que capta, así que su
+ *   `target` debe cubrir el de cada hija y nada más. Las colas `-pcq` (hojas) siguen la misma regla.
  * - Un padre o perfil con colas dinámicas colgando no se borra (sesiones conectadas antes de un
  *   cambio): se conserva hasta que reconectan.
  */
@@ -243,7 +252,7 @@ export function kbpsPar(valor: string | undefined): { subida: number; bajada: nu
 /** Regla de oro del contrato que el router no cumpliría (`routeros.fallido` con el detalle). */
 export interface ErrorReglaOro {
     plan_id: number | null
-    regla: 'limit_at_hijos' | 'limit_at_global' | 'limit_at_router' | 'ipv6' | 'qos_costo'
+    regla: 'limit_at_hijos' | 'limit_at_global' | 'limit_at_router' | 'ipv6' | 'qos_costo' | 'target_maximo'
     detalle: string
 }
 
@@ -470,6 +479,15 @@ function prefijosV6(targets: string[]): string[] {
     return targets.filter((t) => t.includes(':'))
 }
 
+/** Detalle de la regla de oro `target_maximo` (cola que RouterOS rechazaría por su `target`). */
+function detalleTargetMaximo(prefijo: string, cola: string, elementos: number): string {
+    return (
+        `${prefijo}el target de ${cola} tendría ${elementos} elementos aun agregado y RouterOS acepta hasta ` +
+        `${MAX_ELEMENTOS_TARGET}: la cola no se escribe (el router conserva la que tiene). Reparte los clientes ` +
+        'en más planes o usa la estrategia por address-list (arbol_pcq)'
+    )
+}
+
 const dobles = (n: number) => `${n}/${n}`
 const sumar = (a: { subida: number; bajada: number }, b: { subida: number; bajada: number }) => ({
     subida: a.subida + b.subida,
@@ -634,8 +652,21 @@ function estadoSimple(
                         propiedades: tipoPcq(v, sentido),
                     })
                 }
-                const targets = limitado ? plan.pcq.limitado : plan.pcq.activo
+                const targets = agregarTarget(limitado ? plan.pcq.limitado : plan.pcq.activo)
                 pcqTargets.targets.push(...targets)
+                if (excedeTarget(targets)) {
+                    errores.push({
+                        plan_id: id,
+                        regla: 'target_maximo',
+                        detalle: detalleTargetMaximo(
+                            `plan ${id}: `,
+                            nombreColaPcq(id, limitado),
+                            targets.length,
+                        ),
+                    })
+                    conservar.push(`/queue/simple|${claveTexto({ comment: commentColaPcq(id, limitado) })}`)
+                    continue
+                }
                 colasPcq.push({
                     ruta: '/queue/simple',
                     clave: { comment: commentColaPcq(id, limitado) },
@@ -665,7 +696,8 @@ function estadoSimple(
             const hijasWisp = plan.hijas.filter((h) => h.padre === nombre)
             const targetsWisp = hijasWisp.flatMap((h) => h.targets)
             const pcqAqui = pcqTargets.padre === nombre ? pcqTargets.targets : []
-            const targets = [...new Set([...targetsWisp, ...pcqAqui, ...(dinamicas.get(nombre) ?? [])])]
+            const deHijas = [...targetsWisp, ...pcqAqui, ...(dinamicas.get(nombre) ?? [])]
+            const targets = agregarTarget(deHijas)
             if (!nivelPlan) {
                 // Ya no lleva padre, pero hay sesiones viejas colgando: se conserva hasta que reconecten.
                 avisos.push(`plan ${id}: sin padre en la estrategia vigente pero con sesiones bajo ${nombre}`)
@@ -688,9 +720,10 @@ function estadoSimple(
                 )
                 const sobre = excede(hijas, limites.max_limit_kbps)
                 const faltanV6 = prefijosV6([...targetsWisp, ...(dinamicas.get(nombre) ?? [])]).filter(
-                    (p) => !targets.includes(p),
+                    (p) => !deHijas.includes(p),
                 )
-                if (sobre.length > 0 || faltanV6.length > 0) {
+                const demasiados = excedeTarget(targets)
+                if (sobre.length > 0 || faltanV6.length > 0 || demasiados) {
                     for (const d of sobre) {
                         errores.push({
                             plan_id: id,
@@ -705,6 +738,13 @@ function estadoSimple(
                             plan_id: id,
                             regla: 'ipv6',
                             detalle: `plan ${id}: el target del padre no incluye ${faltanV6.join(', ')}`,
+                        })
+                    }
+                    if (demasiados) {
+                        errores.push({
+                            plan_id: id,
+                            regla: 'target_maximo',
+                            detalle: detalleTargetMaximo(`plan ${id}: `, nombre, targets.length),
                         })
                     }
                     conservarPadrePlan(id)
@@ -805,7 +845,7 @@ function estadoSimple(
     const colasRouter: ObjetoVelocidad[] = []
     const dinRouter = dinamicas.get(NOMBRE_PADRE_ROUTER) ?? []
     if (delRouter.hay || dinRouter.length > 0) {
-        const targets = [...new Set([...delRouter.targets, ...dinRouter])]
+        const targets = agregarTarget([...delRouter.targets, ...dinRouter])
         const techo = { subida: router.capacidad_subida_kbps, bajada: router.capacidad_bajada_kbps }
         const hijosRouter = sumarHijos(
             delRouter.estaticos,
@@ -817,7 +857,14 @@ function estadoSimple(
             limitAtDin.get(NOMBRE_PADRE_ROUTER) ?? { subida: 0, bajada: 0 },
         )
         const sobre = (['subida', 'bajada'] as const).filter((d) => techo[d] !== null && hijas[d] > techo[d]!)
-        if (sobre.length > 0) {
+        if (excedeTarget(targets)) {
+            errores.push({
+                plan_id: null,
+                regla: 'target_maximo',
+                detalle: detalleTargetMaximo('', NOMBRE_PADRE_ROUTER, targets.length),
+            })
+            conservar.push(`/queue/simple|${claveTexto({ comment: COMMENT_PADRE_ROUTER })}`)
+        } else if (sobre.length > 0) {
             for (const d of sobre) {
                 errores.push({
                     plan_id: null,

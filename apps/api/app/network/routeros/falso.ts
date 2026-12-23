@@ -8,6 +8,7 @@ import {
     type RutaLectura,
     type RutaRouterOS,
 } from '#network/routeros/cliente'
+import { elementosTarget, MAX_ELEMENTOS_TARGET } from '#network/routeros/target'
 
 /**
  * RouterOS falso para pruebas: servidor HTTP(S) en memoria que imita la API REST de RouterOS 7 en
@@ -764,6 +765,22 @@ export class RouterOSFalso {
         const rechazo = this.rechazos.get(ruta)
         if (rechazo && (metodo === 'PUT' || metodo === 'PATCH')) {
             return this.#error(res, 400, 'Bad Request', rechazo)
+        }
+
+        // RouterOS 7 rechaza una cola simple con más de 128 elementos en `target` (visto en un router real).
+        if (
+            (metodo === 'PUT' || metodo === 'PATCH') &&
+            ruta === '/queue/simple' &&
+            cuerpo?.target !== undefined
+        ) {
+            if (elementosTarget(String(cuerpo.target)).length > MAX_ELEMENTOS_TARGET) {
+                return this.#error(
+                    res,
+                    400,
+                    'Bad Request',
+                    `value of target should have no more than ${MAX_ELEMENTOS_TARGET} elements`,
+                )
+            }
         }
 
         if (metodo === 'GET') {
