@@ -468,3 +468,21 @@ limit-at del padre del plan  = Σ CIR
 La reconciliación (y el siguiente evento de cualquier servicio del router) reescribe los `max-limit` y `limit-at` de los padres que no cumplen; las colas de los clientes no se tocan y nadie se desconecta. Cambia: padres de plan con pocos hijos suben al pico del hijo más rápido; padres con servicios sin sesión o suspendidos bajan a lo que de verdad contienen; un limitado cuenta a su velocidad limitada; `argosisp-router` y los globales del árbol bajan de la capacidad a la suma de sus hijos cuando esta es menor.
 
 Implementación: `apps/api/app/network/velocidad.ts` (`hijosDelPlan`, `topePadre`, `limitesPadrePlan`, `limitesPadreSuma`), `routeros/consultas.ts` (`planesDeRouter`: quién es hijo) y `routeros/velocidad_router.ts` (`maxLimitRouter`, padres de plan, del router y del árbol).
+
+## 14. `target` de las colas: agregado exacto y tope de 128 elementos (bug del PM, 2026-12-23)
+
+Un router real rechazó la reconciliación: `PATCH /queue/simple · Bad Request: value of target should have no more than 128 elements`. El `target` de `argosisp-router`, `argosisp-plan-<id>` y `argosisp-plan-<id>-pcq[-limitado]` era la lista de los `target` de sus hijas (colas WISP, PCQ y dinámicas de PPPoE colgadas): con más de 128 clientes bajo un padre, RouterOS 7 lo rechaza.
+
+Cómo funciona RouterOS 7 ([manual, Simple queue](https://manual.mikrotik.com/docs/firewall-and-quality-of-service/queues/simple-queue/)): «The router checks the simple queues in order, from the top of the list. A packet goes to the first queue whose target matches it and skips all following queues»; en el ejemplo de padre e hijas, el padre (`target=192.168.88.0/24`) contiene los `target` de sus hijas y «counts the traffic of both child queues». El manual no dice que una hija reciba tráfico que su padre no capta (el viejo manual decía «parent queues must capture all necessary traffic»). Por eso el `target` del padre debe cubrir el de cada hija **y nada más**: más amplio (la red de clientes) tomaría el tráfico de clientes de otros planes; partirlo en varios padres hermanos perdería el techo compartido.
+
+Regla (`apps/api/app/network/routeros/target.ts`):
+
+| Paso | Qué se hace |
+| --- | --- |
+| 1. Agregado exacto (`agregarTarget`) | IPv4 e IPv6 por separado: sin repetidos, sin prefijos contenidos en otro, hermanos contiguos unidos (`10.0.0.0/32` + `10.0.0.1/32` → `10.0.0.0/31`). Nunca cubre una dirección que no estaba. Las interfaces (`<pppoe-usuario>`) se conservan tal cual. Sin nada que agregar, sale igual que antes (mismo texto y orden: no reescribe) |
+| 2. Tope (`MAX_ELEMENTOS_TARGET = 128`) | Un padre o una cola `-pcq` que aun agregada pasaría de 128 **no se escribe**: regla de oro `target_maximo` (`ErrorReglaOro`), fila en `audit.red` (`operacion: validar_velocidad`, `regla: target_maximo`), `routeros.fallido` con el detalle, aviso en el diagnóstico; el router conserva la cola que tiene. Nunca llega al router un `target` de más de 128 elementos |
+| Bypass del portal (§10.9) | Redes del router agregadas de forma exacta; si pasan de 128, `0.0.0.0/0` y `::/0` (de la familia que haya) con un aviso: la cola solo toma paquetes con `packet-marks=argosisp-bypass-portal`, que el mangle pone solo entre `suspendidos` y el portal, así que ensanchar el `target` no capta tráfico de nadie más |
+
+Límite conocido: las colas dinámicas de PPPoE llevan `target=<pppoe-usuario>` (una interfaz, no se agrega). Un padre con más de 128 sesiones PPPoE colgadas queda en `target_maximo` hasta repartir los clientes en más planes o usar `arbol_pcq` (address-list + mangle, sin `target` por cliente). Cubrir esas sesiones por sus direcciones (`network.sesiones`) en lugar de la interfaz es la mejora siguiente; con IPv4 de un pool contiguo se agregaría, con prefijos IPv6 repartidos entre planes no siempre.
+
+El RouterOS falso (`falso.ts`) rechaza un `target` de más de 128 elementos con el mismo mensaje que el real. Pruebas: `tests/network/routeros_target_maximo.spec.ts`.

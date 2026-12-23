@@ -21,6 +21,7 @@ import ReconciliarRouterOS from '#network/routeros/actions/reconciliar_router'
 import { bitacoraRed, type OpcionesDispatcher } from '#network/routeros/dispatcher'
 import { commentServicio } from '#network/routeros/estado_deseado'
 import { commentPlan, nombrePadre, TARGET_SIN_HIJAS } from '#network/routeros/velocidad_router'
+import { agregarTarget } from '#network/routeros/target'
 import { leerVelocidad, limitesPadrePlan } from '#network/velocidad'
 import type { EventoEntrante } from '#shared/eventos_bus'
 
@@ -160,10 +161,8 @@ test.group('RouterOS · velocidad en modo simple con reuso', (group) => {
         assert.isTrue(igual(p['limit-at'], '5M/20M'))
         assert.isTrue(igual(p['max-limit'], await maxPadre(planId, 4)))
         assert.equal(p.priority, '8/8')
-        assert.sameMembers(
-            p.target!.split(','),
-            servicios.map((s) => `${s.ipv4}/32`),
-        )
+        // Agregado exacto (`agregarTarget`): IPs contiguas van como un solo prefijo
+        assert.sameMembers(p.target!.split(','), agregarTarget(servicios.map((s) => `${s.ipv4}/32`)))
         for (const s of servicios) assert.equal(cola(s.id).parent, nombrePadre(planId))
         // Solo WISP: el perfil PPP del modo PPPoE no se escribe (bug del PM, 5 nov).
         assert.lengthOf(perfil(planId), 0)
@@ -192,6 +191,10 @@ test.group('RouterOS · velocidad en modo simple con reuso', (group) => {
         assert.isTrue(igual(despues['limit-at'], '3750k/15M'))
         assert.isTrue(igual(despues['max-limit'], await maxPadre(planId, 3)))
         assert.notInclude(despues.target!, `${servicios[3]!.ipv4}/32`)
+        assert.sameMembers(
+            despues.target!.split(','),
+            agregarTarget(servicios.slice(0, 3).map((s) => `${s.ipv4}/32`)),
+        )
         assert.equal(cola(servicios[3]!.id).parent, 'none')
 
         // Limitado sigue colgando del padre, con su velocidad limitada (2M/1M, CIR 500k/250k)
@@ -384,7 +387,10 @@ test.group('RouterOS · velocidad en modo simple con reuso', (group) => {
         assert.lengthOf(padre(planA), 0)
         assert.lengthOf(perfil(planA), 0)
         assert.isTrue(igual(padre(planB)[0]!['max-limit'], await maxPadre(planB, 2)))
-        assert.sameMembers(padre(planB)[0]!.target!.split(','), [`${s1.ipv4}/32`, `${s2.ipv4}/32`])
+        assert.sameMembers(
+            padre(planB)[0]!.target!.split(','),
+            agregarTarget([`${s1.ipv4}/32`, `${s2.ipv4}/32`]),
+        )
 
         // Retirar el último: nada del plan B en el router
         for (const s of [s1, s2]) {

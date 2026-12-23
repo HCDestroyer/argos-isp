@@ -4,6 +4,7 @@ import type { ObjetoRouterOS, Propiedades, RutaOrdenada, RutaRouterOS } from '#n
 import { RATE_LIMIT_SUSPENDIDO_DEFECTO } from '#network/routeros/velocidad_suspendido'
 import { PERFIL_PPP_BASE, PROPIEDADES_PERFIL_BASE } from '#network/routeros/velocidad_router'
 import { esIpDocumentacion } from '#network/conexion/dns'
+import { agregarTarget, excedeTarget, MAX_ELEMENTOS_TARGET } from '#network/routeros/target'
 
 /**
  * Objetos de nivel router que no dependen de la estrategia de velocidad (`contratos/control-velocidad.md`
@@ -419,17 +420,30 @@ const MANGLE = '/ip/firewall/mangle'
 const MANGLE6 = '/ipv6/firewall/mangle'
 const COLAS = '/queue/simple'
 
-/** `target` de la cola del bypass: las redes de clientes del router (IPv4 e IPv6), sin repetir. */
+/**
+ * `target` de la cola del bypass: las redes de clientes del router (IPv4 e IPv6), agregadas de forma exacta
+ * (`agregarTarget`). Si aun así pasan del tope de RouterOS (`MAX_ELEMENTOS_TARGET`, 128) se usa `0.0.0.0/0`
+ * y `::/0` (de la familia que haya): la cola solo toma paquetes con la marca `argosisp-bypass-portal`, que el
+ * mangle pone únicamente al tráfico entre `suspendidos` y el portal, así que ensanchar el `target` no capta
+ * tráfico de nadie más (y con `max-limit=0/0` da igual que cuente todo como bajada).
+ */
 export function targetBypass(config: ConfigCorte, opciones: OpcionesCorte): string[] {
+    const redes = agregarTarget([
+        ...opciones.redes_v4,
+        ...config.clientes_v4,
+        ...(opciones.redes_v6 ?? []),
+        ...config.clientes_v6,
+    ])
+    if (!excedeTarget(redes)) return redes
     return [
-        ...new Set([
-            ...opciones.redes_v4,
-            ...config.clientes_v4,
-            ...(opciones.redes_v6 ?? []),
-            ...config.clientes_v6,
-        ]),
+        ...(redes.some((r) => !r.includes(':')) ? [TARGET_BYPASS_TODO_V4] : []),
+        ...(redes.some((r) => r.includes(':')) ? [TARGET_BYPASS_TODO_V6] : []),
     ]
 }
+
+/** `target` del bypass cuando las redes del router pasan del tope (ver `targetBypass`). */
+export const TARGET_BYPASS_TODO_V4 = '0.0.0.0/0'
+export const TARGET_BYPASS_TODO_V6 = '::/0'
 
 /**
  * Mangle y colas del bypass. Sin redes de clientes no hay `target`: no se crea la cola del bypass (ni su
@@ -992,6 +1006,13 @@ export function estadoCorteRouter(
         avisos.push('sin portal configurado: argos-portal queda vacía')
     }
     const target = targetBypass(config, opciones)
+    if (target.includes(TARGET_BYPASS_TODO_V4) || target.includes(TARGET_BYPASS_TODO_V6)) {
+        avisos.push(
+            `las redes de clientes del router pasan de ${MAX_ELEMENTOS_TARGET} prefijos aun agregadas (tope del target ` +
+                'de una cola en RouterOS): la cola del bypass usa 0.0.0.0/0 y ::/0; solo toma lo que el mangle marca ' +
+                '(suspendidos ↔ portal)',
+        )
+    }
     if (target.length === 0) {
         avisos.push(
             'sin redes de clientes en el router (Pools e IPs, o ROUTERS_SERVICIO_CLIENTES_V4/V6): no se crea el bypass ' +
