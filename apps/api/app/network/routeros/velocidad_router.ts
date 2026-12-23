@@ -70,14 +70,15 @@ import {
  * | `/queue/type` `argosisp-plan-<id>[-limitado]-pcq-<sentido>` | `name` | Plan con `pcq_plan` |
  * | `/queue/simple` `argosisp-router` | `comment = argosisp:router` | Algo usa `por_router` o `jerarquico` |
  * | `/queue/simple` `argosisp-plan-<id>` | `comment = argosisp:plan:<id>` | `por_plan` con reuso > 1, o `jerarquico` |
- * | `/queue/simple` `argosisp-plan-<id>-pcq[-limitado]` | `comment = argosisp:plan:<id>:pcq[:limitado]` | Plan con `pcq_plan` |
+ * | `/queue/simple` `argosisp-plan-<id>-pcq[-limitado][-<n>]` | `comment = argosisp:plan:<id>:pcq[:limitado][:<n>]` | Plan con `pcq_plan` (`-<n>`: parte n > 1 con más de 128 clientes) |
  * | `/ppp/profile` `plan-<id>` | `comment = argosisp:plan:<id>` | PPPoE con padre, `tipo_cola` propio o `perfil_ppp` |
  *
  * Familia árbol (`arbol_pcq`): tipos PCQ, nodos globales (con `por_router`/`jerarquico`), nodos del
  * plan y mangle, como hasta ahora.
  *
  * - `target` de cada cola padre = los `target` de sus hijas (colas WISP, colas `-pcq`, padres de plan y
- *   colas dinámicas de PPPoE que el router ya puso bajo ella). Un `target` amplio capturaría el
+ *   colas dinámicas de PPPoE que el router ya puso bajo ella, cubiertas por las direcciones de su sesión
+ *   y no por `<pppoe-usuario>`, `targetPadre`). Un `target` amplio capturaría el
  *   tráfico de clientes de otros planes; sin hijas se usa `TARGET_SIN_HIJAS`. El `target` se agrega de forma
  *   exacta (`agregarTarget`: /32 y prefijos contiguos colapsados, sin cubrir direcciones ajenas).
  * - RouterOS 7 acepta como mucho `MAX_ELEMENTOS_TARGET` (128) elementos en `target`. Una cola padre que
@@ -86,7 +87,8 @@ import {
  *   en varios padres hermanos (perdería el techo compartido) ni se ensancha a la red de clientes (el padre
  *   tomaría el tráfico de clientes de otros planes): según el manual de RouterOS 7 un paquete va a la
  *   primera cola cuyo `target` coincide y el padre solo cuenta el tráfico de las hijas que capta, así que su
- *   `target` debe cubrir el de cada hija y nada más. Las colas `-pcq` (hojas) siguen la misma regla.
+ *   `target` debe cubrir el de cada hija y nada más, en IPv4 y en IPv6. Las colas `-pcq` (hojas sin límite
+ *   propio) sí se parten en hermanas de hasta 128 (`partesPcq`).
  * - Un padre o perfil con colas dinámicas colgando no se borra (sesiones conectadas antes de un
  *   cambio): se conserva hasta que reconectan.
  */
@@ -237,6 +239,12 @@ export interface PlanRouter {
     redes?: RedesPlan | null
     /** Servidores PPPoE por los que el plan tiene servicios en el router */
     servidores?: number[]
+    /**
+     * Direcciones de cada usuario PPPoE del plan (`user_ppp → [IPv4/32, /64, /56]`): las de su sesión
+     * abierta en `network.sesiones` o, sin ella, las fijas del servicio. Con ellas el `target` de un padre
+     * cubre la cola dinámica `<pppoe-usuario>` por sus direcciones (`targetPadre`).
+     */
+    sesiones_ppp?: Record<string, string[]>
 }
 
 /**
@@ -401,12 +409,29 @@ export function nombreNodo(planId: number, limitado: boolean, sentido: Sentido):
 }
 
 /** Cola PCQ del plan (`pcq_plan`): `argosisp-plan-<id>-pcq[-limitado]`. */
-export function nombreColaPcq(planId: number, limitado: boolean): string {
-    return `argosisp-plan-${planId}-pcq${limitado ? '-limitado' : ''}`
+/** Cola PCQ del plan; la parte `n > 1` (más de 128 clientes, `partesPcq`) lleva `-<n>` en el nombre. */
+export function nombreColaPcq(planId: number, limitado: boolean, parte = 1): string {
+    return `argosisp-plan-${planId}-pcq${limitado ? '-limitado' : ''}${parte > 1 ? `-${parte}` : ''}`
 }
 
-export function commentColaPcq(planId: number, limitado: boolean): string {
-    return `${commentPlan(planId)}:pcq${limitado ? ':limitado' : ''}`
+export function commentColaPcq(planId: number, limitado: boolean, parte = 1): string {
+    return `${commentPlan(planId)}:pcq${limitado ? ':limitado' : ''}${parte > 1 ? `:${parte}` : ''}`
+}
+
+/**
+ * `target` de la cola PCQ del plan repartido en partes de hasta `MAX_ELEMENTOS_TARGET` elementos (ya
+ * agregado). Partir es seguro porque la cola PCQ es una hoja sin límite propio (`max-limit=0/0`,
+ * `limit-at=0/0`): cada cliente es un subflujo del clasificador PCQ con su `pcq-rate`, y las hermanas
+ * comparten tipo, prioridad y padre, así que cada cliente recibe la misma velocidad y el padre las cuenta
+ * igual. Sin clientes, una parte vacía (`TARGET_SIN_HIJAS`).
+ */
+export function partesPcq(targets: readonly string[]): string[][] {
+    if (targets.length === 0) return [[]]
+    const partes: string[][] = []
+    for (let i = 0; i < targets.length; i += MAX_ELEMENTOS_TARGET) {
+        partes.push(targets.slice(i, i + MAX_ELEMENTOS_TARGET))
+    }
+    return partes
 }
 
 /** Tipo PCQ de la cola del plan: `argosisp-plan-<id>[-limitado]-pcq-<sentido>`. */
@@ -436,16 +461,94 @@ function perfilBase(lectura: LecturaVelocidad): Propiedades {
     return salida
 }
 
-/** Colas dinámicas (PPPoE) que el router ya colgó de cada padre: `name del padre → targets`. */
-function hijasDinamicas(lectura: LecturaVelocidad): Map<string, string[]> {
-    const salida = new Map<string, string[]>()
+/**
+ * Una cola dinámica (sesión PPPoE) colgada de un padre: los elementos de su `target` que son interfaces
+ * (`<pppoe-usuario>`) y las direcciones que la cubren (las del `target` que ya son direcciones y las de
+ * la sesión del usuario según `sesiones_ppp`). `sin_direcciones`: alguna interfaz sin direcciones
+ * conocidas (se cubre solo por la interfaz).
+ */
+export interface SesionHija {
+    interfaces: string[]
+    v4: string[]
+    v6: string[]
+    sin_direcciones: boolean
+}
+
+const INTERFAZ_PPPOE = /^<pppoe-(.+)>$/
+
+/** Colas dinámicas (PPPoE) que el router ya colgó de cada padre: `name del padre → sesiones`. */
+function hijasDinamicas(
+    lectura: LecturaVelocidad,
+    sesiones: ReadonlyMap<string, string[]>,
+): Map<string, SesionHija[]> {
+    const salida = new Map<string, SesionHija[]>()
     for (const cola of lectura.get('/queue/simple') ?? []) {
         if (cola.dynamic !== 'true' || !cola.parent || cola.parent === 'none' || !cola.target) continue
+        const hija: SesionHija = { interfaces: [], v4: [], v6: [], sin_direcciones: false }
+        for (const t of cola.target.split(',').filter((x) => x !== '')) {
+            const esDireccion = /^[\d.]+(\/\d+)?$/.test(t) || (t.includes(':') && !t.startsWith('<'))
+            if (esDireccion) {
+                ;(t.includes(':') ? hija.v6 : hija.v4).push(t)
+                continue
+            }
+            hija.interfaces.push(t)
+            const usuario = INTERFAZ_PPPOE.exec(t)?.[1]
+            const direcciones = usuario ? sesiones.get(usuario) : undefined
+            if (!direcciones || direcciones.length === 0) {
+                hija.sin_direcciones = true
+                continue
+            }
+            for (const d of direcciones) (d.includes(':') ? hija.v6 : hija.v4).push(d)
+        }
         const lista = salida.get(cola.parent) ?? []
-        lista.push(...cola.target.split(',').filter((t) => t !== ''))
+        lista.push(hija)
         salida.set(cola.parent, lista)
     }
     return salida
+}
+
+/** Elementos de las sesiones tal como los puso RouterOS (interfaces y direcciones del `target`). */
+function comoInterfaces(sesiones: readonly SesionHija[]): string[] {
+    return sesiones.flatMap((h) => (h.interfaces.length > 0 ? h.interfaces : [...h.v4, ...h.v6]))
+}
+
+/**
+ * `target` de un padre: los de sus hijas estáticas (`fijos`: colas WISP, PCQ, padres de plan) más lo que
+ * cubre a cada sesión PPPoE colgada, agregado de forma exacta (`agregarTarget`). Una sesión se cubre por
+ * sus direcciones (IPv4 /32, /64 y /56 de la sesión) y no por `<pppoe-usuario>`: las direcciones de un
+ * pool contiguo se agregan en pocos prefijos y RouterOS no las pierde al reconectar (el `target` estático
+ * guarda la interfaz por su id interno, `contratos/control-velocidad.md` §12). Formas, de la preferida a
+ * la última, y se usa la primera que cabe en `MAX_ELEMENTOS_TARGET`:
+ *
+ * 1. Direcciones de todas las sesiones (las que no tienen direcciones conocidas, por su interfaz).
+ * 2. IPv4 de todas las sesiones + la interfaz de las que tienen IPv6 (la interfaz cubre su IPv6;
+ *    repetir su IPv4 no cubre nada ajeno).
+ * 3. Solo las interfaces (lo de antes).
+ *
+ * Las tres son exactas: cada sesión queda cubierta en IPv4 e IPv6 (el padre debe captar todo el tráfico
+ * de la hija; el manual de RouterOS 7 lleva cada paquete a la primera cola cuyo `target` coincide). Si
+ * ninguna cabe se devuelve la más corta y quien llama aplica `target_maximo`.
+ */
+export function targetPadre(fijos: readonly string[], sesiones: readonly SesionHija[]): string[] {
+    const direcciones = agregarTarget([
+        ...fijos,
+        ...sesiones.flatMap((h) => [...h.v4, ...h.v6, ...(h.sin_direcciones ? h.interfaces : [])]),
+    ])
+    if (!excedeTarget(direcciones)) return direcciones
+    const mixto = agregarTarget([
+        ...fijos,
+        ...sesiones.flatMap((h) => [
+            ...h.v4,
+            ...(h.v6.length > 0 || h.sin_direcciones || h.v4.length === 0
+                ? h.interfaces.length > 0
+                    ? h.interfaces
+                    : h.v6
+                : []),
+        ]),
+    ])
+    if (!excedeTarget(mixto)) return mixto
+    const interfaces = agregarTarget([...fijos, ...comoInterfaces(sesiones)])
+    return [direcciones, mixto, interfaces].reduce((a, b) => (b.length < a.length ? b : a))
 }
 
 /** Una cola leída del router como hijo: `max-limit`, `burst-limit` y `limit-at`. */
@@ -566,7 +669,8 @@ function estadoSimple(
     const avisos: string[] = []
     const conservar: string[] = []
     const errores: ErrorReglaOro[] = []
-    const dinamicas = hijasDinamicas(lectura)
+    const sesionesPpp = new Map(planes.flatMap((p) => Object.entries(p.sesiones_ppp ?? {})))
+    const dinamicas = hijasDinamicas(lectura, sesionesPpp)
     const leidos = hijosLeidos(lectura)
     const limitAtDin = new Map([...leidos].map(([padre, h]) => [padre, h.cir]))
     const base = perfilBase(lectura)
@@ -585,13 +689,19 @@ function estadoSimple(
     // (colas WISP y PCQ, padres de plan) y las sesiones PPPoE que según la base cuelgan directo de él.
     const delRouter = {
         targets: [] as string[],
+        sesiones: [] as SesionHija[],
         limitAt: { subida: 0, bajada: 0 },
         hay: false,
         estaticos: SIN_HIJOS,
         dinamicos: SIN_HIJOS,
     }
-    const sumarAlRouter = (targets: string[], limitAt: { subida: number; bajada: number }) => {
+    const sumarAlRouter = (
+        targets: string[],
+        limitAt: { subida: number; bajada: number },
+        sesiones: readonly SesionHija[] = [],
+    ) => {
         delRouter.targets.push(...targets)
+        delRouter.sesiones.push(...sesiones)
         delRouter.limitAt = sumar(delRouter.limitAt, limitAt)
     }
     // Un padre de plan que no se reescribe (se conserva) y cuelga del router cuenta como está en él.
@@ -654,32 +764,22 @@ function estadoSimple(
                 }
                 const targets = agregarTarget(limitado ? plan.pcq.limitado : plan.pcq.activo)
                 pcqTargets.targets.push(...targets)
-                if (excedeTarget(targets)) {
-                    errores.push({
-                        plan_id: id,
-                        regla: 'target_maximo',
-                        detalle: detalleTargetMaximo(
-                            `plan ${id}: `,
-                            nombreColaPcq(id, limitado),
-                            targets.length,
-                        ),
+                // Más de 128 clientes: colas hermanas `-pcq-2`, `-pcq-3`… (`partesPcq`), mismo tipo y padre.
+                partesPcq(targets).forEach((parte, i) => {
+                    colasPcq.push({
+                        ruta: '/queue/simple',
+                        clave: { comment: commentColaPcq(id, limitado, i + 1) },
+                        propiedades: {
+                            name: nombreColaPcq(id, limitado, i + 1),
+                            target: parte.length > 0 ? parte.join(',') : TARGET_SIN_HIJAS,
+                            queue: `${nombreTipoPcq(id, limitado, 'subida')}/${nombreTipoPcq(id, limitado, 'bajada')}`,
+                            'max-limit': '0/0',
+                            'limit-at': '0/0',
+                            priority: dobles(v.prioridad),
+                            parent: padre,
+                            disabled: 'no',
+                        },
                     })
-                    conservar.push(`/queue/simple|${claveTexto({ comment: commentColaPcq(id, limitado) })}`)
-                    continue
-                }
-                colasPcq.push({
-                    ruta: '/queue/simple',
-                    clave: { comment: commentColaPcq(id, limitado) },
-                    propiedades: {
-                        name: nombreColaPcq(id, limitado),
-                        target: targets.length > 0 ? targets.join(',') : TARGET_SIN_HIJAS,
-                        queue: `${nombreTipoPcq(id, limitado, 'subida')}/${nombreTipoPcq(id, limitado, 'bajada')}`,
-                        'max-limit': '0/0',
-                        'limit-at': '0/0',
-                        priority: dobles(v.prioridad),
-                        parent: padre,
-                        disabled: 'no',
-                    },
                 })
             }
             pcqTargets.padre = padre
@@ -696,8 +796,9 @@ function estadoSimple(
             const hijasWisp = plan.hijas.filter((h) => h.padre === nombre)
             const targetsWisp = hijasWisp.flatMap((h) => h.targets)
             const pcqAqui = pcqTargets.padre === nombre ? pcqTargets.targets : []
-            const deHijas = [...targetsWisp, ...pcqAqui, ...(dinamicas.get(nombre) ?? [])]
-            const targets = agregarTarget(deHijas)
+            const fijos = [...targetsWisp, ...pcqAqui]
+            const sesionesPlan = dinamicas.get(nombre) ?? []
+            const targets = targetPadre(fijos, sesionesPlan)
             if (!nivelPlan) {
                 // Ya no lleva padre, pero hay sesiones viejas colgando: se conserva hasta que reconecten.
                 avisos.push(`plan ${id}: sin padre en la estrategia vigente pero con sesiones bajo ${nombre}`)
@@ -719,9 +820,7 @@ function estadoSimple(
                     limitAtDin.get(nombre) ?? { subida: 0, bajada: 0 },
                 )
                 const sobre = excede(hijas, limites.max_limit_kbps)
-                const faltanV6 = prefijosV6([...targetsWisp, ...(dinamicas.get(nombre) ?? [])]).filter(
-                    (p) => !deHijas.includes(p),
-                )
+                const faltanV6 = prefijosV6(targetsWisp).filter((p) => !fijos.includes(p))
                 const demasiados = excedeTarget(targets)
                 if (sobre.length > 0 || faltanV6.length > 0 || demasiados) {
                     for (const d of sobre) {
@@ -752,7 +851,7 @@ function estadoSimple(
                 }
                 const parent = e.padre === 'jerarquico' ? NOMBRE_PADRE_ROUTER : 'none'
                 if (parent === NOMBRE_PADRE_ROUTER) {
-                    sumarAlRouter(targets, limites.limit_at_kbps)
+                    sumarAlRouter(fijos, limites.limit_at_kbps, sesionesPlan)
                     // Sin hijos no aporta al router (su max-limit es el de espera, §13).
                     if (suma.n > 0) {
                         delRouter.estaticos = sumarHijos(
@@ -838,14 +937,14 @@ function estadoSimple(
         if (porId.has(id)) continue
         avisos.push(`plan ${id}: sin servicios en el router pero con sesiones bajo ${nombrePadre(id)}`)
         conservarPadrePlan(id)
-        delRouter.targets.push(...(dinamicas.get(nombrePadre(id)) ?? []))
+        delRouter.sesiones.push(...(dinamicas.get(nombrePadre(id)) ?? []))
     }
 
     // Padre del router (techo del enlace).
     const colasRouter: ObjetoVelocidad[] = []
     const dinRouter = dinamicas.get(NOMBRE_PADRE_ROUTER) ?? []
     if (delRouter.hay || dinRouter.length > 0) {
-        const targets = agregarTarget([...delRouter.targets, ...dinRouter])
+        const targets = targetPadre(delRouter.targets, [...delRouter.sesiones, ...dinRouter])
         const techo = { subida: router.capacidad_subida_kbps, bajada: router.capacidad_bajada_kbps }
         const hijosRouter = sumarHijos(
             delRouter.estaticos,

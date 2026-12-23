@@ -3,12 +3,25 @@ import db from '@adonisjs/lucid/services/db'
 import { cifrar, claveDesdeTexto } from '#shared/cifrado'
 import env from '#start/env'
 import { contextoPrueba, estado, usuarioConRoles } from '#tests/ayudas'
-import { crearClienteFila, crearEscenarioRouter, crearPlanFila, routerConTipo } from '#tests/core/fabricas'
+import {
+    crearClienteFila,
+    crearEscenarioRouter,
+    crearPlanFila,
+    crearServicioFila,
+    routerConTipo,
+} from '#tests/core/fabricas'
+import IniciarSesion from '#network/sesiones/actions/iniciar_sesion'
 import { RouterOSFalso } from '#network/routeros/falso'
 import { clienteDeRouter } from '#network/routeros/router'
 import ReconciliarRouterOS from '#network/routeros/actions/reconciliar_router'
 import { bitacoraRed, type OpcionesDispatcher } from '#network/routeros/dispatcher'
-import { commentPlan, nombrePadre } from '#network/routeros/velocidad_router'
+import {
+    commentColaPcq,
+    commentPlan,
+    nombreColaPcq,
+    nombrePadre,
+    partesPcq,
+} from '#network/routeros/velocidad_router'
 import { COMMENT_PADRE_ROUTER } from '#network/estrategia_velocidad'
 import { agregarTarget, MAX_ELEMENTOS_TARGET } from '#network/routeros/target'
 import { targetBypass, type ConfigCorte, type OpcionesCorte } from '#network/routeros/corte_router'
@@ -34,10 +47,14 @@ const OPCIONES: OpcionesDispatcher = {
 }
 
 const EXTRAS = { rafaga: true, prioridad: true, garantizado: true, excluir_fasttrack: true, qos: false }
-const e = (aplicacion: Estrategia['aplicacion'], padre: Estrategia['padre']): Estrategia => ({
+const e = (
+    aplicacion: Estrategia['aplicacion'],
+    padre: Estrategia['padre'],
+    tipo_cola: Estrategia['tipo_cola'] = 'default',
+): Estrategia => ({
     aplicacion,
     padre,
-    tipo_cola: 'default',
+    tipo_cola,
     extras: { ...EXTRAS },
 })
 const todas = (pppoe: Estrategia, wisp: Estrategia): EstrategiasRouter => ({
@@ -398,5 +415,212 @@ test.group('target de colas simples · tope de 128 en el router', (group) => {
         assert.match(r.errores_velocidad[0]!, /target de argosisp-router tendría \d+ elementos/)
         assert.deepEqual(cola(COMMENT_PADRE_ROUTER), routerAntes)
         sinTargetsGrandes(assert)
+    })
+    /**
+     * `n` servicios PPPoE del plan con su sesión abierta (`network.sesiones`, por la acción del accounting)
+     * y su cola dinámica `<pppoe-usuario>` colgada de `padre` en el router, como la pone RouterOS.
+     * `direcciones(i)`: IPv4 y, si se quiere, /64 y /56 de la sesión `i`.
+     */
+    async function sesionesPppoe(
+        planId: number,
+        padre: string | null,
+        n: number,
+        direcciones: (i: number) => { ipv4: string; enlace?: string; delegado?: string },
+    ) {
+        const router = await db.from('network.routers').where('id', routerId).firstOrFail()
+        const salida: string[] = []
+        for (let i = 0; i < n; i++) {
+            const d = direcciones(i)
+            const userPpp = `t128-${routerId}-${i}`
+            await crearServicioFila({
+                cliente_id: clienteId,
+                router_id: routerId,
+                plan_id: planId,
+                user_ppp: userPpp,
+                tipo_conexion: 'pppoe',
+                ipv6_modo: 'ninguno',
+            })
+            await new IniciarSesion().execute(
+                {
+                    tipo: 'Start',
+                    nas_ip: router.nas_ip,
+                    acct_session_id: `ses-${routerId}-${i}`,
+                    user_ppp: userPpp,
+                    ipv4: d.ipv4,
+                    prefijo_enlace_v6: d.enlace ?? null,
+                    prefijo_delegado_v6: d.delegado ?? null,
+                    bytes_in: '0',
+                    bytes_out: '0',
+                    duracion_s: null,
+                    causa_fin: null,
+                    evento_en: new Date().toISOString(),
+                },
+                contextoPrueba(),
+            )
+            salida.push(`${d.ipv4}/32`, ...(d.enlace ? [d.enlace] : []), ...(d.delegado ? [d.delegado] : []))
+            if (padre) {
+                falso.tabla('/queue/simple').push({
+                    '.id': `*P${i.toString(16)}`,
+                    name: `<pppoe-${userPpp}>`,
+                    target: `<pppoe-${userPpp}>`,
+                    parent: padre,
+                    dynamic: 'true',
+                    disabled: 'false',
+                    'max-limit': '5000000/20000000',
+                    'limit-at': '0/0',
+                })
+            }
+        }
+        return salida
+    }
+
+    /** IPv4 de un pool contiguo: 10.77.0.2, 10.77.0.3, … */
+    const ipPool = (i: number) => `10.77.${Math.floor((i + 2) / 256)}.${(i + 2) % 256}`
+
+    test('300 sesiones PPPoE de un pool contiguo: el padre las cubre por sus direcciones, agregadas y exactas', async ({
+        client,
+        assert,
+    }) => {
+        const p = await plan()
+        await wisp(client, p)
+        await wisp(client, p)
+        const hijas = await sesionesPppoe(p, nombrePadre(p), 300, (i) => ({ ipv4: ipPool(i) }))
+        const r = await reconciliar()
+        assert.isEmpty(r.errores_velocidad)
+        assert.isEmpty(r.errores)
+        const target = elementos(cola(commentPlan(p))!.target)
+        assert.isAtMost(target.length, MAX_ELEMENTOS_TARGET)
+        // Ninguna interfaz: 300 /32 contiguas (10.77.0.2 … 10.77.1.45) en pocos prefijos
+        assert.isFalse(target.some((t) => t.startsWith('<')))
+        assert.includeMembers(target, ['10.77.0.2/31', '10.77.0.4/30', '10.77.0.128/25'])
+        const wispIps = target.filter((t) => !t.startsWith('10.77.'))
+        cubreExacto(assert, target, [...hijas, ...wispIps])
+        sinTargetsGrandes(assert)
+        // La 2.ª corrida no reescribe nada
+        const antes = falso.escrituras.length
+        await reconciliar()
+        assert.equal(falso.escrituras.length, antes)
+    })
+
+    test('IPv6 dispersos: con pocas sesiones, IPv4 agregada + interfaz; con más de 128, target_maximo', async ({
+        client,
+        assert,
+    }) => {
+        const p = await plan()
+        await wisp(client, p)
+        await wisp(client, p)
+        // Prefijos de uno en uno saltando el siguiente (el otro es de otro plan): no se agregan
+        const dual = (i: number) => ({
+            ipv4: ipPool(i),
+            enlace: `2001:db8:77:${(i * 2).toString(16)}::/64`,
+            delegado: `2001:db8:${(0x7800 + Math.floor((i * 2) / 256)).toString(16)}:${(((i * 2) % 256) * 256).toString(16)}::/56`,
+        })
+        const hijas = await sesionesPppoe(p, nombrePadre(p), 100, dual)
+        let r = await reconciliar()
+        assert.isEmpty(r.errores_velocidad)
+        const target = elementos(cola(commentPlan(p))!.target)
+        assert.isAtMost(target.length, MAX_ELEMENTOS_TARGET)
+        // IPv4 agregada (exacta) y cada sesión con IPv6 cubierta por su interfaz
+        const interfaces = target.filter((t) => t.startsWith('<'))
+        assert.lengthOf(interfaces, 100)
+        const v4 = target.filter((t) => !t.startsWith('<') && !t.includes(':'))
+        cubreExacto(
+            assert,
+            v4.filter((t) => t.startsWith('10.77.')),
+            hijas.filter((t) => !t.includes(':')),
+        )
+        assert.isFalse(target.some((t) => t.includes(':')))
+
+        // 200 sesiones más (300 con IPv6 disperso): ninguna forma exacta cabe → target_maximo, sin PATCH
+        const antes = { ...cola(commentPlan(p))! }
+        const router = await db.from('network.routers').where('id', routerId).firstOrFail()
+        for (let i = 100; i < 300; i++) {
+            const d = dual(i)
+            const userPpp = `t128-${routerId}-${i}`
+            await crearServicioFila({
+                cliente_id: clienteId,
+                router_id: routerId,
+                plan_id: p,
+                user_ppp: userPpp,
+                tipo_conexion: 'pppoe',
+                ipv6_modo: 'ninguno',
+            })
+            await new IniciarSesion().execute(
+                {
+                    tipo: 'Start',
+                    nas_ip: router.nas_ip,
+                    acct_session_id: `ses-${routerId}-${i}`,
+                    user_ppp: userPpp,
+                    ipv4: d.ipv4,
+                    prefijo_enlace_v6: d.enlace,
+                    prefijo_delegado_v6: d.delegado,
+                    bytes_in: '0',
+                    bytes_out: '0',
+                    duracion_s: null,
+                    causa_fin: null,
+                    evento_en: new Date().toISOString(),
+                },
+                contextoPrueba(),
+            )
+            falso.tabla('/queue/simple').push({
+                '.id': `*P${i.toString(16)}`,
+                name: `<pppoe-${userPpp}>`,
+                target: `<pppoe-${userPpp}>`,
+                parent: nombrePadre(p),
+                dynamic: 'true',
+                disabled: 'false',
+                'max-limit': '5000000/20000000',
+                'limit-at': '0/0',
+            })
+        }
+        r = await reconciliar()
+        assert.isEmpty(r.errores)
+        assert.lengthOf(r.errores_velocidad, 1)
+        assert.match(r.errores_velocidad[0]!, /target de argosisp-plan-\d+ tendría \d+ elementos/)
+        assert.deepEqual(cola(commentPlan(p)), antes)
+        sinTargetsGrandes(assert)
+    })
+
+    test('pcq_plan con 300 clientes no agregables: colas -pcq hermanas de hasta 128, mismo tipo y padre', async ({
+        client,
+        assert,
+    }) => {
+        await estrategia(client, todas(e('pcq_plan', 'ninguno', 'pcq'), e('pcq_plan', 'ninguno', 'pcq')))
+        const p = await plan()
+        // IPv4 de dos en dos (las otras son de otro plan): 300 /32 que no se agregan
+        const hijas = await sesionesPppoe(p, null, 300, (i) => ({
+            ipv4: `10.79.${Math.floor((i * 2) / 256)}.${(i * 2) % 256}`,
+        }))
+        const r = await reconciliar()
+        assert.isEmpty(r.errores_velocidad)
+        assert.isEmpty(r.errores)
+        const partes = [1, 2, 3].map((n) => cola(commentColaPcq(p, false, n)))
+        assert.isUndefined(cola(commentColaPcq(p, false, 4)))
+        assert.deepEqual(
+            partes.map((c) => c!.name),
+            [1, 2, 3].map((n) => nombreColaPcq(p, false, n)),
+        )
+        assert.deepEqual(
+            partes.map((c) => elementos(c!.target).length),
+            [128, 128, 44],
+        )
+        for (const c of partes) {
+            assert.equal(c!.queue, partes[0]!.queue)
+            assert.equal(c!.parent, partes[0]!.parent)
+            assert.equal(c!['max-limit'], partes[0]!['max-limit'])
+        }
+        cubreExacto(
+            assert,
+            partes.flatMap((c) => elementos(c!.target)),
+            hijas,
+        )
+        // La limitada (sin clientes) sigue siendo una sola cola
+        assert.isDefined(cola(commentColaPcq(p, true)))
+        assert.isUndefined(cola(commentColaPcq(p, true, 2)))
+        sinTargetsGrandes(assert)
+        const antes = falso.escrituras.length
+        await reconciliar()
+        assert.equal(falso.escrituras.length, antes)
+        assert.deepEqual(partesPcq([]), [[]])
     })
 })

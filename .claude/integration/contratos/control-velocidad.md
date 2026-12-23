@@ -411,7 +411,7 @@ El modo de control de velocidad se decide **por router**: todos sus servicios si
 | Limitar / activar | La cola se reescribe por `servicio.estado_cambiado` (dispatcher); `coa` no manda nada; **sin reconectar** | igual (el secret no cambia de perfil) |
 | Suspender | Sin cola estática: el perfil de corte (CoA o `Mikrotik-Group = suspendido`) pone el rate-limit mínimo | Sin cola estática: el secret pasa al perfil `suspendido` |
 
-- **Nunca `target=<pppoe-usuario>`**: RouterOS guarda el `target` de una cola estática por el id interno de la interfaz, y la interfaz dinámica de la sesión cambia de id en cada reconexión (la cola queda inválida). Por eso el dispatcher mantiene el `target` con `sesion.iniciada` / `sesion.terminada`, igual que el de los padres y el de `pcq_plan`. **Verificar en el laboratorio.**
+- **Nunca `target=<pppoe-usuario>`**: RouterOS guarda el `target` de una cola estática por el id interno de la interfaz, y la interfaz dinámica de la sesión cambia de id en cada reconexión (la cola queda inválida). Por eso el dispatcher mantiene el `target` con `sesion.iniciada` / `sesion.terminada`, igual que el de los padres y el de `pcq_plan`. **Verificar en el laboratorio.** Lo mismo vale para el `target` de los padres: desde el 23 dic cubren cada cola dinámica de PPPoE por las direcciones de su sesión, no por `<pppoe-usuario>` (§14); la interfaz solo queda como último recurso.
 - `cola_simple` queda en la familia de colas simples: las reglas 5 a 7 no cambian.
 
 ## 13. Padres: nunca bajo el hijo más rápido ni sobre la suma de los hijos (bug del PM, 2026-11-05)
@@ -480,9 +480,27 @@ Regla (`apps/api/app/network/routeros/target.ts`):
 | Paso | Qué se hace |
 | --- | --- |
 | 1. Agregado exacto (`agregarTarget`) | IPv4 e IPv6 por separado: sin repetidos, sin prefijos contenidos en otro, hermanos contiguos unidos (`10.0.0.0/32` + `10.0.0.1/32` → `10.0.0.0/31`). Nunca cubre una dirección que no estaba. Las interfaces (`<pppoe-usuario>`) se conservan tal cual. Sin nada que agregar, sale igual que antes (mismo texto y orden: no reescribe) |
-| 2. Tope (`MAX_ELEMENTOS_TARGET = 128`) | Un padre o una cola `-pcq` que aun agregada pasaría de 128 **no se escribe**: regla de oro `target_maximo` (`ErrorReglaOro`), fila en `audit.red` (`operacion: validar_velocidad`, `regla: target_maximo`), `routeros.fallido` con el detalle, aviso en el diagnóstico; el router conserva la cola que tiene. Nunca llega al router un `target` de más de 128 elementos |
+| 2. Tope (`MAX_ELEMENTOS_TARGET = 128`) | Un padre que aun agregado (§14.1) pasaría de 128 **no se escribe**: regla de oro `target_maximo` (`ErrorReglaOro`), fila en `audit.red` (`operacion: validar_velocidad`, `regla: target_maximo`), `routeros.fallido` con el detalle, aviso en el diagnóstico; el router conserva la cola que tiene. Nunca llega al router un `target` de más de 128 elementos |
 | Bypass del portal (§10.9) | Redes del router agregadas de forma exacta; si pasan de 128, `0.0.0.0/0` y `::/0` (de la familia que haya) con un aviso: la cola solo toma paquetes con `packet-marks=argosisp-bypass-portal`, que el mangle pone solo entre `suspendidos` y el portal, así que ensanchar el `target` no capta tráfico de nadie más |
 
-Límite conocido: las colas dinámicas de PPPoE llevan `target=<pppoe-usuario>` (una interfaz, no se agrega). Un padre con más de 128 sesiones PPPoE colgadas queda en `target_maximo` hasta repartir los clientes en más planes o usar `arbol_pcq` (address-list + mangle, sin `target` por cliente). Cubrir esas sesiones por sus direcciones (`network.sesiones`) en lugar de la interfaz es la mejora siguiente; con IPv4 de un pool contiguo se agregaría, con prefijos IPv6 repartidos entre planes no siempre.
+### 14.1 · Sesiones PPPoE por sus direcciones (`targetPadre`)
+
+La cola dinámica de una sesión lleva `target=<pppoe-usuario>`, una interfaz que no se agrega (300 sesiones = 300 elementos) y que RouterOS guarda por su id interno, que cambia en cada reconexión (§12). El padre (`argosisp-plan-<id>`, `argosisp-router`) la cubre por las **direcciones de la sesión**: IPv4 /32, /64 de enlace y /56 delegado de la sesión abierta en `network.sesiones` (`planesDeRouter` → `PlanRouter.sesiones_ppp`, `user_ppp → direcciones`) o, sin sesión registrada, las fijas del servicio (`targetsColaServicio`). Una interfaz sin direcciones conocidas (sesión de un usuario que Argos no tiene) se cubre por la interfaz.
+
+El padre tiene que cubrir **también el IPv6** de cada hija: el manual de RouterOS 7 lleva cada paquete, IPv4 o IPv6, «to the first queue whose target matches it»; si el padre lista solo la IPv4 de la sesión, los paquetes IPv6 del cliente no lo atraviesan y su tráfico IPv6 escapa del techo del plan (y la regla `ipv6` de §«IPv6 siempre» ya lo exigía). No basta con IPv4 en el padre.
+
+Formas, de la preferida a la última; se usa la primera que cabe en 128 (todas exactas, IPv4 e IPv6 cubiertos):
+
+| Forma | `target` del padre | Cuándo cabe |
+| --- | --- | --- |
+| 1. Direcciones | hijas estáticas + IPv4, /64 y /56 de cada sesión, agregados | Pools contiguos (300 sesiones de un pool IPv4 → pocos prefijos) |
+| 2. Mixta | hijas estáticas + IPv4 de todas las sesiones, agregada + `<pppoe-usuario>` de las que tienen IPv6 (la interfaz cubre su IPv6) | IPv6 disperso con hasta ~120 sesiones dual-stack |
+| 3. Interfaces | hijas estáticas + `<pppoe-usuario>` de cada sesión (lo de antes) | Hasta 128 sesiones |
+
+Si ninguna cabe (p. ej. más de 128 sesiones dual-stack con prefijos IPv6 repartidos entre planes): `target_maximo` como en el paso 2 de arriba. Remedio: pools IPv6 por plan (prefijos contiguos) o `arbol_pcq`. El consumidor ya recalcula los padres con `sesion.iniciada` / `sesion.terminada`, así que el `target` sigue a las sesiones.
+
+### 14.2 · Colas `-pcq` partidas en hermanas (`partesPcq`)
+
+La cola PCQ del plan es una hoja sin límite propio (`max-limit=0/0`, `limit-at=0/0`): cada cliente es un subflujo del clasificador PCQ con su `pcq-rate`. Con más de 128 elementos (ya agregados) se reparte en colas hermanas con el mismo tipo, prioridad y padre: `argosisp-plan-<id>-pcq[-limitado]` (`comment = argosisp:plan:<id>:pcq[:limitado]`) y `…-pcq[-limitado]-<n>` (`comment = …:pcq[:limitado]:<n>`, n ≥ 2), de hasta 128 elementos cada una. Cada cliente recibe la misma velocidad y el padre las cuenta igual. Las partes que sobran cuando bajan los clientes se borran como cualquier objeto de velocidad.
 
 El RouterOS falso (`falso.ts`) rechaza un `target` de más de 128 elementos con el mismo mensaje que el real. Pruebas: `tests/network/routeros_target_maximo.spec.ts`.
