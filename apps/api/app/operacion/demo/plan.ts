@@ -9,10 +9,9 @@ import {
     NOMBRES_HOMBRE,
     NOMBRES_MUJER,
     calleGt,
-    cuiValido,
-    nitConVerificador,
     type Localidad,
 } from '#operacion/demo/datos_gt'
+import { TRAMO_CONTACTOS, correoDemo, cuiDemo, nitDemo, telefonoDemo } from '#operacion/demo/ficticios'
 
 /**
  * El "mundo" de `demo:operacion`, generado solo a partir de la semilla y el tamaño: empresas,
@@ -54,6 +53,10 @@ export interface PlanDemo {
     tecnologias: Tecnologia[]
     dual_stack: 'ambos' | 'v4'
     reuso: number
+    /** `internet` (por defecto), `cable` (sin router ni velocidad) o `mixto` (internet + cable) */
+    tipo_servicio: 'internet' | 'cable' | 'mixto'
+    /** línea de cable de un combo (`mixto`) */
+    precio_cable: string | null
 }
 
 export const ROUTERS_PRINCIPAL: readonly Omit<RouterDemo, 'empresa'>[] = [
@@ -153,7 +156,49 @@ export const PLANES: readonly PlanDemo[] = [
         4,
     ),
     p('dedicado-50', 'Dedicado 50 Mb 1:1', '2500.00', 50, 50, 'dedicado', ['corporativo'], 'v4', 1),
+    // televisión por fibra (CATV con la ONU): combos internet + cable y cable solo. Sin IPTV como
+    // plan: un plan con IPTV exige estar sincronizado con Nodo y la demo nunca le habla a Nodo (el
+    // IPTV va como adicional, sin credenciales en Nodo)
+    {
+        ...p(
+            'combo-60-tv',
+            'Combo Fibra 60 Mb + Cable TV',
+            '329.00',
+            60,
+            30,
+            'residencial',
+            ['fibra'],
+            'ambos',
+            8,
+        ),
+        tipo_servicio: 'mixto',
+        precio_cable: '80.00',
+    },
+    {
+        ...p(
+            'combo-100-tv',
+            'Combo Fibra 100 Mb + Cable TV',
+            '399.00',
+            100,
+            50,
+            'residencial',
+            ['fibra'],
+            'ambos',
+            8,
+        ),
+        tipo_servicio: 'mixto',
+        precio_cable: '80.00',
+    },
+    {
+        ...p('cable-tv', 'Cable TV Básico', '95.00', 0, 0, 'residencial', ['fibra'], 'v4', 1),
+        tipo_servicio: 'cable',
+    },
 ]
+
+/** El plan es solo de cable (sin router, IP ni velocidad). */
+export function esPlanCable(clave: string): boolean {
+    return PLANES.find((x) => x.clave === clave)?.tipo_servicio === 'cable'
+}
 
 function p(
     clave: string,
@@ -176,6 +221,8 @@ function p(
         tecnologias,
         dual_stack: dual,
         reuso,
+        tipo_servicio: 'internet',
+        precio_cable: null,
     }
 }
 
@@ -413,7 +460,8 @@ function cliente(
         if (usados.has(nombre)) nombre = `${base} ${az.elegir(APELLIDOS)}`
         usados.add(nombre)
         if (az.probable(0.6)) nombre = `${nombre}, ${az.elegir(FORMAS_SOCIEDAD)}`
-        nitCui = nitConVerificador(1_000_000 + ((i * 7919 + az.entero(0, 7918)) % 98_000_000))
+        // documentos de demostración (`ficticios.ts`): pasan la validación y no son de nadie
+        nitCui = nitDemo(i * 2 + 1)
     } else {
         const mujer = az.probable(0.5)
         const pila = az.elegir(mujer ? NOMBRES_MUJER : NOMBRES_HOMBRE)
@@ -427,8 +475,8 @@ function cliente(
             doc === 'cf'
                 ? 'CF'
                 : doc === 'cui'
-                  ? cuiValido(10_000_000 + i * 37 + az.entero(0, 36), loc)
-                  : nitConVerificador(2_000_000 + ((i * 104_729) % 90_000_000))
+                  ? cuiDemo(10_000_000 + i * 37 + az.entero(0, 36), loc)
+                  : nitDemo(i * 2)
     }
     const usuario = nombre
         .toLowerCase()
@@ -438,11 +486,9 @@ function cliente(
         .split(/\s+/)
         .slice(0, 2)
         .join('.')
-    const email = `${usuario}.${i + 1}@ejemplo.gt`
-    const movil = `${az.elegir(['3', '4', '5'])}${az.entero(0, 9)}${String(az.entero(0, 999_999)).padStart(6, '0')}`
-    const telefono = esEmpresa
-        ? `${loc.telefono_fijo}${String(az.entero(0, 999_999)).padStart(6, '0')}`
-        : movil
+    // correo y teléfono de demostración (`ficticios.ts`): nunca de una persona real
+    const email = correoDemo(`${usuario}.${i + 1}`)
+    const telefono = telefonoDemo(i)
     const colonia = az.elegir(loc.colonias)
     const direccion = `${calleGt(az.entero(0, 99), az.entero(0, 99), az.entero(0, 99))}, ${colonia}, ${loc.municipio}, ${loc.departamento}`
     const coordenadas = az.cerca(loc.lat, loc.lon, 3)
@@ -500,13 +546,18 @@ function cliente(
                 : az.elegir(delaZona.filter((x) => x.tecnologia !== 'corporativo'))
         const opciones = PLANES.filter(
             (x) =>
+                x.tipo_servicio !== 'cable' &&
                 x.tecnologias.includes(router.tecnologia) &&
                 (esEmpresa ? x.tipo !== 'residencial' : x.tipo === 'residencial'),
         )
-        const plan =
-            router.tecnologia === 'corporativo'
-                ? az.ponderado(opciones.map((x) => [x, x.tipo === 'dedicado' ? 1 : 3] as const))
-                : az.ponderado(opciones.map((x, n) => [x, opciones.length - n] as const))
+        // en fibra residencial: el segundo servicio es a veces solo cable (TV en otra casa o local)
+        const soloCable =
+            router.tecnologia === 'fibra' && !esEmpresa && (k > 0 ? az.probable(0.35) : az.probable(0.015))
+        const plan = soloCable
+            ? PLANES.find((x) => x.clave === 'cable-tv')!
+            : router.tecnologia === 'corporativo'
+              ? az.ponderado(opciones.map((x) => [x, x.tipo === 'dedicado' ? 1 : 3] as const))
+              : az.ponderado(opciones.map((x, n) => [x, opciones.length - n] as const))
         const extra =
             k === 0
                 ? alta
@@ -535,7 +586,7 @@ function cliente(
             pendiente,
             retiro,
             adicional:
-                router.tecnologia === 'fibra' && !esEmpresa
+                router.tecnologia === 'fibra' && !esEmpresa && plan.tipo_servicio === 'internet'
                     ? az.ponderado([
                           [null, 86],
                           ['IPTV', 9],
@@ -545,6 +596,7 @@ function cliente(
             comodato: !pendiente && (momento === 'nuevo' || az.probable(0.12)),
             plan_temporal:
                 !pendiente &&
+                plan.tipo_servicio === 'internet' &&
                 router.tecnologia === 'fibra' &&
                 az.probable(0.02) &&
                 plan.clave !== 'fibra-200',
@@ -563,7 +615,7 @@ function cliente(
         ? {
               nombre: `${az.elegir(az.probable(0.5) ? NOMBRES_MUJER : NOMBRES_HOMBRE)} ${az.elegir(APELLIDOS)}`,
               relacion: esEmpresa ? ('empleado' as const) : az.elegir(['familiar', 'inquilino'] as const),
-              telefono: `${az.elegir(['3', '4', '5'])}${az.entero(0, 9)}${String(az.entero(0, 999_999)).padStart(6, '0')}`,
+              telefono: telefonoDemo(TRAMO_CONTACTOS + i),
           }
         : null
 

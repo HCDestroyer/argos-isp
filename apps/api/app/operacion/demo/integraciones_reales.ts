@@ -1,6 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import { configuracionFel } from '#fiscal/fel/configuracion'
+import { smtpDeLaboratorio } from '#notify/destinos_demo'
 
 /**
  * Revisión de integraciones reales antes de cargar la demo (pedido del PM, 16 dic 2026).
@@ -19,7 +20,8 @@ import { configuracionFel } from '#fiscal/fel/configuracion'
  * factura en una empresa cuyo certificador FEL sea real (`exigirFelDeLaboratorio`).
  */
 
-export type TipoIntegracionReal = 'fel' | 'correo' | 'telegram' | 'iris' | 'horus' | 'routers'
+export type TipoIntegracionReal =
+    'fel' | 'correo' | 'telegram' | 'iris' | 'horus' | 'nodo' | 'smartolt' | 'acs' | 'routers'
 
 export interface IntegracionReal {
     tipo: TipoIntegracionReal
@@ -62,21 +64,8 @@ export const OPCION_CONFIRMAR = '--confirmar-instalacion'
 /** Rango de gestión de los routers inventados de `demo:operacion` (`plan.ts`: `10.255.<n>.1`). */
 export const RANGO_ROUTERS_DEMO = '10.255.0.0/16'
 
-/** Host de un servidor de correo de laboratorio: nadie fuera de la máquina recibe nada. */
-export function smtpDeLaboratorio(host: string | null | undefined): boolean {
-    if (!host) return true
-    const h = host
-        .trim()
-        .toLowerCase()
-        .replace(/^\[|\]$/g, '')
-    return (
-        h === 'localhost' ||
-        h === '::1' ||
-        /^127\./.test(h) ||
-        h.endsWith('.localhost') ||
-        /(^|[-.])(mailpit|mailhog)([-.]|$)/.test(h)
-    )
-}
+/** Host de un servidor de correo de laboratorio (vive en notify: también lo usa el envío). */
+export { smtpDeLaboratorio }
 
 /** `TELEGRAM_API_ROOT` apunta a un simulador local (laboratorio): los mensajes no salen. */
 function telegramDeLaboratorio(): boolean {
@@ -127,7 +116,7 @@ async function nombresEmpresas(): Promise<Map<number, string>> {
 }
 
 /**
- * Lo real que encuentra, en este orden: FEL, correo, Telegram, Iris, Horus y (solo en
+ * Lo real que encuentra, en este orden: FEL, correo, Telegram, Iris, Horus, Nodo, SmartOLT, ACS y (solo en
  * `operacion`) routers registrados dentro del rango de los routers inventados de la demo. Solo lee.
  *
  * - `operacion`: crea sus propios routers inventados (`10.255.<n>.1`); un router real en ese rango
@@ -266,6 +255,54 @@ export async function revisarIntegracionesReales(
         })
     }
 
+    // Nodo (IPTV), SmartOLT y GenieACS (ACS): reciben abonados, estados y órdenes a equipos reales
+    const nodos = (await db
+        .from('integraciones.nodo_conectores')
+        .where('activo', true)
+        .whereNotNull('url_base')
+        .orderBy('empresa_id')
+        .select('empresa_id', 'url_base')) as Array<{ empresa_id: number; url_base: string }>
+    for (const n of nodos) {
+        hallazgos.push({
+            tipo: 'nodo',
+            empresa_id: Number(n.empresa_id),
+            titulo: `Conexión con Nodo (IPTV, ${n.url_base}) encendida en la empresa ${nombreEmpresa(Number(n.empresa_id))}`,
+            riesgo: 'Nodo recibiría abonados, credenciales de TV y cortes inventados.',
+        })
+    }
+    const smartolt = (await db
+        .from('integraciones.smartolt_instancias')
+        .where('activo', true)
+        .orderBy('id')
+        .select('id', 'nombre', 'url', 'empresa_id')) as Array<{
+        id: number
+        nombre: string
+        url: string
+        empresa_id: number | null
+    }>
+    for (const s of smartolt) {
+        hallazgos.push({
+            tipo: 'smartolt',
+            empresa_id: s.empresa_id === null ? null : Number(s.empresa_id),
+            titulo: `SmartOLT «${s.nombre}» (${s.url}) encendido`,
+            riesgo: 'las ONU y el cable de los servicios inventados se aprovisionarían o cortarían en OLT reales.',
+        })
+    }
+    const acs = (await db
+        .from('integraciones.acs_config')
+        .where('activo', true)
+        .whereNotNull('url')
+        .orderBy('empresa_id')
+        .select('empresa_id', 'url')) as Array<{ empresa_id: number; url: string }>
+    for (const a of acs) {
+        hallazgos.push({
+            tipo: 'acs',
+            empresa_id: Number(a.empresa_id),
+            titulo: `ACS (GenieACS, ${a.url}) encendido en la empresa ${nombreEmpresa(Number(a.empresa_id))}`,
+            riesgo: 'los equipos reales del ACS recibirían cambios de Wi-Fi, reinicios y cortes de los servicios inventados.',
+        })
+    }
+
     if (modo === 'operacion' && op.routers !== false) {
         // routers que no creó la demo con su gestión dentro del rango de los routers inventados
         const routers = (await db
@@ -327,6 +364,9 @@ export function mensajeIntegracionesReales(
     }
     if (tipos.has('iris') || tipos.has('horus')) {
         lineas.push('     - Configuración → Integraciones: desactive Iris y Horus.')
+    }
+    if (tipos.has('nodo') || tipos.has('smartolt') || tipos.has('acs')) {
+        lineas.push('     - Configuración → Integraciones: apague Nodo (IPTV), SmartOLT y el ACS.')
     }
     if (tipos.has('routers')) {
         lineas.push(

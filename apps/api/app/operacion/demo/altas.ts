@@ -8,7 +8,7 @@ import db from '@adonisjs/lucid/services/db'
 import { entidadPorExterno } from '#core/ids_externos'
 import { CERO, dec, type Dec } from '#ledger/dinero'
 import { ctxSistema, type EstadoDemo } from '#operacion/demo/contexto'
-import { PLANES, type ClienteDemo, type ServicioDemo } from '#operacion/demo/plan'
+import { PLANES, esPlanCable, type ClienteDemo, type ServicioDemo } from '#operacion/demo/plan'
 
 /**
  * Altas de `demo:operacion`: cliente (con su contacto) y sus servicios, por las acciones de A1
@@ -83,17 +83,19 @@ export async function altaServicio(e: EstadoDemo, c: ClienteDemo, s: ServicioDem
     const externo = { sistema: e.mundo.sistema, id: s.externo }
     let id = await entidadPorExterno('servicio', externo)
     if (!id) {
+        // el cable va por la fibra (ONU) sin router, IP ni PPPoE
+        const cable = esPlanCable(s.plan)
         const creado = await new CrearServicio().execute(
             {
                 cliente_id: clienteId,
                 empresa_id: empresaId,
-                router_id: e.routers.get(s.router)!,
+                router_id: cable ? null : e.routers.get(s.router)!,
                 plan_id: e.planes.get(s.plan)!,
                 plantilla_facturacion_id: e.plantillas.get(s.plantilla)!,
                 fecha_instalacion: s.pendiente ? null : s.instalacion,
                 direccion: s.direccion,
                 coordenadas: s.coordenadas,
-                ...(router.tipo_conexion === 'pppoe' ? {} : { mac: s.mac }),
+                ...(cable || router.tipo_conexion === 'pppoe' ? {} : { mac: s.mac }),
                 ...(s.pendiente ? { estado_inicial: 'pendiente_instalacion' as const } : {}),
                 externo,
             },
