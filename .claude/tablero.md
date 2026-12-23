@@ -132,4 +132,4 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 > 23 dic: bug reportado por el PM: PATCH /queue/simple rechazado («target should have no more than 128 elements») en la reconciliación de colas. Causa: el target de las colas padre es la unión de los de sus hijas, sin tope. #488 fusionada (A1: ninguna cola con target >128). #490 (A1: el padre cubre las sesiones PPPoE por sus direcciones; colas -pcq partidas en hermanas) en cola.
 
-> 23 dic: Iris pide un demo Argos + Iris con más de 1000 clientes. Base: `pnpm demo:operacion`. En curso A6 (agente/a6-demo-iris): rango reservado de teléfonos, correos y documentos; retirados; comprobantes; contactos; OLT y cajas; `--conector-iris` (token solo en consola); envíos apagados.
+> 23 dic: Iris pide un demo Argos + Iris con más de 1000 clientes. Base: `pnpm demo:operacion`. #491 (A6: `--demo-iris`, datos ficticios —teléfonos de ficción Ofcom, correos .invalid, NIT/CUI de demo—, comprobantes, sectores con coordenadas, conector de Iris con token solo en consola, Nodo/SmartOLT/ACS detienen la demo) abierta, en cola tras #490.
