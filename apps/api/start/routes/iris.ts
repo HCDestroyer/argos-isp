@@ -37,11 +37,13 @@ import RevocarConexionIris from '#integraciones/iris/actions/revocar_conexion_ir
 import { vistaPreviaAutorizacionIris } from '#integraciones/iris/autorizacion'
 import { estadoConectorIris, verConectorIris } from '#integraciones/iris/configuracion'
 import * as vi from '#integraciones/iris/validators'
+import { leerEmpresasIris } from '#integraciones/iris/empresas_iris'
 import {
     AutorizacionIris,
     CanjeConexionIris,
     ConectorIris,
     ContratoConectorIris,
+    EmpresasIris,
     EnlaceConexionIris,
     EstadoConectorIris,
     SincronizacionIrisGuardada,
@@ -110,6 +112,23 @@ const iris: Ruta[] = [
             await exigirEstadoIris(ctx)
             return estadoConectorIris()
         },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/iris/empresas',
+        operacion: 'irisEmpresas',
+        resumen: 'Iris relee las empresas de su alcance (servidor a servidor)',
+        descripcion:
+            'Contrato Iris 0.18.0 (§2.5 y §15). Solo con el token `atk_` del usuario técnico Iris (403 con una ' +
+            'sesión del panel o con el token de otro usuario). Sin cabeceras `X-Iris-*`. Las empresas del alcance ' +
+            'del usuario técnico (con `alcance_global`, todas), **inactivas incluidas** con `activa: false`, en ' +
+            'orden de id y sin paginar. Cada una con la forma de `empresas[]` del canje (`id`, `nombre`, `nit`) ' +
+            'más `activa` y `es_demo`. Solo lectura: no audita.',
+        etiqueta: 'integraciones',
+        // solo el token de Iris (que no tiene un permiso propio para esto): lo comprueba `leerEmpresasIris`
+        permiso: null,
+        respuesta: { status: 200, descripcion: 'Empresas del alcance de Iris', esquema: EmpresasIris },
+        handler: (ctx) => leerEmpresasIris(ctx),
     }),
     definirRuta({
         metodo: 'put',

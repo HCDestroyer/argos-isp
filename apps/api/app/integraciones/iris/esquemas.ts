@@ -359,3 +359,28 @@ export const VerificacionIdentidad = definirEsquema(
         },
     }),
 )
+
+/** `GET /integraciones/iris/empresas` (contrato Iris 0.18.0, §2.5 y §15). */
+export const EmpresasIris = definirEsquema(
+    'EmpresasIris',
+    objeto({
+        data: lista(
+            objeto({
+                id,
+                nombre: { ...texto, description: 'Nombre comercial (igual que `empresas[]` del canje)' },
+                nit: {
+                    ...nulable(texto),
+                    description: 'NIT sin guiones; null si la empresa aún no lo tiene',
+                },
+                activa: {
+                    ...booleano,
+                    description: 'false: Argos la desactivó (Iris la retira al leerla así)',
+                },
+                es_demo: {
+                    ...booleano,
+                    description: 'Empresa de demostración (§15): se fija al crearla y nunca cambia',
+                },
+            }),
+        ),
+    }),
+)

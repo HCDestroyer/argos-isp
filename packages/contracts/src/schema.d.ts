@@ -6490,6 +6490,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integraciones/iris/empresas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Iris relee las empresas de su alcance (servidor a servidor)
+         * @description Contrato Iris 0.18.0 (§2.5 y §15). Solo con el token `atk_` del usuario técnico Iris (403 con una sesión del panel o con el token de otro usuario). Sin cabeceras `X-Iris-*`. Las empresas del alcance del usuario técnico (con `alcance_global`, todas), **inactivas incluidas** con `activa: false`, en orden de id y sin paginar. Cada una con la forma de `empresas[]` del canje (`id`, `nombre`, `nit`) más `activa` y `es_demo`. Solo lectura: no audita.
+         */
+        get: operations["irisEmpresas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integraciones/iris/enlace": {
         parameters: {
             query?: never;
@@ -24467,6 +24487,19 @@ export interface components {
             logo_url: string | null;
             /** @description Empresa de demostración (`core.empresas.es_demo`): el selector la marca «Demo» */
             es_demo: boolean;
+        };
+        EmpresasIris: {
+            data: {
+                id: number;
+                /** @description Nombre comercial (igual que `empresas[]` del canje) */
+                nombre: string;
+                /** @description NIT sin guiones; null si la empresa aún no lo tiene */
+                nit: string | null;
+                /** @description false: Argos la desactivó (Iris la retira al leerla así) */
+                activa: boolean;
+                /** @description Empresa de demostración (§15): se fija al crearla y nunca cambia */
+                es_demo: boolean;
+            }[];
         };
         EnlaceConexionHorus: {
             /** @description `https://<argos>/conectar#<codigo>`: se muestra una sola vez */
@@ -62593,6 +62626,35 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    irisEmpresas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empresas del alcance de Iris */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmpresasIris"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
