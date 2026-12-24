@@ -41,7 +41,8 @@ test.group('Iris 0.3.1 · cliente.actualizado con teléfono, dirección y coorde
         assert.lengthOf(otros, 0)
         assert.deepEqual(evento.payload, {
             cliente_id: cliente.id,
-            campos: ['telefono', 'movil', 'direccion', 'coordenadas', 'zona_id'],
+            // Iris 0.15.1 (A57): el teléfono y el móvil nuevos cuentan como registrados
+            campos: ['telefono', 'movil', 'direccion', 'coordenadas', 'zona_id', 'contactos_registrados'],
         })
         assert.equal(evento.request_id, ctx.requestId)
         const texto = JSON.stringify(evento.payload)
@@ -66,7 +67,7 @@ test.group('Iris 0.3.1 · cliente.actualizado con teléfono, dirección y coorde
         )
         const eventos = await eventosCliente(cliente.id)
         assert.lengthOf(eventos, 2)
-        assert.deepEqual(eventos[1].payload.campos, ['coordenadas', 'email'])
+        assert.deepEqual(eventos[1].payload.campos, ['coordenadas', 'email', 'contactos_registrados'])
 
         // un campo que nadie muestra fuera de Argos (canal preferido) no avisa
         await new EditarCliente().execute(

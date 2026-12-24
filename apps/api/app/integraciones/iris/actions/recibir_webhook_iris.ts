@@ -1,6 +1,6 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { envioDeClaveAviso } from '#notify/canales/whatsapp'
-import { aplicarAcuseIris } from '#notify/acuses_iris'
+import { aplicarAcuseIris, seguirRespaldoIris } from '#notify/acuses_iris'
 import SincronizarCuadrilla from '#inventario/actions/sincronizar_cuadrilla'
 import SincronizarVinculoTecnico from '#inventario/actions/sincronizar_vinculo_tecnico'
 import { aplicarEstadoProspecto } from '#integraciones/iris/prospectos'
@@ -13,6 +13,8 @@ import { conectorAdmite } from '#integraciones/iris/configuracion'
 export const EVENTOS_DE_IRIS = [
     'aviso.entregado',
     'aviso.fallido',
+    // 0.15.1 (§6.6, §13.3): un aviso `auto` cuyo canal dejó de servir antes del primer envío
+    'aviso.bloqueado',
     'contacto.baja',
     // contrato 0.11.0 §3.9 (A47): membresía de la bodega de cuadrilla
     'cuadrilla.creada',
@@ -50,7 +52,8 @@ export interface ResultadoRecibirWebhookIris {
     duplicado: boolean
     estado: 'procesado' | 'ignorado'
     /**
-     * `acuse_aplicado` | `sin_cambio` | `envio_no_encontrado` (aviso.*), `baja_registrada` |
+     * `acuse_aplicado` | `sin_cambio` | `envio_no_encontrado` (aviso.*), `bloqueo_aplicado` |
+     * `envio_no_auto` | `origen_no_argos` (aviso.bloqueado, 0.15.1), `baja_registrada` |
      * `baja_anterior` (contacto.baja), `cliente_no_encontrado`, `evento_desconocido`, `payload_invalido`
      */
     resultado: string
@@ -86,7 +89,12 @@ function unoDe<T extends string>(valor: unknown, permitidos: readonly T[]): T | 
  * - `aviso.entregado` / `aviso.fallido`: encuentra el envío de notify por `idempotency_key`
  *   (`argos:aviso:<plantilla>:<envio_id>`) y le aplica el acuse (`#notify/acuses_iris`): `enviado` o
  *   `fallido` con el motivo, y `notificacion.enviada`. Un acuse de un envío que ya no está en cola no
- *   cambia nada.
+ *   cambia nada. `aviso.fallido` admite el motivo `baja` (0.15.1) como cualquier otro.
+ * - `aviso.bloqueado` (0.15.1): solo de avisos de Argos (`origen: argos`) pedidos con `auto` que siguen
+ *   `encolado` y con `motivo: canal_no_disponible`: el envío queda `omitido` y, como con un `202 bloqueado`
+ *   (C12), sale por los canales propios de Argos con envíos nuevos, que se encolan al confirmar, y se releen
+ *   las `capacidades`. Repetido, de un envío ya cerrado, de otro origen o de un envío sin `auto`: ignorado
+ *   (la ruta responde igual, sin error).
  * - `contacto.baja`: guarda la baja en `notify.contacto_iris` (si no hay una más nueva) y queda en la
  *   línea de tiempo del cliente (esta fila de auditoría, entidad `cliente`, y el diff en
  *   `audit.cambios`). Con canal `whatsapp`, notify deja de pedir avisos por WhatsApp a ese cliente;
@@ -160,6 +168,14 @@ export default class RecibirWebhookIris extends DomainAction<
                           ? 'acuse_aplicado'
                           : 'sin_cambio',
                 }
+            }
+        } else if (input.evento === 'aviso.bloqueado') {
+            const r = await this.bloqueado(t, input.payload)
+            enlace = { empresa_id: r.empresaId, cliente_id: r.clienteId, envio_id: r.envioId }
+            salida = {
+                duplicado: false,
+                estado: r.procesado ? 'procesado' : 'ignorado',
+                resultado: r.resultado,
             }
         } else if (input.evento === 'contacto.baja') {
             const r = await this.baja(t, input, ocurrido)
@@ -486,6 +502,44 @@ export default class RecibirWebhookIris extends DomainAction<
             resultado: r.aplicado ? 'cuadrilla_aplicada' : (r.motivo ?? 'ignorado'),
             empresaId: r.aplicado ? empresaId : null,
         }
+    }
+
+    /**
+     * `aviso.bloqueado` (0.15.1, §6.6): el aviso `auto` nunca salió y su canal dejó de servir. Solo
+     * `origen: argos` y `motivo: canal_no_disponible`; el resto se descarta sin error.
+     */
+    private async bloqueado(
+        t: Transaccion,
+        p: Record<string, unknown>,
+    ): Promise<{
+        procesado: boolean
+        resultado: string
+        empresaId: number | null
+        clienteId: number | null
+        envioId: number | null
+    }> {
+        const nada = { procesado: false, empresaId: null, clienteId: null, envioId: null }
+        if (texto(p.origen) !== 'argos') return { ...nada, resultado: 'origen_no_argos' }
+        const clave = envioDeClaveAviso(p.idempotency_key)
+        if (!clave || texto(p.motivo) !== 'canal_no_disponible') {
+            return { ...nada, resultado: 'payload_invalido' }
+        }
+        const acuse = await aplicarAcuseIris(t, {
+            envioId: clave.envioId,
+            tipo: 'bloqueado',
+            avisoId: texto(p.aviso_id) ?? entero(p.aviso_id)?.toString() ?? null,
+            motivo: 'canal_no_disponible',
+            detalle: texto(p.detalle),
+            soloAuto: true,
+        })
+        if (acuse.empresa_id !== null) t.fijarEmpresa(acuse.empresa_id)
+        const enlace = { empresaId: acuse.empresa_id, clienteId: acuse.cliente_id, envioId: clave.envioId }
+        if (!acuse.encontrado) return { ...enlace, procesado: false, resultado: 'envio_no_encontrado' }
+        if (acuse.no_auto) return { ...enlace, procesado: false, resultado: 'envio_no_auto' }
+        if (!acuse.cambio) return { ...enlace, procesado: false, resultado: 'sin_cambio' }
+        const respaldo = acuse.respaldo ?? []
+        t.alConfirmar(() => seguirRespaldoIris(respaldo))
+        return { ...enlace, procesado: true, resultado: 'bloqueo_aplicado' }
     }
 
     private async baja(

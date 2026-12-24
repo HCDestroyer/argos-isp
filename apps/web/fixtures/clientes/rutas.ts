@@ -23,7 +23,7 @@ import {
     versionCambiada,
 } from '../comun'
 import { estadoCuentaDe } from './estado-cuenta'
-import { codigoCliente } from './datos'
+import { codigoCliente, contactosRegistrados } from './datos'
 
 type Cliente = Schema<'Cliente'>
 type CamposCliente = Omit<Cliente, 'id' | 'codigo' | 'version' | 'created_at' | 'updated_at' | 'telegram_chat_id'>
@@ -146,6 +146,8 @@ function aplicar(base: CamposCliente, cuerpo: Record<string, unknown>): CamposCl
     if (typeof cuerpo.campos_personalizados === 'object' && cuerpo.campos_personalizados !== null && !Array.isArray(cuerpo.campos_personalizados)) {
         resultado.campos_personalizados = { ...cuerpo.campos_personalizados }
     }
+    // Como la API (Iris 0.15.1): un dato que escribe el panel cuenta como registrado
+    resultado.contactos_registrados = contactosRegistrados(resultado)
     return resultado
 }
 
@@ -179,6 +181,7 @@ const VACIO: CamposCliente = {
     nit_verificado_en: null,
     nit_verificado_por: null,
     nit_verificado_por_nombre: null,
+    contactos_registrados: { telefono: false, movil: false, email: false },
 }
 
 /** Como `RESUMEN_SERVICIOS` de la API: suspendido > limitado > activo > pendiente de instalación. */

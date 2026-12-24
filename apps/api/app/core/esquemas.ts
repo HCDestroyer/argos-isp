@@ -407,6 +407,12 @@ export const Cliente = definirEsquema(
                     'Códigos para referir clientes, uno por empresa en la que tiene servicio (se crean solos ' +
                     'con el primer servicio en cada empresa)',
             },
+            contactos_registrados: {
+                ...objeto({ telefono: booleano, movil: booleano, email: booleano }),
+                description:
+                    'Contrato Iris 0.15.1 (A57, §7.5): qué datos de contacto cuentan como registrados. `true` si el ' +
+                    'dato tiene valor y no llegó sin confirmar desde Iris (A43, A39); vacío, `false`. Nunca el valor',
+            },
             externo: {
                 ...nulable(
                     objeto({

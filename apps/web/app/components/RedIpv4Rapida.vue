@@ -62,8 +62,10 @@ const planesTexto = computed(() => {
 </script>
 
 <template>
+    <!-- min-w-0: en la columna de 23rem el detalle de la IP elegida (nombre, user PPP y plan en una
+         línea) empujaba la vista rápida a su ancho natural y desbordaba la ficha (bug del PM, 24 dic). -->
     <div
-        class="flex min-h-0 flex-1 flex-col"
+        class="flex min-h-0 min-w-0 flex-1 flex-col"
         :aria-label="`Vista rápida de la red ${red.cidr}`"
         data-prueba="vista-rapida-red"
     >
@@ -111,7 +113,7 @@ const planesTexto = computed(() => {
         </div>
 
         <div
-            class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+            class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto"
             :class="sinCabecera ? 'pt-3' : 'px-4 py-3'"
         >
             <RedUso :ocupacion="red.ocupacion" />

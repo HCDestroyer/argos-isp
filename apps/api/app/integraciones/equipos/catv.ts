@@ -64,7 +64,8 @@ export interface FilaOrdenCatv {
     acs_modelo_id: number | null
     accion: AccionCatv
     estado: EstadoOrdenCatv
-    origen: 'estado_cambiado' | 'reintento' | 'cambio_via'
+    /** `cambio_tipo` (Iris 0.15.1 §13.4): orden explícita de `cambiar-tipo` al agregar o quitar el cable */
+    origen: 'estado_cambiado' | 'reintento' | 'cambio_via' | 'cambio_tipo'
     origen_outbox_id: number | null
     intentos: number
     error: string | null
@@ -108,6 +109,15 @@ export function accionDeseada(estadoServicio: string): AccionCatv | null {
     if (estadoServicio === 'suspendido') return 'cortar'
     if (estadoServicio === 'activo' || estadoServicio === 'limitado') return 'reconectar'
     return null
+}
+
+/**
+ * El CATV que pide el servicio para una orden ya creada: con el componente `cable`, el de su estado
+ * (`accionDeseada`); sin él (lo perdió con `cambiar-tipo`, Iris 0.15.1 §13.4), cortado. Lo usan la
+ * derivación y el respaldo de `catv.procesar_ordenes`; nunca crea órdenes por sí solo.
+ */
+export function accionDeseadaDeServicio(servicio: { estado: string; cable: boolean }): AccionCatv | null {
+    return servicio.cable ? accionDeseada(servicio.estado) : 'cortar'
 }
 
 /** El modelo de la ONU del servicio: el tipo que dijo SmartOLT o el modelo guardado (clase del ACS). */

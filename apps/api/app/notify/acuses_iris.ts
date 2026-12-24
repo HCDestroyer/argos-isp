@@ -22,6 +22,9 @@ const CANALES_REALES = ['whatsapp', 'correo', 'telegram'] as const
  *   (`whatsapp` hasta el acuse), salvo que ese origen ya tenga un envío propio por ese canal; un
  *   `bloqueado` con `canal_no_disponible` crea el respaldo por los canales de Argos (`respaldo`, ids a
  *   encolar).
+ * - **0.15.1 (§6.6, §13.3):** el `bloqueado` también llega por el webhook `aviso.bloqueado` (un aviso
+ *   `auto` cuyo canal dejó de servir antes del primer envío), con el mismo respaldo; `aviso.fallido` admite
+ *   el motivo `baja`, que se guarda como cualquier otro motivo de Iris.
  */
 
 export interface Acuse {
@@ -30,11 +33,19 @@ export interface Acuse {
     avisoId: string | null
     entregadoEn?: string | null
     leidoEn?: string | null
-    /** `vencido`, `numero_invalido`, `rechazado_por_canal`, `agotado` */
+    /**
+     * `vencido`, `numero_invalido`, `destino_invalido`, `rechazado_por_canal`, `agotado` y, desde 0.15.1,
+     * `baja` (el cliente dio de baja el canal después del encolado); en `bloqueado`, el motivo del bloqueo
+     */
     motivo?: string | null
     detalle?: string | null
     /** 0.15.0: el canal real con el que Iris entregó o falló un aviso `auto` */
     canal?: string | null
+    /**
+     * 0.15.1 (webhook `aviso.bloqueado`, §6.6): solo se aplica a un envío pedido con `auto`; uno con canal
+     * explícito no cambia (`no_auto`), porque Iris termina esos con `aviso.fallido`.
+     */
+    soloAuto?: boolean
 }
 
 export interface ResultadoAcuse {
@@ -45,6 +56,8 @@ export interface ResultadoAcuse {
     estado: string | null
     /** 0.15.0 (C12): envíos de respaldo creados (hay que encolarlos) */
     respaldo?: number[]
+    /** 0.15.1: el acuse pedía un envío `auto` (`soloAuto`) y este no lo es; no cambió nada */
+    no_auto?: boolean
 }
 
 function instante(valor: string | null | undefined): string | null {
@@ -87,6 +100,9 @@ export async function aplicarAcuseIris(t: Transaccion, acuse: Acuse): Promise<Re
     }
     const leido = instante(acuse.leidoEn)
 
+    if (acuse.soloAuto && !esEnvioAuto(envio.variables)) {
+        return { ...base, cambio: false, estado: envio.estado, no_auto: true }
+    }
     if (envio.estado !== 'encolado') {
         if (acuse.tipo === 'entregado' && envio.estado === 'enviado' && leido && !envio.leido_en) {
             await t.trx.from('notify.envios').where('id', envio.id).update({ leido_en: leido })
@@ -164,4 +180,47 @@ export async function aplicarAcuseIris(t: Transaccion, acuse: Acuse): Promise<Re
         })
     }
     return { ...base, cambio: true, estado }
+}
+
+/** Lo mínimo de una cola de envíos (`ColaEnvios` de `#notify/cola`). */
+interface ColaRespaldo {
+    encolar(envioIds: number[]): Promise<void>
+}
+
+let colaRespaldoDePrueba: ColaRespaldo | null = null
+
+/** Solo pruebas: la cola donde `seguirRespaldoIris` deja los envíos de respaldo (null = BullMQ). */
+export function fijarColaRespaldoParaPruebas(cola: ColaRespaldo | null): void {
+    colaRespaldoDePrueba = cola
+}
+
+/**
+ * Después del COMMIT de un `bloqueado` con respaldo (0.15.0 C12; desde 0.15.1 también por el webhook
+ * `aviso.bloqueado`): encola los envíos de respaldo y relee las capacidades de Iris. Nunca lanza (el
+ * envío ya quedó registrado; si la cola falla, el respaldo queda `encolado` y se ve en el panel).
+ */
+export async function seguirRespaldoIris(envioIds: number[]): Promise<void> {
+    try {
+        if (envioIds.length > 0) {
+            if (colaRespaldoDePrueba) {
+                await colaRespaldoDePrueba.encolar(envioIds)
+            } else {
+                const { ColaEnviosBullmq } = await import('#notify/cola')
+                const cola = new ColaEnviosBullmq()
+                try {
+                    await cola.encolar(envioIds)
+                } finally {
+                    await cola.cerrar()
+                }
+            }
+        }
+        const { releerCapacidadesIris } = await import('#integraciones/iris/capacidades_iris')
+        await releerCapacidadesIris('canal_no_disponible')
+    } catch (error) {
+        const { default: logger } = await import('@adonisjs/core/services/logger')
+        logger.warn(
+            { err: error, envios: envioIds },
+            'iris: no se pudo encolar el respaldo de un aviso bloqueado',
+        )
+    }
 }

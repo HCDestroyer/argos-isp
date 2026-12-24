@@ -67,6 +67,8 @@ export const PERMISOS = {
         'Reservar en sitio la IP de un servicio pendiente de instalación (IP fija o amarre; vence a los 30 días)',
     'servicios.cambiar_plan_pendiente':
         'Cambiar el plan de un servicio pendiente de instalación a otro plan aplicable (sin factura ni prorrateo)',
+    'servicios.cambiar_tipo':
+        'Cambiar el tipo de un servicio activo (agregar o quitar internet o cable) desde una orden de Iris',
     'servicios.completar_datos':
         'Completar antes de activar los datos que faltan del titular (solo los vacíos) y corregir el lugar del servicio',
     'servicios.cambiar_titular':

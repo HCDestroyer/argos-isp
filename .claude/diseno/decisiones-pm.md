@@ -1710,6 +1710,12 @@ Pedido del líder sobre la PR #493 de A6 (`EmpresaGrupo.es_demo` y `demo_cargada
 - **Sin acciones:** la marca no se edita ni se quita desde el panel (solo por consola, `demo:operacion --empresa-demo`).
 - **Pendiente de API:** `GET /me` (`EmpresaResumen`) no trae `es_demo`; mientras tanto el selector la toma de `GET /empresas` (`empresas.ver`). Sin ese permiso no se marca nada (pedido en `.claude/integration/a4.md`).
 
+## IP elegida en la vista rápida de una red (A4, 24 dic 2026, rama `agente/a4-red-ips-seleccion`)
+
+Bug del PM: en la ficha del router › «Red e IPs», al tocar una IP del mapa el diseño se desbordaba a lo ancho (solo en pantalla ancha, ≥ 1280 px). La causa era de maquetación: la vista rápida va en una columna de 23rem y el detalle de la IP (nombre del cliente, user PPP y plan en una línea) la empujaba a su ancho natural; la ficha quedaba con scroll horizontal y se cortaban «Ver completo», «Abrir» y los valores de la derecha. Pasaba igual en Red › Direcciones IP.
+
+- **Pendiente de ver con el PM:** `Redes1216RouterRed` no dibuja el estado «IP elegida». Se sigue el detalle del tablero `RedIps` (#397): `.11` · nombre · user PPP · plan, «asignada desde …» y «Abrir»; en la columna angosta lo que no cabe termina en «…» (el texto completo queda en el globo de la celda). En el teléfono no cambió nada: ya cabía.
+
 ## Padre del plan partido en grupos (A4, 24 dic 2026, rama `agente/a4-padre-grupos`)
 
 Sobre la PR #503 de A1 (`contratos/control-velocidad.md` §14.3). No hay tablero; se sigue lo que ya existe.

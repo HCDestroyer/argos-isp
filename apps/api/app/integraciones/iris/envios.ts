@@ -2,7 +2,7 @@ import { Decimal } from 'decimal.js'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import type { EventoEntrante } from '#shared/eventos_bus'
-import { CAMPOS_CUENTA_BANCARIA_CAMBIADA } from '#shared/eventos'
+import { CAMPOS_CUENTA_BANCARIA_CAMBIADA, CAMPO_CONTACTOS_REGISTRADOS } from '#shared/eventos'
 import { alcanceEmpresasDeUsuario } from '#core/alcance_empresas'
 import { usuarioIris } from '#core/integraciones_iris'
 import {
@@ -226,6 +226,12 @@ export const CONTRATO_NUMERO_FACTURA_DTE = '0.14.3'
  */
 export const CONTRATO_TIPO_SERVICIO = CONTRATO_MARCAS_0150
 export const CAMPOS_TIPO_SERVICIO = ['tipo_servicio', 'componentes'] as const
+
+/**
+ * Contrato 0.15.1: `contactos_registrados` en `campos[]` de `cliente.actualizado` (§7.5, A57) y
+ * `componentes` junto a `tipo_servicio` en `servicio.config_cambiada` (§13.4, A56).
+ */
+export const CONTRATO_CONTACTOS_REGISTRADOS = '0.15.1'
 
 /** Versión mínima propia de este módulo (0.5.0, 0.8.0, 0.9.0, 0.10.0, 0.12.0, 0.13.0); la de 0.6.0 la decide A1. */
 function contratoMinimoEnvio(evento: string): string | null {
@@ -1400,6 +1406,28 @@ export async function registrarEnvioIris(evento: EventoEntrante): Promise<number
             if (campos.length === 0 && (payload.campos as string[]).length > 0) return null
             payload.campos = campos
         }
+    }
+    // 0.15.1 §13.4 (A56): un cambio de tipo nombra también `componentes` (Iris relee el servicio)
+    if (
+        evento.evento === 'servicio.config_cambiada' &&
+        Array.isArray(payload.campos) &&
+        (payload.campos as string[]).includes('tipo_servicio') &&
+        !(payload.campos as string[]).includes('componentes') &&
+        (await conectorAdmite(CONTRATO_CONTACTOS_REGISTRADOS))
+    ) {
+        payload.campos = [...(payload.campos as string[]), 'componentes']
+    }
+    // 0.15.1 §7.5 (A57): `contactos_registrados` en `campos[]` solo a conectores ≥ 0.15.1; si era lo único
+    // que cambió, un Iris anterior no recibe nada
+    if (
+        evento.evento === 'cliente.actualizado' &&
+        Array.isArray(payload.campos) &&
+        (payload.campos as string[]).includes(CAMPO_CONTACTOS_REGISTRADOS) &&
+        !(await conectorAdmite(CONTRATO_CONTACTOS_REGISTRADOS))
+    ) {
+        const campos = (payload.campos as string[]).filter((c) => c !== CAMPO_CONTACTOS_REGISTRADOS)
+        if (campos.length === 0) return null
+        payload.campos = campos
     }
     if (evento.evento === 'cliente.actualizado' && !alcance.global) {
         // Iris solo ve las empresas de su alcance

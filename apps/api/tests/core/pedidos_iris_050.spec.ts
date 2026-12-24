@@ -215,7 +215,8 @@ test.group('A11, A12, A14 · cliente', () => {
         assert.deepEqual(eventos, [
             {
                 evento: 'cliente.actualizado',
-                payload: { cliente_id: cliente.id, campos: ['email', 'referencia'] },
+                // Iris 0.15.1 (A57): el correo nuevo cuenta como registrado
+                payload: { cliente_id: cliente.id, campos: ['email', 'referencia', 'contactos_registrados'] },
             },
         ])
         const texto = JSON.stringify(eventos)

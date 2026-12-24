@@ -268,8 +268,12 @@ async function correrGancho(gancho: GanchoConfirmacion, ctx: ContextoAccion) {
     }
 }
 
-/** Campos que no se auditan como cambio. */
-const CAMPOS_IGNORADOS = new Set(['created_at', 'updated_at', 'version'])
+/**
+ * Campos que no se auditan como cambio. `contactos_registrados` (Iris 0.15.1, A57) es un valor derivado de
+ * `telefono`, `movil`, `email` y `campos_sin_confirmar`, que ya dejan su diff; sí va en `campos[]` de
+ * `cliente.actualizado`.
+ */
+const CAMPOS_IGNORADOS = new Set(['created_at', 'updated_at', 'version', 'contactos_registrados'])
 
 /**
  * Unidad de trabajo de una ejecución: transacción, contexto y helpers de auditoría/outbox.
