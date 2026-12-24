@@ -74,6 +74,44 @@ export const empresas: Schema<'EmpresaGrupo'>[] = [
     },
 ]
 
+/**
+ * Empresa de demostración (`demo:operacion --empresa-demo`, PR #493 de A6): `es_demo` y
+ * `demo_cargada_en` son de solo lectura. No está en `empresas` para no cambiar las pruebas de dos
+ * empresas: la agregan `agregarEmpresaDemoFixture()` (Vitest) o la clave `CLAVE_EMPRESA_DEMO` de
+ * `localStorage` (Playwright). NIT de ficción como los de la demo (`99…`, 12 caracteres, módulo 11).
+ */
+export const empresaDemo: Schema<'EmpresaGrupo'> = {
+    id: 3,
+    nit: '99104410001-1',
+    razon_social: 'CONECTA ALTIPLANO, SOCIEDAD ANONIMA',
+    nombre_comercial: 'Conecta Altiplano · Demo',
+    direccion_fiscal: '4a calle 7-21, zona 1',
+    municipio: 'Quetzaltenango',
+    departamento: 'Quetzaltenango',
+    telefono: null,
+    telefono_alterno: null,
+    whatsapp: null,
+    correo: 'cobros@argos-demo.invalid',
+    sitio_web: null,
+    horario: null,
+    instrucciones_pago: null,
+    url_corte: null,
+    color_marca: null,
+    regimen_isr: 'sujeto_pagos_trimestrales',
+    codigo_establecimiento: 1,
+    pais: 'GT',
+    logo_url: null,
+    logo_tipo: null,
+    activa: true,
+    principal: false,
+    nit_valido: true,
+    es_demo: true,
+    demo_cargada_en: '2026-12-23T18:40:00.000Z',
+    version: 1,
+    created_at: '2026-12-23T17:55:00.000Z',
+    updated_at: '2026-12-23T18:40:00.000Z',
+}
+
 /** `EmpresaResumen` de una empresa (lo que trae `GET /me`). */
 export function resumenEmpresa(empresa: Schema<'EmpresaGrupo'>): Schema<'EmpresaResumen'> {
     return { id: empresa.id, nombre_comercial: empresa.nombre_comercial, nit: empresa.nit, logo_url: empresa.logo_url }

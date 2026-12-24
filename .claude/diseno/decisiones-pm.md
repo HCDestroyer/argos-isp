@@ -1700,3 +1700,12 @@ Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`. En la computadora, las cajas 
 | 7 | CATV: probar una ruta **antes de guardarla** (`POST /integraciones/acs/modelos-catv/probar` con modelo, ruta, valores y tipo en el cuerpo); hoy solo se prueba una guardada (`…/:id/probar`) | `TvCatvModelos` (agregar) | A6 |
 | 8 | CATV: cuántos servicios de cable usan cada modelo y buscar servicios por modelo de ONU para «Probar en vivo» (`GET /servicios?modelo_onu=&tipo_servicio=cable`) | `TvCatvModelos` (lista, probar, quitar) | A6 (con A1) |
 | 9 | CATV: modelos que el ACS conoce y aún no tienen ruta (`GET /integraciones/acs/modelos-vistos`) | `TvCatvModelos` (pregunta 12) | A6 |
+
+## Etiqueta «Demo» de la empresa (A4, 24 dic 2026, rama `agente/a4-empresa-demo`)
+
+Pedido del líder sobre la PR #493 de A6 (`EmpresaGrupo.es_demo` y `demo_cargada_en`, solo lectura). No hay tablero para esto: se sigue el patrón de etiquetas que ya existe y queda anotado aquí.
+
+- **Etiqueta** (`EmpresaDemoBadge`): «Demo», ícono `flask-conical`, color de advertencia y variante `outline` (regla de la auditoría del 30 nov: `outline` para la etiqueta de tipo, como Residencial/Empresarial, nunca para un estado; la marca es inmutable, no es un estado). Advertencia y no neutral porque pide atención: nada de la empresa sale a clientes ni a equipos. El globo lo dice: «Empresa de demostración: nada de ella sale a clientes ni a equipos reales». Sobre la pastilla elegida (fondo índigo) va en `subtle`, que lleva su propio fondo y se lee en claro y oscuro.
+- **Dónde:** junto al nombre en las pastillas de empresa de Ajustes (la lista), en la ficha «Datos de la empresa» (junto a «Activa») y en el resumen de la empresa (junto al nombre y en su selector), y en el selector de la empresa activa (menú de la cuenta en la computadora, panel de la cuenta y fila de la cuenta de «Más» en el teléfono).
+- **Sin acciones:** la marca no se edita ni se quita desde el panel (solo por consola, `demo:operacion --empresa-demo`).
+- **Pendiente de API:** `GET /me` (`EmpresaResumen`) no trae `es_demo`; mientras tanto el selector la toma de `GET /empresas` (`empresas.ver`). Sin ese permiso no se marca nada (pedido en `.claude/integration/a4.md`).
