@@ -291,7 +291,9 @@ const integraciones: Ruta[] = [
             'timestamp.cuerpo))>` con el secreto de entrada que Argos entregó en el canje (401 `firma_invalida`), ' +
             '`X-Webhook-Timestamp` a menos de 5 min (401 `timestamp_fuera_de_ventana`), 503 `iris_apagado` con ' +
             'el conector apagado. Cuerpo `{ id, evento, ocurrido_en, payload }`. Deduplica por `X-Webhook-Id`. ' +
-            '`aviso.entregado` / `aviso.fallido` actualizan el envío de notify (por `idempotency_key`); ' +
+            '`aviso.entregado` / `aviso.fallido` actualizan el envío de notify (por `idempotency_key`; desde 0.15.1 ' +
+            '`aviso.fallido` admite el motivo `baja`); `aviso.bloqueado` (0.15.1) deja `omitido` un aviso `auto` que ' +
+            'no salió y lo reenvía por los canales de Argos; ' +
             '`contacto.baja` deja de pedir avisos por WhatsApp a ese cliente. Eventos desconocidos se ignoran.',
         etiqueta: 'integraciones',
         seguridad: 'publico',

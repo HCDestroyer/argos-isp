@@ -170,7 +170,7 @@ export const ResultadoWebhookIris = definirEsquema(
         resultado: {
             ...texto,
             description:
-                '`acuse_aplicado`, `sin_cambio`, `envio_no_encontrado`, `baja_registrada`, `baja_anterior`, `cliente_no_encontrado`, `evento_desconocido`, `payload_invalido` o `duplicado`',
+                '`acuse_aplicado`, `sin_cambio`, `envio_no_encontrado`, `bloqueo_aplicado`, `envio_no_auto`, `origen_no_argos`, `baja_registrada`, `baja_anterior`, `cliente_no_encontrado`, `evento_desconocido`, `payload_invalido` o `duplicado`',
         },
     }),
 )
