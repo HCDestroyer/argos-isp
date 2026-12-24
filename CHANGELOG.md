@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.46.0](https://github.com/HCDestroyer/argos-isp/compare/v1.45.1...v1.46.0) (2026-12-24)
+
+
+### Funcionalidades
+
+* **integraciones:** contrato Iris 0.15.1 parcial: aviso.bloqueado, contactos_registrados y cambiar-tipo (CONTRATO_IRIS sigue en 0.15.0) ([#500](https://github.com/HCDestroyer/argos-isp/issues/500)) ([6f58bd5](https://github.com/HCDestroyer/argos-isp/commit/6f58bd5a4b3521348c206d9028b57b87e6f0aace))
+
+
+### Correcciones
+
+* **operacion:** demo:datos revisa las mismas integraciones reales que demo:operacion ([#499](https://github.com/HCDestroyer/argos-isp/issues/499)) ([633dee8](https://github.com/HCDestroyer/argos-isp/commit/633dee8b694764740226894068fd146c9aa12a2a))
+
 ## [1.45.1](https://github.com/HCDestroyer/argos-isp/compare/v1.45.0...v1.45.1) (2026-12-24)
 
 

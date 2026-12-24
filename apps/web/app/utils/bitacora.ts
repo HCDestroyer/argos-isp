@@ -406,6 +406,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'cortes_manuales.aplicar_estado': 'Iris informó el avance de un corte manual',
     'cortes_manuales.seguir_servicio': 'Corte manual revisado por cambio de estado del servicio',
     'catv.seguir_servicio': 'CATV revisado por cambio de estado del servicio',
+    'catv.seguir_cambio_tipo': 'CATV encendido o apagado por cambio de tipo de servicio',
     'catv.procesar_ordenes': 'Corte o reconexión del CATV enviado a SmartOLT o al ACS',
     'catv.reintentar': 'Corte o reconexión del CATV reintentado',
     // Contrato Iris 0.6.0 (mensajería, pagos y atención).
@@ -563,6 +564,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'contactos.buscar': 'Contactos buscados por teléfono',
     'contactos.gestionar': 'Contacto del cliente cambiado',
     'servicios.cambiar_plan_pendiente': 'Plan cambiado antes de instalar',
+    'servicios.cambiar_tipo': 'Tipo de servicio cambiado desde Iris',
     'servicios.cambiar_titular': 'Titular del servicio cambiado',
     'servicios.aprobar_titular_empresa': 'Cambio de titular a empresa aprobado',
     'servicios.rechazar_titular_empresa': 'Cambio de titular a empresa rechazado',

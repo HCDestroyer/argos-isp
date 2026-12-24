@@ -73,7 +73,7 @@ test.group('Iris §15 · es_demo en empresas[] del canje', (group) => {
         assert.isFalse(empresas.find((x) => x.id === real)!.es_demo)
         assert.isFalse(empresas.find((x) => x.id === 1)!.es_demo)
         // aditivo: el contrato que anuncia Argos no cambia
-        assert.equal(r.body().contrato, '0.15.0')
+        assert.equal(r.body().contrato, '0.18.0')
 
         // la vista previa de la autorización (§1.4) da las mismas empresas, con es_demo
         process.env.ARGOSISP_IRIS_ORIGENES = IRIS

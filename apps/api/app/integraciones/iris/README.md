@@ -574,10 +574,29 @@ bloquea la versión. Prueba: `tests/integraciones/iris_contrato_0150.spec.ts`.
   empresas del alcance (con `alcance_global`, todas), **inactivas incluidas** con `activa: false` para que
   Iris las retire. Misma forma que `empresas[]` del canje (`EmpresaDelAlcance`, con `es_demo`) más `activa`.
   Solo lectura: no audita ni emite eventos.
-- `CONTRATO_IRIS` no cambia (sigue en `0.15.0`): anunciar `0.18.0` diría que Argos cumple la 0.15.1
-  (`POST /servicios/:id/cambiar-tipo`, `aviso.bloqueado`, motivo `baja`, `contactos_registrados`), que
-  todavía no está. Iris detecta la ruta por su respuesta (un `404` = Argos sin ella), no por la versión.
+- `CONTRATO_IRIS` quedó en `0.15.0` al publicarse esta lectura; desde la PR #500 es `0.18.0` (ver «Contrato
+  0.15.1 y versión 0.18.0 anunciada»).
 - **`es_demo` en `empresas[]`** (§1.3, §15): el canje (las dos variantes) y la vista previa de la
   autorización (§1.4) llevan `es_demo` en cada empresa (`EmpresaDelAlcance`). Campo aditivo: no cambia
   `CONTRATO_IRIS`. Una respuesta del canje guardada antes (repetición dentro de los 15 min) sale sin él.
 - Pruebas: `tests/integraciones/iris_empresas_0180.spec.ts`.
+
+## Contrato 0.15.1 y versión 0.18.0 anunciada (A6, PR #500)
+
+`CONTRATO_IRIS = '0.18.0'` (antes `0.15.0`). Iris puede informar cualquier versión hasta 0.18.0 con
+`PUT /integraciones/iris/contrato` (las intermedias, una a una, como antes); una mayor sigue en
+`422 contrato_no_soportado`. Lo nuevo de la 0.15.1 se activa por la versión del conector donde el contrato lo
+pide, y es inocuo con un Iris 0.15.0.
+
+| Pieza | Dónde | Qué hace |
+| --- | --- | --- |
+| Webhook `aviso.bloqueado` (§6.6, §13.3) | `actions/recibir_webhook_iris.ts`, `#notify/acuses_iris` | Solo `origen: argos`, `motivo: canal_no_disponible` y un envío `auto` `encolado`: queda `omitido`, el respaldo de C12 sale por los canales de Argos (se encola al confirmar) y se releen las `capacidades`. Repetido, cerrado, otro origen o sin `auto`: ignorado, sin error |
+| Motivo `baja` en `aviso.fallido` (§6.6) | `#notify/acuses_iris` | Se guarda como cualquier motivo de Iris; sin respaldo |
+| `contactos_registrados` (§7.5, A57) | `#core/consultas/clientes` (vista), `editar_cliente`, `completar_datos_servicio`, `envios.ts` | `{ telefono, movil, email }` en `GET /clientes/:id` (y la lista), `true` con valor y fuera de `campos_sin_confirmar`; `cliente.actualizado` suma `contactos_registrados` en `campos[]` cuando cambia; a un Iris < 0.15.1 se le quita (y si era lo único, no sale). El código de confirmación de un dato de A43 salió de la 0.15.1 (otra versión, por definir) |
+| `cambiar-plan` en pendiente entre tipos (§3.4.5, §13.4) | `#core/actions/cambiar_plan_pendiente` | Sin `tipo_sin_router`; `router_id` obligatorio al agregar internet o IPTV a un cable (`422 router_requerido`); al quitar internet se libera la IP reservada |
+| `POST /servicios/:id/cambiar-tipo` (§13.4) | `#core/actions/cambiar_tipo_servicio`, permiso `servicios.cambiar_tipo` (migración `1798124939949_create_permisos_iris_0151_s_table`) | Activo, `version`, `iris_orden`, `plan_no_permitido`, `router_requerido`; IP y PPPoE por la edición del plan; `servicio.config_cambiada` (con `componentes` a un Iris ≥ 0.15.1). Factura: el precio nuevo desde el siguiente periodo, sin nota de crédito ni cobro proporcional |
+| CATV al cambiar el tipo (§13.4) | `#integraciones/equipos/actions/seguir_cambio_tipo_catv` (`catv.seguir_cambio_tipo`), origen `cambio_tipo` en `integraciones.catv_ordenes` (migración `1798126060827_create_catv_ordenes_cambio_tipos_table`) | Agregar el cable enciende el CATV y quitarlo lo apaga, con una orden explícita del motor (SmartOLT o el ACS) aunque el servicio ya no tenga el componente; sin vía o si la orden falla, el corte o la reconexión manual de §13.2. `catv.procesar_ordenes` deriva y pide el respaldo con `accionDeseadaDeServicio` (sin cable → cortar) |
+
+Pruebas: `tests/notify/aviso_bloqueado_iris_0151.spec.ts`, `tests/core/iris_contactos_registrados_0151.spec.ts`,
+`tests/core/iris_cambiar_plan_tipo_0151.spec.ts`, `tests/core/iris_cambiar_tipo_0151.spec.ts`,
+`tests/integraciones/catv_cambio_tipo_0151.spec.ts` y la versión en `tests/integraciones/iris_contrato_0150.spec.ts`.
