@@ -197,6 +197,8 @@ test.group('operacion · guardas de la empresa demo', (group) => {
             .from('billing.facturas')
             .where('empresa_id', d.empresaId)
             .where('estado', 'pagada')
+            // una mora sin IVA no es documento fiscal: solo facturas de servicio
+            .whereNot('tipo', 'mora')
             .whereNotExists((q) =>
                 q.from('fiscal.dte').whereRaw('fiscal.dte.documento_id = billing.facturas.id'),
             )
