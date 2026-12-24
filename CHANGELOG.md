@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.45.1](https://github.com/HCDestroyer/argos-isp/compare/v1.45.0...v1.45.1) (2026-12-24)
+
+
+### Correcciones
+
+* **integraciones:** es_demo en empresas[] del canje de Iris y guarda demo en las llamadas a Horus ([#498](https://github.com/HCDestroyer/argos-isp/issues/498)) ([790ce8e](https://github.com/HCDestroyer/argos-isp/commit/790ce8eb7e6c4aff09ed396e43601417c81e9ed9))
+* **ledger:** anular depósito revierte su asiento de salida, no una llegada ([#496](https://github.com/HCDestroyer/argos-isp/issues/496)) ([30ef0b4](https://github.com/HCDestroyer/argos-isp/commit/30ef0b48dc5436bc4f86d13e572090b435f37a33))
+
 ## [1.45.0](https://github.com/HCDestroyer/argos-isp/compare/v1.44.0...v1.45.0) (2026-12-24)
 
 
