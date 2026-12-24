@@ -1715,3 +1715,10 @@ Pedido del líder sobre la PR #493 de A6 (`EmpresaGrupo.es_demo` y `demo_cargada
 Bug del PM: en la ficha del router › «Red e IPs», al tocar una IP del mapa el diseño se desbordaba a lo ancho (solo en pantalla ancha, ≥ 1280 px). La causa era de maquetación: la vista rápida va en una columna de 23rem y el detalle de la IP (nombre del cliente, user PPP y plan en una línea) la empujaba a su ancho natural; la ficha quedaba con scroll horizontal y se cortaban «Ver completo», «Abrir» y los valores de la derecha. Pasaba igual en Red › Direcciones IP.
 
 - **Pendiente de ver con el PM:** `Redes1216RouterRed` no dibuja el estado «IP elegida». Se sigue el detalle del tablero `RedIps` (#397): `.11` · nombre · user PPP · plan, «asignada desde …» y «Abrir»; en la columna angosta lo que no cabe termina en «…» (el texto completo queda en el globo de la celda). En el teléfono no cambió nada: ya cabía.
+
+## Padre del plan partido en grupos (A4, 24 dic 2026, rama `agente/a4-padre-grupos`)
+
+Sobre la PR #503 de A1 (`contratos/control-velocidad.md` §14.3). No hay tablero; se sigue lo que ya existe.
+
+- **Vista previa del control de velocidad** (`EstrategiaVistaPrevia`, `POST /routers/:id/vista-previa-estrategia`): la advertencia `padre_en_grupos` sale como las demás, con `UAlert` de advertencia (ícono `triangle-alert`, color ámbar) y el `mensaje` de la API tal cual. No se agregó texto propio ni se repite en otro lugar.
+- **Pendiente de diseño: cuántos planes quedaron en grupos tras la última reconciliación.** La ficha del router no muestra hoy el resultado de la última reconciliación (solo el modal «Reconciliar ahora» con su vista previa y el estado del trabajo), y `GET /routers/:id/reconciliaciones/:job_id` (`ReconciliacionEstado`) no trae `grupos_padre[]` ni los avisos. El lugar que parece natural es el estado «completada» de ese modal («N planes en grupos» con el detalle de los avisos), pero hace falta que la API lo exponga y que el PM lo apruebe. No se inventó pantalla (pedido a A1 en `.claude/integration/a4.md`).

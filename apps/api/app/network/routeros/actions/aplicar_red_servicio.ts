@@ -14,6 +14,7 @@ import {
     serviciosVigentesDeRouter,
 } from '#network/routeros/consultas'
 import { estadoVelocidadRouter } from '#network/routeros/velocidad_router'
+import { sincronizarGruposPadre, type CambioGrupo } from '#network/routeros/grupos_padre'
 import {
     asegurarPerfilCorte,
     asegurarSecret,
@@ -123,6 +124,8 @@ export interface FalloRouterOS {
 export interface ResultadoAplicarRed {
     servicio_id: number
     routers: ResultadoRouter[]
+    /** Servicios que cambiaron de grupo del padre del plan (§14.3) */
+    grupos_padre: CambioGrupo[]
 }
 
 /**
@@ -157,13 +160,16 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
     }
 
     protected auditarExito(salida: ResultadoAplicarRed): boolean {
-        return salida.routers.some(
-            (r) =>
-                r.cambios.length > 0 ||
-                r.error !== null ||
-                r.errores_velocidad.length > 0 ||
-                r.errores.length > 0 ||
-                r.omitido !== undefined,
+        return (
+            salida.grupos_padre.length > 0 ||
+            salida.routers.some(
+                (r) =>
+                    r.cambios.length > 0 ||
+                    r.error !== null ||
+                    r.errores_velocidad.length > 0 ||
+                    r.errores.length > 0 ||
+                    r.omitido !== undefined,
+            )
         )
     }
 
@@ -189,11 +195,24 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
             if (existe) objetivos.set(anterior, 'limpieza')
         }
 
-        const resultado: ResultadoAplicarRed = { servicio_id: input.servicio_id, routers: [] }
+        const resultado: ResultadoAplicarRed = {
+            servicio_id: input.servicio_id,
+            routers: [],
+            grupos_padre: [],
+        }
         for (const [routerId, papel] of [...objetivos].sort((a, b) => a[0] - b[0])) {
             await t.trx.rawQuery('SELECT pg_advisory_xact_lock(?, ?)', [LOCK_ROUTEROS, routerId])
             const router = await routerDispatcher(routerId, t.trx, this.#red)
             const deseado = papel === 'deseado' && servicio !== null
+            // Padre del plan partido en grupos (control-velocidad.md §14.3): dentro del lock del router y antes
+            // del estado deseado. Un alta entra al grupo con lugar; nadie más se mueve.
+            const servicios = router ? await serviciosVigentesDeRouter(routerId, t.trx) : []
+            if (router) {
+                const grupos = await sincronizarGruposPadre(t, routerId, servicios)
+                resultado.grupos_padre.push(...grupos.cambios)
+                const mio = servicios.find((s) => s.servicio_id === servicio?.servicio_id)
+                if (servicio && mio) servicio.grupo_padre = mio.grupo_padre ?? null
+            }
             const modo = router?.red.modo_seguridad ?? 'radius'
             // Secret PPPoE (router sin RADIUS, `contratos/pppoe-local.md`): en un router `api`, o donde
             // ArgosIsp escribió antes (cambio de router, de tipo, de modo; retiro, eliminación).
@@ -236,7 +255,6 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
             // Control de velocidad del router (padres por plan, perfiles PPP): se recalcula con cada
             // evento que cambia quién cuenta en un plan. Un router que no lo necesita solo se revisa
             // ante un cambio que pudo dejar padres sobrantes (plan, router o tipo; retiro).
-            const servicios = router ? await serviciosVigentesDeRouter(routerId, t.trx) : []
             const planes = router ? planesDeRouter(router.velocidad, servicios) : []
             const conVelocidad =
                 router !== null &&

@@ -100,3 +100,44 @@ test('probar conexión: el chequeo de corte con sus pasos, comandos y «Reconcil
     await expect(corte.locator('[data-prueba="corte-resumen"]')).toContainText('ve la página de corte')
     await expect(prueba.locator('[data-prueba="prueba-resumen"]')).toContainText('Todo en orden')
 })
+
+test('router con un plan de 570 clientes: la vista previa avisa que el padre se parte en grupos', async ({ page }) => {
+    await entrar(page, 'admin@argos.test')
+    // Fixtures: RB-Centro con 570 servicios PPPoE más en el plan 1 (`CLAVE_PLAN_MASIVO`). Contra la API
+    // real se necesita un router con un plan así (`contratos/control-velocidad.md` §14.3).
+    await page.evaluate(() => localStorage.setItem('argos_fixtures_plan_masivo', '1'))
+    try {
+        await page.goto('/routers')
+        await page.locator('[data-prueba="acciones-router-1"]').click({ timeout: 30_000 })
+        await page.getByRole('menuitem', { name: /Control de velocidad/ }).click()
+        const panel = page.getByRole('dialog', { name: /Velocidad · RB-Centro/ })
+        await panel.locator('[data-prueba="abrir-cambio-control"]').click()
+        const modal = page.getByRole('dialog', { name: /Control de velocidad · RB-Centro/ })
+        await modal.locator('[data-prueba="capa-padre"]').getByRole('radio', { name: 'Router → plan → cliente' }).click()
+        // La cola del plan es una para PPPoE e IP estática (`plan_consistente`): el mismo padre en todos.
+        const igual = modal.locator('[data-prueba="igual-para-todos"]')
+        if (await igual.isVisible()) {
+            await igual.click()
+        }
+        await modal.locator('[data-prueba="revisar-estrategia"]').click()
+
+        await expect(modal.locator('[data-prueba="vista-previa-estrategia"]')).toBeVisible()
+        const advertencia = modal.locator('[data-advertencia="padre_en_grupos"]')
+        await expect(advertencia).toHaveCount(1)
+        await expect(advertencia).toContainText(/^plan 1: un solo padre tendría \d+ elementos en el target y RouterOS acepta hasta 128; el padre se parte en \d+ grupos \(argosisp-plan-1-g1 … argosisp-plan-1-g\d+\)/)
+        await expect(advertencia).toContainText('nadie se desconecta por esto')
+        // Como las demás advertencias: ícono de alerta y color de advertencia.
+        await expect(advertencia.locator('[class*="triangle-alert"]')).toBeVisible()
+        // Sin desbordes a 390 px: el texto largo con los nombres de las colas se parte.
+        const desborde = await modal.locator('[data-prueba="vista-previa-estrategia"]').evaluate(el => el.scrollWidth - el.clientWidth)
+        expect(desborde).toBeLessThanOrEqual(1)
+        const carpeta = process.env.CAPTURAS_DIR
+        if (carpeta) {
+            await advertencia.scrollIntoViewIfNeeded()
+            await page.screenshot({ path: `${carpeta}/padre-en-grupos-${test.info().project.name}.png` })
+        }
+    }
+    finally {
+        await page.evaluate(() => localStorage.removeItem('argos_fixtures_plan_masivo'))
+    }
+})

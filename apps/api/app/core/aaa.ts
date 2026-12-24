@@ -122,6 +122,8 @@ export function claveAaa(userPpp: string): string {
 }
 
 interface FilaAaa {
+    /** Grupo del padre partido del plan en el router (`network.grupos_padre`, control-velocidad.md §14.3) */
+    grupo_padre?: number | null
     servidor_pppoe_id: number | null
     local_address: string | null
     servicio_id: number
@@ -230,7 +232,21 @@ function consultaBase(cliente: QueryClientContract) {
             // promoción de velocidad (decisión del PM 18): el tramo abierto sube la velocidad activa
             cliente.raw(`${sqlPromocionVigente('s')} AS promocion`),
             cliente.raw(`${sqlEmpresaDemo('s.empresa_id')} AS empresa_demo`),
+            cliente.raw(
+                `(SELECT g.grupo FROM network.grupos_padre g
+                   WHERE g.servicio_id = s.id AND g.router_id = s.router_id AND g.plan_id = s.plan_id) AS grupo_padre`,
+            ),
         )
+}
+
+/**
+ * `Mikrotik-Group` con el padre partido en grupos (§14.3): `plan-<id>-g<k>`, y con perfiles por servidor
+ * `plan-<id>-g<k>-s<srv>` (`aaa` solo agrega `-s<srv>` a `plan-<id>`, así que aquí va el nombre completo).
+ */
+function grupoConServidor(v: VelocidadAaa, f: FilaAaa, perfilPorServidor: boolean): VelocidadAaa {
+    if (!v.grupo || !/^plan-\d+-g\d+$/.test(v.grupo)) return v
+    if (!perfilPorServidor || f.servidor_pppoe_id === null) return v
+    return { ...v, grupo: `${v.grupo}-s${f.servidor_pppoe_id}` }
 }
 
 /**
@@ -298,9 +314,19 @@ function aRegistro(f: FilaAaa, perfilPorServidor = false): RegistroAaa {
         estado: f.empresa_demo ? 'retirado' : f.estado,
         router_id: Number(f.router_id),
         control_velocidad: estrategia.aplicacion === 'arbol_pcq' ? 'arbol_pcq' : 'simple',
-        velocidad: conPromocionAaa(
-            velocidadAaa(estrategia, Number(f.plan_id), velocidad.reuso, nulo(f.profile_ppp)),
-            promocion,
+        velocidad: grupoConServidor(
+            conPromocionAaa(
+                velocidadAaa(
+                    estrategia,
+                    Number(f.plan_id),
+                    velocidad.reuso,
+                    nulo(f.profile_ppp),
+                    f.grupo_padre === null || f.grupo_padre === undefined ? null : Number(f.grupo_padre),
+                ),
+                promocion,
+            ),
+            f,
+            perfilPorServidor,
         ),
         plan: {
             id: Number(f.plan_id),

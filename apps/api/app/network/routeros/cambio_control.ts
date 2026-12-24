@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { asignarGruposRouter, gruposGuardados, mensajePlanPartido } from '#network/routeros/grupos_padre'
 import { contextoSistema } from '#shared/contexto'
 import { NoEncontrado } from '#shared/errores'
 import type { ControlVelocidad } from '#network/velocidad'
@@ -445,6 +446,15 @@ export async function vistaPreviaEstrategia(
         orden: ['preparar', 'lotes', 'terminar'],
     }
     if (!salida.valida) return salida
+    // Padre del plan partido en grupos (§14.3) con la estrategia nueva: la vista previa lo explica.
+    const repartos = asignarGruposRouter(despues, await gruposGuardados(routerId, db.connection()))
+    for (const s of despues) s.grupo_padre = repartos.grupos.get(s.servicio_id)?.grupo ?? null
+    for (const p of repartos.partidos) {
+        salida.advertencias = [
+            ...salida.advertencias,
+            { regla: 'padre_en_grupos', mensaje: mensajePlanPartido(p) },
+        ]
+    }
     Object.assign(
         salida,
         compararObjetos(

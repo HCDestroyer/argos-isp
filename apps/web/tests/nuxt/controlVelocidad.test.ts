@@ -3,16 +3,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { reiniciarFixtures, sesionFixture, simularFalla } from '~~/fixtures'
 import { meAdmin, meCajero } from '~~/fixtures/auth/sesiones'
 import { bd } from '~~/fixtures/bd'
-import { MATRIZ, diagnosticoCorte } from '~~/fixtures/routers/estrategias'
+import { MATRIZ, PLAN_MASIVO, agregarPlanMasivoFixture, diagnosticoCorte, vistaPrevia } from '~~/fixtures/routers/estrategias'
 import { estrategiaSimple } from '~~/fixtures/routers/estrategiasDatos'
 import { UApp } from '#components'
 import EstrategiaVelocidadEditor from '~/components/EstrategiaVelocidadEditor.vue'
+import EstrategiaVistaPrevia from '~/components/EstrategiaVistaPrevia.vue'
 import EstrategiaVelocidadModal from '~/components/EstrategiaVelocidadModal.vue'
 import SincronizarPlanModal from '~/components/SincronizarPlanModal.vue'
 import RouterPruebaConexionModal from '~/components/RouterPruebaConexionModal.vue'
 import RouterDiagnosticoCorte from '~/components/RouterDiagnosticoCorte.vue'
 import RouterReconciliarModal from '~/components/RouterReconciliarModal.vue'
-import type { EstrategiasRouter } from '~/types/controlVelocidad'
+import type { EstrategiasRouter, VistaPreviaEstrategia } from '~/types/controlVelocidad'
 import { esperar } from '../ayudas/esperar'
 
 /** Control de velocidad por capas y sincronizar plan (`contratos/control-velocidad.md`). */
@@ -46,6 +47,36 @@ describe('control de velocidad por capas', () => {
         expect(MATRIZ.aplicaciones.find(a => a.valor === 'pcq_plan')).toMatchObject({ familia: 'simple', coa_en_vivo: false, tipos_cola: ['pcq'] })
         // Modo único por router: solo queda una excepción heredada (plan 4 en el CCR-Mixco) para «Unificar».
         expect(bd.implementacionesPlan.filter(i => i.estrategia_velocidad !== null).map(i => [i.plan_id, i.router_id])).toEqual([[4, 2]])
+    })
+
+    it('padre partido en grupos (§14.3): la vista previa trae `padre_en_grupos` con el texto de la API y se muestra como advertencia', async () => {
+        const jerarquico = (): EstrategiasRouter => {
+            const e = simple()
+            // La cola del plan es una para PPPoE e IP estática (`plan_consistente`): el mismo padre en todos.
+            e.pppoe = { ...e.pppoe, padre: 'jerarquico' }
+            e.ip_estatica = { ...e.ip_estatica, padre: 'jerarquico' }
+            e.dhcp_fija = { ...e.dhcp_fija, padre: 'jerarquico' }
+            return e
+        }
+        // Sin el plan masivo ningún plan pasa de 128 elementos.
+        expect(vistaPrevia(router(1), { estrategias: jerarquico() }).advertencias.filter(a => a.regla === 'padre_en_grupos')).toEqual([])
+        agregarPlanMasivoFixture()
+        const vista: VistaPreviaEstrategia = vistaPrevia(router(1), { estrategias: jerarquico() })
+        const grupos = vista.advertencias.filter(a => a.regla === 'padre_en_grupos')
+        expect(grupos).toHaveLength(1)
+        expect(grupos[0]?.mensaje).toMatch(new RegExp(`^plan ${PLAN_MASIVO.planId}: un solo padre tendría \\d+ elementos en el target y RouterOS acepta hasta 128; el padre se parte en 5 grupos \\(argosisp-plan-1-g1 … argosisp-plan-1-g5\\) de hasta 120 elementos`))
+
+        const mensaje = 'plan 33: un solo padre tendría 570 elementos en el target y RouterOS acepta hasta 128; el padre se parte en 5 grupos (argosisp-plan-33-g1 … argosisp-plan-33-g5) de hasta 120 elementos, cada uno con su parte de la velocidad del plan. Las sesiones PPPoE ya conectadas pasan a su grupo al reconectar (nadie se desconecta por esto)'
+        const conAviso: VistaPreviaEstrategia = { ...vista, advertencias: [{ regla: 'sin_techo', mensaje: 'router: sin capacidad' }, { regla: 'padre_en_grupos', mensaje }] }
+        const montada = await mountSuspended(EstrategiaVistaPrevia, { props: { vista: conAviso } })
+        const aviso = montada.find('[data-advertencia="padre_en_grupos"]')
+        expect(aviso.exists()).toBe(true)
+        // El texto sale tal cual de la API, una sola vez, con el mismo ícono y color que las demás.
+        expect(aviso.text()).toBe(mensaje)
+        expect(montada.text().split('un solo padre tendría 570').length).toBe(2)
+        const otra = montada.find('[data-advertencia="sin_techo"]')
+        expect(aviso.html()).toContain('triangle-alert')
+        expect(aviso.classes()).toEqual(otra.classes())
     })
 
     it('estrategia efectiva: el plan sobrescribe capa por capa y los extras campo por campo', () => {

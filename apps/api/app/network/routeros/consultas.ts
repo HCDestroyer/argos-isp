@@ -14,8 +14,9 @@ import {
 } from '#network/velocidad'
 import {
     familia,
+    grupoEfectivo,
     NOMBRE_PADRE_ROUTER,
-    nombrePadrePlan,
+    padrePlanDeNombre,
     necesitaPerfil,
     padreCliente,
     velocidadConExtras,
@@ -38,6 +39,7 @@ import {
 import {
     estadoVelocidadRouter,
     kbpsPar,
+    type ConteoGrupo,
     type PlanRouter,
     type RouterVelocidad,
 } from '#network/routeros/velocidad_router'
@@ -161,6 +163,11 @@ function consultaServicios(cliente: QueryClientContract) {
             ),
             // promoción de velocidad de A1 (decisión del PM 18): la cola simple sigue la velocidad efectiva
             cliente.raw(`${sqlPromocionVigente('s')} AS promocion`),
+            // Padre del plan partido en grupos (control-velocidad.md §14.3): vale solo en su router y plan.
+            cliente.raw(
+                `(SELECT g.grupo FROM network.grupos_padre g
+                   WHERE g.servicio_id = s.id AND g.router_id = s.router_id AND g.plan_id = s.plan_id) AS grupo_padre`,
+            ),
         )
 }
 
@@ -229,6 +236,8 @@ function aServicio(fila: FilaServicio): ServicioRed {
             ? { ipv4: fila.sesion.ipv4, enlace: fila.sesion.enlace, delegado: fila.sesion.delegado }
             : null,
         velocidad: velocidadConPromocion(velocidadEfectiva(plan, excepcion), leerPromocion(fila.promocion)),
+        grupo_padre:
+            fila.grupo_padre === null || fila.grupo_padre === undefined ? null : Number(fila.grupo_padre),
     }
 }
 
@@ -282,7 +291,7 @@ export function estrategiaVigente(s: ServicioRed): Estrategia {
 }
 
 /** Targets de un servicio en una cola: IPv4 y prefijo delegado (WISP) o las direcciones de la sesión (PPPoE). */
-function targetsServicio(s: ServicioRed): string[] {
+export function targetsServicio(s: ServicioRed): string[] {
     if (s.tipo_conexion === 'pppoe') {
         if (!s.sesion) return []
         return [s.sesion.ipv4 ? `${s.sesion.ipv4}/32` : null, s.sesion.enlace, s.sesion.delegado].filter(
@@ -302,6 +311,19 @@ function targetsServicio(s: ServicioRed): string[] {
  * estrategia vigente: lo nuevo se crea antes de que reconecte (`contratos/control-velocidad.md` §4).
  * Las sesiones PPPoE no hacen falta para las colas dinámicas: se leen del router.
  */
+/** Conteo del grupo `grupo` del padre del plan (lo crea vacío). */
+function grupoDe(g: PlanRouter, grupo: number): ConteoGrupo {
+    const grupos = (g.grupos ??= {})
+    return (grupos[grupo] ??= {
+        servicios: 0,
+        activos: 0,
+        limitados: 0,
+        dinamicos: { activos: 0, limitados: 0 },
+        pcq_activo: [],
+        pcq_limitado: [],
+    })
+}
+
 export function planesDeRouter(router: RouterVelocidad, servicios: ServicioRed[]): PlanRouter[] {
     const local = router.modo_seguridad === 'api'
     const grupos = new Map<string, PlanRouter>()
@@ -378,6 +400,12 @@ export function planesDeRouter(router: RouterVelocidad, servicios: ServicioRed[]
             const direcciones = targetsColaServicio(s)
             if (direcciones.length > 0) (g.sesiones_ppp ??= {})[s.user_ppp] = direcciones
         }
+        // Padre partido en grupos (control-velocidad.md §14.3): el grupo existe mientras tenga servicios
+        // asignados (también suspendidos o sin sesión, para que su lugar no se mueva).
+        const grupoVigente = grupoEfectivo(vigente, s.velocidad.reuso, s.grupo_padre)
+        const grupoNuevo = grupoEfectivo(s.estrategia, s.velocidad.reuso, s.grupo_padre)
+        const conteo = grupoVigente ? grupoDe(g, grupoVigente) : null
+        if (grupoNuevo && g.familia === 'simple') grupoDe(g, grupoNuevo).servicios++
         // Un suspendido no es hijo de ningún padre (su cola sale del padre o va al perfil de corte).
         if (s.estado === 'suspendido') continue
         const vel = velocidadConExtras(s.velocidad, vigente.extras)
@@ -390,13 +418,18 @@ export function planesDeRouter(router: RouterVelocidad, servicios: ServicioRed[]
             else g.en_activo++
             continue
         }
-        const padre = padreCliente(vigente, s.plan_id, vel.reuso)
+        const padre = padreCliente(vigente, s.plan_id, vel.reuso, grupoVigente)
         /** El servicio es hijo de `padre` con su velocidad efectiva (`dinamico` = sesión PPPoE). */
         const contar = (dinamico: boolean) => {
-            if (padre === nombrePadrePlan(s.plan_id)) {
+            if (padrePlanDeNombre(padre)?.plan_id === s.plan_id) {
                 if (limitado) g.limitados++
                 else g.activos++
                 if (dinamico) g.dinamicos[limitado ? 'limitados' : 'activos']++
+                if (conteo) {
+                    if (limitado) conteo.limitados++
+                    else conteo.activos++
+                    if (dinamico) conteo.dinamicos[limitado ? 'limitados' : 'activos']++
+                }
             } else if (padre === NOMBRE_PADRE_ROUTER) {
                 const uno = hijosDelPlan(vel, limitado ? { activos: 0, limitados: 1 } : { activos: 1 })
                 const clave = dinamico ? 'dinamicos' : 'estaticos'
@@ -407,6 +440,7 @@ export function planesDeRouter(router: RouterVelocidad, servicios: ServicioRed[]
             const pcq = g.pcq ?? (g.pcq = { estrategia: vigente, activo: [], limitado: [] })
             const targets = targetsServicio(s)
             pcq[limitado ? 'limitado' : 'activo'].push(...targets)
+            if (conteo) conteo[limitado ? 'pcq_limitado' : 'pcq_activo'].push(...targets)
             if (targets.length > 0) contar(false)
             continue
         }
@@ -665,6 +699,7 @@ export async function routerDispatcher(
             qos: await perfilQosRouter(r.qos_perfil_id === null ? null : Number(r.qos_perfil_id), cliente),
             redes_ipv4: await redesGatewayDeRouter(Number(r.id), cliente),
             servidores_pppoe: await servidoresGatewayDeRouter(Number(r.id), cliente),
+            redes_v6: await redesV6DeRouter(Number(r.id), cliente),
         },
         con_credenciales: cred(r.api_usuario) !== null && cred(r.api_password) !== null,
         empresa_demo: demo,
