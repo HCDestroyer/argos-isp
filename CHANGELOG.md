@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.45.0](https://github.com/HCDestroyer/argos-isp/compare/v1.44.0...v1.45.0) (2026-12-24)
+
+
+### Funcionalidades
+
+* **integraciones:** GET /integraciones/iris/empresas y contrato Iris 0.18.0 (empresa demo) ([#495](https://github.com/HCDestroyer/argos-isp/issues/495)) ([858be37](https://github.com/HCDestroyer/argos-isp/commit/858be37e037556a3ac7bb47f60b88f61c394fc7a))
+* **operacion:** demo de Argos para la primera sincronización de Iris ([#491](https://github.com/HCDestroyer/argos-isp/issues/491)) ([10de4bb](https://github.com/HCDestroyer/argos-isp/commit/10de4bbcaeda570a4df4bfd10bf052f91e2a78fa))
+* **operacion:** empresa demo dentro de producción sin salidas reales ([#493](https://github.com/HCDestroyer/argos-isp/issues/493)) ([f1ceb8f](https://github.com/HCDestroyer/argos-isp/commit/f1ceb8f2697ff21da082d570cbd33dae0efab8ca))
+* **panel:** etiqueta «Demo» de la empresa de prueba y es_demo en /me ([#494](https://github.com/HCDestroyer/argos-isp/issues/494)) ([1a39125](https://github.com/HCDestroyer/argos-isp/commit/1a39125179a363ca77acf610e4191a05a0c57f8c))
+
+
+### Correcciones
+
+* **network:** planes con más de 128 sesiones PPPoE: el padre las cubre por sus direcciones ([#490](https://github.com/HCDestroyer/argos-isp/issues/490)) ([f3e53c5](https://github.com/HCDestroyer/argos-isp/commit/f3e53c5f1984ea432d34fa5d4c7b11066fb74d46))
+* **network:** target de colas simples agregado y con tope de 128 elementos ([#488](https://github.com/HCDestroyer/argos-isp/issues/488)) ([51d01eb](https://github.com/HCDestroyer/argos-isp/commit/51d01eba05dc304307cdc438fa959662fcdf99aa))
+
 ## [1.44.0](https://github.com/HCDestroyer/argos-isp/compare/v1.43.1...v1.44.0) (2026-12-19)
 
 

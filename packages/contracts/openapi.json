@@ -48864,6 +48864,47 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/iris/empresas": {
+      "get": {
+        "operationId": "irisEmpresas",
+        "summary": "Iris relee las empresas de su alcance (servidor a servidor)",
+        "description": "Contrato Iris 0.18.0 (§2.5 y §15). Solo con el token `atk_` del usuario técnico Iris (403 con una sesión del panel o con el token de otro usuario). Sin cabeceras `X-Iris-*`. Las empresas del alcance del usuario técnico (con `alcance_global`, todas), **inactivas incluidas** con `activa: false`, en orden de id y sin paginar. Cada una con la forma de `empresas[]` del canje (`id`, `nombre`, `nit`) más `activa` y `es_demo`. Solo lectura: no audita.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Empresas del alcance de Iris",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmpresasIris"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/iris/enlace": {
       "post": {
         "operationId": "irisEnlaceGenerar",
@@ -157845,6 +157886,52 @@
           "es_demo": {
             "type": "boolean",
             "description": "Empresa de demostración (`core.empresas.es_demo`): el selector la marca «Demo»"
+          }
+        }
+      },
+      "EmpresasIris": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "nombre",
+                "nit",
+                "activa",
+                "es_demo"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string",
+                  "description": "Nombre comercial (igual que `empresas[]` del canje)"
+                },
+                "nit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "NIT sin guiones; null si la empresa aún no lo tiene"
+                },
+                "activa": {
+                  "type": "boolean",
+                  "description": "false: Argos la desactivó (Iris la retira al leerla así)"
+                },
+                "es_demo": {
+                  "type": "boolean",
+                  "description": "Empresa de demostración (§15): se fija al crearla y nunca cambia"
+                }
+              }
+            }
           }
         }
       },
