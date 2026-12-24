@@ -20,6 +20,7 @@ import lealtad from '#start/routes/lealtad'
 import inventario from '#start/routes/inventario'
 import monitoreo from '#start/routes/monitoreo'
 import respaldos from '#start/routes/respaldos'
+import operacionDemo from '#start/routes/operacion_demo'
 import exportaciones from '#start/routes/exportaciones'
 import apariencia from '#start/routes/apariencia'
 import extractosBancarios from '#start/routes/extractos_bancarios'
@@ -54,6 +55,7 @@ export const registroRutas: Ruta[] = [
     ...iptv,
     ...monitoreo,
     ...respaldos,
+    ...operacionDemo,
     ...exportaciones,
     ...apariencia,
 ]
