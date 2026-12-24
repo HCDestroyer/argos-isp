@@ -45,7 +45,8 @@ export default class MarcarCargaDemo extends DomainAction<EntradaMarcarCargaDemo
             .from('core.empresas')
             .where('id', input.empresa_id)
             .update({
-                demo_cargada_en: input.estado === 'terminada' ? t.trx.knexRawQuery('clock_timestamp()') : null,
+                demo_cargada_en:
+                    input.estado === 'terminada' ? t.trx.knexRawQuery('clock_timestamp()') : null,
                 updated_at: t.trx.knexRawQuery('now()'),
             })
             .returning('demo_cargada_en')) as Array<{ demo_cargada_en: Date | null }>
