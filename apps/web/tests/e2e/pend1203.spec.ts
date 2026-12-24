@@ -20,12 +20,50 @@ async function capturar(page: Page, nombre: string): Promise<void> {
     await page.emulateMedia({ colorScheme: 'light' })
 }
 
-/** Navega dentro de la app (sin recargar, los fixtures conservan lo guardado). */
+/** ¿La URL de la página ya es `ruta` (misma ruta y, al menos, los mismos parámetros)? */
+function enRuta(url: URL, ruta: string): boolean {
+    const destino = new URL(ruta, url)
+    if (url.pathname !== destino.pathname) {
+        return false
+    }
+    return [...destino.searchParams].every(([clave, valor]) => url.searchParams.getAll(clave).includes(valor))
+}
+
+/**
+ * Navega dentro de la app (sin recargar, los fixtures conservan lo guardado).
+ *
+ * El `push` del router se lanza sin esperarlo dentro de `page.evaluate`: si la evaluación se queda
+ * esperando la promesa mientras el router carga los módulos de la página destino, en `nuxt dev` el
+ * contexto de ejecución puede invalidarse aunque la página no recargue («Execution context was
+ * destroyed», PR #490), y la navegación igual ocurre. Lo que se espera es la URL destino, desde
+ * Playwright. Si aun así el contexto se pierde antes de lanzar el `push`, se reintenta solo cuando la
+ * página no llegó al destino.
+ */
 async function navegar(page: Page, ruta: string): Promise<void> {
-    await page.evaluate(async (destino) => {
-        const raiz = document.querySelector('#__nuxt') as (Element & { __vue_app__?: { config: { globalProperties: { $router: { push: (r: string) => Promise<unknown> } } } } }) | null
-        await raiz?.__vue_app__?.config.globalProperties.$router.push(destino)
-    }, ruta)
+    await page.waitForLoadState()
+    for (let intento = 1; ; intento++) {
+        try {
+            await page.evaluate((destino) => {
+                const raiz = document.querySelector('#__nuxt') as (Element & { __vue_app__?: { config: { globalProperties: { $router: { push: (r: string) => Promise<unknown> } } } } }) | null
+                const router = raiz?.__vue_app__?.config.globalProperties.$router
+                if (!router) {
+                    throw new Error('La app de Nuxt todavía no está montada')
+                }
+                void router.push(destino)
+            }, ruta)
+            break
+        }
+        catch (error) {
+            if (intento >= 3 || !String(error).includes('Execution context was destroyed')) {
+                throw error
+            }
+            await page.waitForLoadState()
+            if (enRuta(new URL(page.url()), ruta)) {
+                break
+            }
+        }
+    }
+    await page.waitForURL(url => enRuta(url, ruta))
 }
 
 function escritorio(): boolean {
