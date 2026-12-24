@@ -165,7 +165,10 @@ export default defineAppConfig({
             slots: {
                 overlay: 'backdrop-blur-[2px]',
                 content: 'bg-(--hf-glass-strong) backdrop-blur-2xl backdrop-saturate-150 divide-(--ax-borde)',
-                header: 'gap-3',
+                // El botón de cerrar de Nuxt UI es `absolute top-4 end-4`: sin reservarle su lugar, en 390 px
+                // el título y la descripción largos pasaban por debajo de la X.
+                header: 'gap-3 has-[>[data-slot=close]]:pe-12',
+                wrapper: 'min-w-0 flex-1',
                 footer: 'justify-end gap-2',
             },
             compoundVariants: [
@@ -182,6 +185,9 @@ export default defineAppConfig({
             slots: {
                 overlay: 'backdrop-blur-[2px]',
                 content: 'bg-(--hf-glass-strong) backdrop-blur-2xl backdrop-saturate-150 divide-(--ax-borde)',
+                // Igual que en el modal: lugar para la X de cerrar (`absolute top-4 end-4`).
+                header: 'has-[>[data-slot=close]]:pe-12',
+                wrapper: 'min-w-0 flex-1',
                 footer: 'justify-end gap-2',
             },
         },
