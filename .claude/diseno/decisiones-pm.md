@@ -1709,3 +1709,10 @@ Pedido del líder sobre la PR #493 de A6 (`EmpresaGrupo.es_demo` y `demo_cargada
 - **Dónde:** junto al nombre en las pastillas de empresa de Ajustes (la lista), en la ficha «Datos de la empresa» (junto a «Activa») y en el resumen de la empresa (junto al nombre y en su selector), y en el selector de la empresa activa (menú de la cuenta en la computadora, panel de la cuenta y fila de la cuenta de «Más» en el teléfono).
 - **Sin acciones:** la marca no se edita ni se quita desde el panel (solo por consola, `demo:operacion --empresa-demo`).
 - **Pendiente de API:** `GET /me` (`EmpresaResumen`) no trae `es_demo`; mientras tanto el selector la toma de `GET /empresas` (`empresas.ver`). Sin ese permiso no se marca nada (pedido en `.claude/integration/a4.md`).
+
+## Padre del plan partido en grupos (A4, 24 dic 2026, rama `agente/a4-padre-grupos`)
+
+Sobre la PR #503 de A1 (`contratos/control-velocidad.md` §14.3). No hay tablero; se sigue lo que ya existe.
+
+- **Vista previa del control de velocidad** (`EstrategiaVistaPrevia`, `POST /routers/:id/vista-previa-estrategia`): la advertencia `padre_en_grupos` sale como las demás, con `UAlert` de advertencia (ícono `triangle-alert`, color ámbar) y el `mensaje` de la API tal cual. No se agregó texto propio ni se repite en otro lugar.
+- **Pendiente de diseño: cuántos planes quedaron en grupos tras la última reconciliación.** La ficha del router no muestra hoy el resultado de la última reconciliación (solo el modal «Reconciliar ahora» con su vista previa y el estado del trabajo), y `GET /routers/:id/reconciliaciones/:job_id` (`ReconciliacionEstado`) no trae `grupos_padre[]` ni los avisos. El lugar que parece natural es el estado «completada» de ese modal («N planes en grupos» con el detalle de los avisos), pero hace falta que la API lo exponga y que el PM lo apruebe. No se inventó pantalla (pedido a A1 en `.claude/integration/a4.md`).

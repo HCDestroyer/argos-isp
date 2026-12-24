@@ -95,7 +95,7 @@ import { rutasQos } from './qos/rutas'
 import { rutasSimulador } from './promesas/simulador'
 import { rutasCatalogoReportes } from './reportes/catalogo'
 import { rutasReportes } from './reportes/rutas'
-import { rutasEstrategias } from './routers/estrategias'
+import { CLAVE_PLAN_MASIVO, agregarPlanMasivoFixture, rutasEstrategias } from './routers/estrategias'
 import { rutasConexionRouters } from './routers/conexion'
 import { rutasPools } from './routers/pools'
 import { rutasRouters } from './routers/rutas'
@@ -377,9 +377,12 @@ function empresaDemoGuardada(): void {
         if (globalThis.localStorage?.getItem(CLAVE_EMPRESA_DEMO)) {
             agregarEmpresaDemoFixture()
         }
+        if (globalThis.localStorage?.getItem(CLAVE_PLAN_MASIVO)) {
+            agregarPlanMasivoFixture()
+        }
     }
     catch {
-        // Sin localStorage: solo las empresas de siempre.
+        // Sin localStorage: solo las empresas y los servicios de siempre.
     }
 }
 

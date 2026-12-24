@@ -349,6 +349,59 @@ function objetos(de: EstrategiasRouter, a: EstrategiasRouter, cambian: { id: num
     return { crear, actualizar, borrar, menus }
 }
 
+/** RouterOS 7: elementos máximos en el `target` de una cola simple (`target.ts` de la API). */
+const MAX_ELEMENTOS_TARGET = 128
+/** Peso máximo de un grupo al asignar (`grupos_padre.ts`, `contratos/control-velocidad.md` §14.3). */
+const TOPE_GRUPO = 120
+
+/** `conNivelPlan()` de la API en la familia de colas simples (`por_plan` con reuso > 1, o `jerarquico`). */
+const conPadrePlan = (e: Estrategia, reuso: number): boolean => familia(e) === 'simple' && ((e.padre === 'por_plan' && reuso > 1) || e.padre === 'jerarquico')
+
+/**
+ * Planes que con la estrategia propuesta quedarían con el padre partido en grupos (`asignarGruposRouter`
+ * y `mensajePlanPartido` de la API, §14.3), con el mismo texto. Muestra simplificada: cada miembro pesa 1
+ * y aporta un elemento al `target` (sin agregar direcciones en CIDR).
+ */
+function planesPartidos(routerId: number, a: EstrategiasRouter, enRouter: PlanValidacion[], nuevas: Map<number, EstrategiasPlan | null>): Advertencias {
+    const servicios = serviciosDelRouter(routerId)
+    const advertencias: Advertencias = []
+    for (const plan of enRouter) {
+        const miembros = servicios.filter(s => s.plan_id === plan.plan_id && conPadrePlan(efectiva(a, nuevas.get(plan.plan_id) ?? null, s.tipo_conexion ?? 'pppoe'), plan.reuso))
+        const elementos = miembros.filter(s => s.estado === 'activo' || s.estado === 'limitado').length
+        if (elementos <= MAX_ELEMENTOS_TARGET) {
+            continue
+        }
+        const grupos = Math.max(2, Math.ceil(miembros.length / TOPE_GRUPO))
+        const nombres = `argosisp-plan-${plan.plan_id}-g1 … argosisp-plan-${plan.plan_id}-g${grupos}`
+        advertencias.push({
+            regla: 'padre_en_grupos',
+            mensaje: `plan ${plan.plan_id}: un solo padre tendría ${elementos} elementos en el target y RouterOS acepta hasta ${MAX_ELEMENTOS_TARGET}; el padre se parte en ${grupos} grupos (${nombres}) de hasta ${TOPE_GRUPO} elementos, cada uno con su parte de la velocidad del plan. Las sesiones PPPoE ya conectadas pasan a su grupo al reconectar (nadie se desconecta por esto)`,
+        })
+    }
+    return advertencias
+}
+
+/**
+ * Clave de `localStorage` para Playwright: con cualquier valor, el RB-Centro (1) tiene además
+ * `PLAN_MASIVO.cantidad` servicios PPPoE activos en el plan 1 (copias del primero), para ver la vista
+ * previa con el padre partido en grupos (§14.3). `reiniciarFixtures` los quita.
+ */
+export const CLAVE_PLAN_MASIVO = 'argos_fixtures_plan_masivo'
+export const PLAN_MASIVO = { routerId: 1, planId: 1, cantidad: 570, desdeId: 900_000 }
+
+/** Para pruebas: agrega los servicios de `PLAN_MASIVO` (una sola vez). */
+export function agregarPlanMasivoFixture(): void {
+    const { routerId, planId, cantidad, desdeId } = PLAN_MASIVO
+    const modelo = bd.servicios.find(s => s.router_id === routerId && s.plan_id === planId && (s.tipo_conexion ?? 'pppoe') === 'pppoe')
+    if (!modelo || bd.servicios.some(s => s.id === desdeId)) {
+        return
+    }
+    for (let i = 0; i < cantidad; i++) {
+        const id = desdeId + i
+        bd.servicios.push({ ...structuredClone(modelo), id, codigo: `S-${id}`, estado: 'activo', user_ppp: `masivo${i + 1}` })
+    }
+}
+
 /** `vistaPreviaEstrategia()` de A2: valida, compara objetos y cuenta servicios, lotes y sesiones. */
 export function vistaPrevia(router: Router, propuesta: { estrategias?: EstrategiasRouter, planes?: { plan_id: number, estrategia_velocidad: unknown }[], reconectar?: boolean }): VistaPreviaEstrategia {
     const de = router.estrategia_velocidad
@@ -384,6 +437,7 @@ export function vistaPrevia(router: Router, propuesta: { estrategias?: Estrategi
     if (!salida.valida) {
         return salida
     }
+    salida.advertencias = [...advertencias, ...planesPartidos(router.id, a, enRouter, nuevas)]
     const reconectar = propuesta.reconectar ?? false
     const cambian = serviciosDelRouter(router.id).map((s) => {
         const tipo: TipoConexionVelocidad = s.tipo_conexion ?? 'pppoe'
