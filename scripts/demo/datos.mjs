@@ -27,9 +27,10 @@
 // DEMO_FEL=falso (y DEMO_FEL_MODO) configura la FEL con el certificador falso de pruebas; sin ella
 // no se toca la FEL.
 //
-// Integraciones reales (pedido del PM, 16 dic 2026): antes de crear nada revisa por la API la FEL de
-// cada empresa (cualquier certificador que no sea el falso), el correo y Telegram, Iris y Horus, y se
-// detiene (código 4) si alguno es real. La FEL real nunca se salta: las facturas de la demo irían a
+// Integraciones reales (pedido del PM, 16 dic 2026): antes de crear nada pide a la API la misma
+// revisión que `demo:operacion` (FEL con cualquier certificador que no sea el falso, correo, Telegram,
+// Iris, Horus, Nodo, SmartOLT y ACS; `GET /demo/integraciones-reales`) y se detiene (código 4) si
+// alguno es real. La FEL real nunca se salta: las facturas de la demo irían a
 // ese certificador. Lo demás solo con `pnpm demo:datos --acepto-integraciones-reales`, escribiendo el
 // nombre de la instalación (sin terminal: `--confirmar-instalacion "<nombre>"`). Detalle en
 // apps/api/app/operacion/README.md («Demo e integraciones reales»).
@@ -83,133 +84,81 @@ function nit(base) {
 const sinGuion = (valor) => valor.replace(/-/g, '').toUpperCase()
 
 const SALIDA_INTEGRACIONES_REALES = 4
-function smtpDeLaboratorio(host) {
-    if (!host) return true
-    const h = String(host)
-        .trim()
-        .toLowerCase()
-        .replace(/^\[|\]$/g, '')
-    return (
-        h === 'localhost' ||
-        h === '::1' ||
-        /^127\./.test(h) ||
-        h.endsWith('.localhost') ||
-        /(^|[-.])(mailpit|mailhog)([-.]|$)/.test(h)
-    )
-}
 function detener(lineas) {
     console.error(lineas.join('\n'))
     process.exit(SALIDA_INTEGRACIONES_REALES)
 }
 /**
- * Revisión de integraciones reales (espejo de apps/api/app/operacion/demo/integraciones_reales.ts,
- * leída por la API). Si algo no se puede leer, se detiene: nunca se sigue a ciegas.
+ * Revisión de integraciones reales: la misma de `demo:operacion`
+ * (apps/api/app/operacion/demo/integraciones_reales.ts), pedida a la API en
+ * `GET /demo/integraciones-reales` para que las dos demos lean la misma fuente: FEL, correo,
+ * Telegram, Iris, Horus, Nodo (IPTV), SmartOLT y ACS. La API arma también el texto y compara el
+ * nombre escrito. Si algo no se puede leer, se detiene: nunca se sigue a ciegas.
  */
 async function revisarIntegracionesReales() {
-    const hallazgos = []
-    let felReal = false
-    try {
-        const empresas = (await api('GET', '/empresas')).filter((e) => e.activa)
-        const nombreDe = (e) => `«${e.nombre_comercial || e.razon_social || `empresa ${e.id}`}» (id ${e.id})`
-        for (const e of empresas) {
-            const fel = await api('GET', `/fel/configuracion?empresa_id=${e.id}`)
-            if (fel.proveedor && fel.proveedor !== 'falso') {
-                felReal = true
-                const prod = fel.ambiente === 'produccion'
-                hallazgos.push(
-                    `Facturación electrónica (FEL) con ${fel.proveedor === 'infile' ? 'INFILE' : fel.proveedor} en ${prod ? 'PRODUCCIÓN' : 'pruebas'} en la empresa ${nombreDe(e)}: ${prod ? 'las facturas inventadas se certificarían ante la SAT como facturas reales.' : 'las facturas inventadas se mandarían a certificar a ese certificador.'}`,
-                )
-            }
-        }
-        const filas = (r) => (Array.isArray(r) ? r : (r?.data ?? []))
-        const canales = [
-            await api('GET', '/notificaciones/configuracion'),
-            ...filas(await api('GET', '/notificaciones/configuracion/empresas')),
-        ]
-        for (const c of canales) {
-            if (c.empresa_id !== null && c.hereda) continue
-            const donde = c.empresa_id === null ? 'para toda la instalación' : `de la empresa ${c.empresa_id}`
-            if (c.correo?.activo && !smtpDeLaboratorio(c.correo.host))
-                hallazgos.push(
-                    `Correo real (servidor ${c.correo.host}) ${donde}: saldrían correos de facturas y pagos inventados.`,
-                )
-            if (c.telegram?.token && (c.telegram.clientes_activo || c.telegram.alertas_activo))
-                hallazgos.push(
-                    `Bot de Telegram encendido ${donde}: el chat del equipo recibiría alertas inventadas.`,
-                )
-        }
-        const iris = await api('GET', '/integraciones/iris')
-        if (iris.activo && !iris.desconectado_en && (iris.url_base || iris.webhook_salida_url))
-            hallazgos.push(
-                `Conexión con Iris encendida (${iris.webhook_salida_url ?? iris.url_base}): Iris recibiría los datos inventados y podría mandar WhatsApp.`,
-            )
-        const horus = await api('GET', '/integraciones/horus')
-        if (horus.activo && (horus.url_base || horus.webhook_salida_url))
-            hallazgos.push(
-                `Conexión con Horus encendida (${horus.webhook_salida_url ?? horus.url_base}): Horus recibiría servicios e IPs inventados.`,
-            )
-        if (hallazgos.length === 0) return
-        const nombre = empresas[0]?.nombre_comercial || empresas[0]?.razon_social || 'Argos'
-        const texto = [
-            'La demo NO se cargó: esta instalación tiene conexiones reales configuradas.',
-            '',
-            'La demo crea clientes, facturas y pagos inventados. Con estas conexiones encendidas, esos datos falsos saldrían de Argos:',
-            '',
-            ...hallazgos.map((h) => `  • ${h}`),
-            '',
-            'Qué hacer:',
-            '  1. Lo recomendado: cargue la demo en una instalación de pruebas, separada de la que usa con sus clientes.',
-            '  2. O quite esas conexiones: Configuración → FEL (sin certificador o «Certificador de laboratorio (falso)»), Configuración → Notificaciones (correo de prueba como Mailpit, Telegram apagado), Configuración → Integraciones (Iris y Horus apagados).',
-        ]
-        if (felReal) {
-            detener([
-                ...texto,
-                '  La FEL real no se puede saltar: las facturas de la demo irían a ese certificador.',
-            ])
-        }
-        texto.push(
-            `  3. Solo si está seguro: repita con --acepto-integraciones-reales y escriba el nombre de la instalación («${nombre}») (sin terminal: --confirmar-instalacion "${nombre}").`,
+    const revisar = (confirmacion) =>
+        api(
+            'GET',
+            '/demo/integraciones-reales' +
+                (confirmacion === undefined ? '' : `?confirmacion=${encodeURIComponent(confirmacion)}`),
         )
-        const argv = process.argv.slice(2)
-        if (!argv.includes('--acepto-integraciones-reales')) detener(texto)
-        const i = argv.indexOf('--confirmar-instalacion')
-        let confirmacion = i >= 0 ? argv[i + 1] : undefined
-        if (confirmacion === undefined) {
-            if (!process.stdin.isTTY)
-                detener([
-                    ...texto,
-                    '',
-                    'Sin terminal para preguntar: agregue --confirmar-instalacion. No se cargó nada.',
-                ])
-            const { createInterface } = await import('node:readline/promises')
-            const rl = createInterface({ input: process.stdin, output: process.stdout })
-            console.warn(
-                [
-                    'ATENCIÓN: va a cargar la demo con integraciones REALES encendidas:',
-                    ...hallazgos.map((h) => `  • ${h}`),
-                ].join('\n'),
-            )
-            confirmacion = await rl.question(
-                `Para seguir, escriba el nombre de la instalación («${nombre}»): `,
-            )
-            rl.close()
-        }
-        const norm = (t) =>
-            String(t)
-                .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '')
-                .replace(/\s+/g, ' ')
-                .trim()
-                .toLowerCase()
-        if (norm(confirmacion) !== norm(nombre))
-            detener([...texto, '', `El nombre escrito no coincide con «${nombre}»: no se cargó nada.`])
+    let revision
+    try {
+        revision = await revisar()
     } catch (error) {
         detener([
-            'La demo NO se cargó: no se pudieron revisar las integraciones de la instalación (FEL, correo, Iris, Horus).',
+            'La demo NO se cargó: no se pudieron revisar las integraciones de la instalación (FEL, correo, Telegram, Iris, Horus, Nodo, SmartOLT, ACS).',
             `Detalle: ${error instanceof Error ? error.message : String(error)}`,
-            'Use un usuario administrador (DEMO_EMAIL, DEMO_PASSWORD) con permiso para ver la configuración.',
+            'Use un usuario administrador (DEMO_EMAIL, DEMO_PASSWORD) con permiso para ver la salud del sistema, y una API de la misma versión que este script.',
         ])
     }
+    if (!Array.isArray(revision?.hallazgos))
+        detener(['La demo NO se cargó: la API no devolvió la revisión de integraciones reales.'])
+    if (revision.hallazgos.length === 0) return
+    const { nombre, mensaje } = revision
+    // con FEL real nunca sigue (carga en las empresas existentes): el mensaje ya lo explica
+    if (!revision.se_puede_aceptar) detener([mensaje])
+    const argv = process.argv.slice(2)
+    if (!argv.includes('--acepto-integraciones-reales')) detener([mensaje])
+    const i = argv.indexOf('--confirmar-instalacion')
+    let confirmacion = i >= 0 ? argv[i + 1] : undefined
+    if (confirmacion === undefined) {
+        if (!process.stdin.isTTY)
+            detener([
+                mensaje,
+                '',
+                'Sin terminal para preguntar: agregue --confirmar-instalacion. No se cargó nada.',
+            ])
+        const { createInterface } = await import('node:readline/promises')
+        const rl = createInterface({ input: process.stdin, output: process.stdout })
+        console.warn(
+            [
+                'ATENCIÓN: va a cargar la demo con integraciones REALES encendidas:',
+                ...revision.hallazgos.map((h) => `  • ${h.titulo}: ${h.riesgo}`),
+            ].join('\n'),
+        )
+        confirmacion = await rl.question(`Para seguir, escriba el nombre de la instalación («${nombre}»): `)
+        rl.close()
+    }
+    let comprobada
+    try {
+        comprobada = await revisar(confirmacion)
+    } catch (error) {
+        detener([
+            'La demo NO se cargó: no se pudo comprobar el nombre de la instalación.',
+            `Detalle: ${error instanceof Error ? error.message : String(error)}`,
+        ])
+    }
+    // se vuelve a revisar con el nombre: si algo cambió entretanto (p. ej. se encendió la FEL), manda lo nuevo
+    if (comprobada.hallazgos.length === 0) return
+    if (!comprobada.se_puede_aceptar || comprobada.confirmacion_coincide !== true)
+        detener([comprobada.mensaje])
+    console.warn(
+        [
+            'Sigue con integraciones reales aceptadas:',
+            ...comprobada.hallazgos.map((h) => `  • ${h.titulo}`),
+        ].join('\n'),
+    )
 }
 
 token = (
