@@ -2,7 +2,11 @@ import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { actualizarConVersion, verificarVersion } from '#shared/version'
 import { columnasCliente, type DatosCliente, type DocumentoAnterior } from '#core/actions/crear_cliente'
 import { cambianContactosRegistrados, verCliente, type ClienteVista } from '#core/consultas/clientes'
-import { CAMPOS_CLIENTE_ACTUALIZADO, CAMPO_CONTACTOS_REGISTRADOS, type CatalogoEventos } from '#shared/eventos'
+import {
+    CAMPOS_CLIENTE_ACTUALIZADO,
+    CAMPO_CONTACTOS_REGISTRADOS,
+    type CatalogoEventos,
+} from '#shared/eventos'
 import { numerosPersona, revalidarVinculos } from '#core/contactos'
 
 export interface EntradaEditarCliente extends DatosCliente {

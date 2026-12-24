@@ -218,6 +218,9 @@ export async function seguirRespaldoIris(envioIds: number[]): Promise<void> {
         await releerCapacidadesIris('canal_no_disponible')
     } catch (error) {
         const { default: logger } = await import('@adonisjs/core/services/logger')
-        logger.warn({ err: error, envios: envioIds }, 'iris: no se pudo encolar el respaldo de un aviso bloqueado')
+        logger.warn(
+            { err: error, envios: envioIds },
+            'iris: no se pudo encolar el respaldo de un aviso bloqueado',
+        )
     }
 }

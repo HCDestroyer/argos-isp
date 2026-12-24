@@ -168,6 +168,12 @@ test.group('Clientes', () => {
                 ['telefono', null, '+502 4444-0000'],
                 ['nit_cui', null, 'CF'],
                 ['campos_personalizados', {}, { a: 1 }],
+                // Iris 0.15.1 (A57): el teléfono nuevo cuenta como registrado
+                [
+                    'contactos_registrados',
+                    { telefono: false, movil: false, email: false },
+                    { telefono: true, movil: false, email: false },
+                ],
             ],
         )
     })

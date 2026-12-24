@@ -89,7 +89,17 @@ export const PERMISOS_IRIS_CONTRATO = [
     'servicios.reenviar_bienvenida',
     // claves de los equipos del cliente (contrato 0.16.0 §14): anota y nunca lee (`ver_clave` no está)
     'equipos_cliente.fijar_clave',
+    // cambiar el tipo de un servicio activo desde una orden de Iris (contrato 0.15.1 §13.4, A56)
+    'servicios.cambiar_tipo',
 ] as const
+
+/**
+ * Permiso que el contrato 0.15.1 sumó al usuario técnico Iris (§13.4; migración de los tokens vigentes
+ * `1798124939949_create_permisos_iris_0151_s_table`).
+ */
+export const PERMISOS_IRIS_0151 = ['servicios.cambiar_tipo'] as const satisfies ReadonlyArray<
+    (typeof PERMISOS_IRIS_CONTRATO)[number]
+>
 
 /**
  * Permiso que el contrato 0.16.0 sumó al usuario técnico Iris (§14; migración de los tokens vigentes

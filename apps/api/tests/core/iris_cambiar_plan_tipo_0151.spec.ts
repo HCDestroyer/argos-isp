@@ -33,7 +33,13 @@ function cambiar(client: any, token: string, id: number, cuerpo: Record<string, 
         .post(`/api/v1/servicios/${id}/cambiar-plan`)
         .bearerToken(token)
         .header('Idempotency-Key', `iris:plan:${randomUUID()}`)
-        .json({ motivo: 'otro', motivo_texto: 'cambio de tipo', origen_tipo: 'iris_orden', origen_id: '77', ...cuerpo })
+        .json({
+            motivo: 'otro',
+            motivo_texto: 'cambio de tipo',
+            origen_tipo: 'iris_orden',
+            origen_id: '77',
+            ...cuerpo,
+        })
 }
 
 async function configCambiada(servicioId: number) {
@@ -61,7 +67,10 @@ test.group('Cambio de plan de un pendiente entre tipos (Iris 0.15.1 §13.4)', ()
         sinRouter.assertStatus(422)
         assert.equal(sinRouter.body().type, 'urn:argosisp:problema:router_requerido')
 
-        const r = await estado(cambiar(client, token, s.id, { plan_id: planInternet, router_id: routerId }), 200)
+        const r = await estado(
+            cambiar(client, token, s.id, { plan_id: planInternet, router_id: routerId }),
+            200,
+        )
         assert.containsSubset(r.body(), {
             plan_id: planInternet,
             router_id: routerId,
@@ -76,7 +85,10 @@ test.group('Cambio de plan de un pendiente entre tipos (Iris 0.15.1 §13.4)', ()
         assert.lengthOf(await db.from('billing.facturas').where('servicio_id', s.id), 0)
     })
 
-    test('de internet con IP reservada a cable: libera la IP y queda sin router', async ({ client, assert }) => {
+    test('de internet con IP reservada a cable: libera la IP y queda sin router', async ({
+        client,
+        assert,
+    }) => {
         const { token } = await usuarioConRoles(['admin'])
         const { routerId } = await crearEscenarioRouter()
         const planInternet = await crearPlanFila()
@@ -92,7 +104,7 @@ test.group('Cambio de plan de un pendiente entre tipos (Iris 0.15.1 §13.4)', ()
         )
         const vigentes = () =>
             db.from('network.ipv4_asignaciones').where('servicio_id', s.id).whereNull('fin')
-        assert.isAbove((await vigentes()).length, 0)
+        assert.isNotEmpty(await vigentes())
 
         const r = await estado(cambiar(client, token, s.id, { plan_id: planCable }), 200)
         assert.containsSubset(r.body(), { plan_id: planCable, router_id: null, tipo_servicio: 'cable' })

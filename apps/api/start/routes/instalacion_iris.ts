@@ -17,6 +17,7 @@ import { esTokenIris, exigirActorIris } from '#integraciones/iris/atencion'
 import * as vi from '#core/validators_instalacion'
 import ReservarIpServicio from '#core/actions/reservar_ip_servicio'
 import CambiarPlanPendiente from '#core/actions/cambiar_plan_pendiente'
+import CambiarTipoServicio from '#core/actions/cambiar_tipo_servicio'
 import CompletarDatosServicio from '#core/actions/completar_datos_servicio'
 import { listarCambiosTitularIris } from '#core/consultas/titulares_iris'
 import { empresasDeLaLista } from '#shared/empresa_activa'
@@ -262,6 +263,31 @@ const instalacion: Ruta[] = [
                 { ...cuerpo, id, desdeIris: iris },
                 ctx.contextoAccion(),
             )
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/cambiar-tipo',
+        operacion: 'serviciosCambiarTipo',
+        resumen: 'Cambiar el tipo de un servicio activo desde una orden de Iris (contrato Iris 0.15.1 §13.4)',
+        descripcion:
+            'Al cerrar una orden `cambio_tipo` de Iris: el servicio `activo` (si no, `422 servicio_no_activo`) pasa a un ' +
+            'plan de otro tipo (agregar o quitar internet o cable). `version` obligatoria (`409 conflicto_version`). Plan ' +
+            'activo, del mismo modo y, si usa router, asignado al router (`422 plan_no_permitido`); agregar internet o IPTV ' +
+            'a un servicio sin router pide `router_id` (`422 router_requerido`). Agregar internet asigna la IP y el PPPoE; ' +
+            'quitarlo libera la IP, desconecta la sesión y borra el `/ppp secret`. Emite `servicio.config_cambiada` con ' +
+            '`plan`, `tipo_servicio` y `router` y la orden en `origen_tipo`/`origen_id`. No cambia el estado. Iris: ' +
+            '`Idempotency-Key = iris:tipo:<orden_id>:<cambio_id>` y `X-Iris-Actor` (nunca el asistente).',
+        etiqueta: 'servicios',
+        permiso: 'servicios.cambiar_tipo',
+        cuerpo: vi.cambiarTipoServicioValidator,
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Servicio con el tipo nuevo', esquema: Servicio },
+        handler: async (ctx, { cuerpo, params }) => {
+            desdeIris(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new CambiarTipoServicio().execute({ ...cuerpo, id }, ctx.contextoAccion())
         },
     }),
     definirRuta({

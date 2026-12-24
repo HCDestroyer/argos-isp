@@ -41,11 +41,13 @@ export const cambiarPlanPendienteValidator = vine.compile(
             description: 'Obligatorio con motivo otro; queda solo en la auditoría',
         }),
         version: versionOpcional(),
-        router_id: idEntidad().optional().meta({
-            description:
-                'Contrato Iris 0.15.1 §13.4: obligatorio si el plan nuevo agrega internet o IPTV a un servicio sin ' +
-                'router (`422 router_requerido`); si el servicio ya tiene router no se usa',
-        }),
+        router_id: idEntidad()
+            .optional()
+            .meta({
+                description:
+                    'Contrato Iris 0.15.1 §13.4: obligatorio si el plan nuevo agrega internet o IPTV a un servicio sin ' +
+                    'router (`422 router_requerido`); si el servicio ya tiene router no se usa',
+            }),
         origen_tipo: origenTipo(),
         origen_id: origenId(),
     }),
@@ -223,5 +225,35 @@ export const rechazarTitularEmpresaValidator = vine.compile(
     vine.object({
         motivo: vine.string().trim().minLength(10).maxLength(500),
         version: versionEsperada(),
+    }),
+)
+
+/** Motivos de `POST /servicios/:id/cambiar-tipo` (contrato Iris 0.15.1 §13.4). */
+export const MOTIVOS_CAMBIO_TIPO = [
+    'agregar_internet',
+    'agregar_cable',
+    'quitar_internet',
+    'quitar_cable',
+    'otro',
+] as const
+
+/** `POST /servicios/:id/cambiar-tipo` (contrato Iris 0.15.1 §13.4, A56): solo desde una orden de Iris. */
+export const cambiarTipoServicioValidator = vine.compile(
+    vine.object({
+        plan_id: idEntidad(),
+        router_id: idEntidad()
+            .optional()
+            .meta({
+                description:
+                    'Obligatorio si el plan nuevo agrega internet o IPTV a un servicio sin router (`422 router_requerido`); ' +
+                    'con un servicio que ya tiene router, lo cambia a este',
+            }),
+        motivo: vine.enum(MOTIVOS_CAMBIO_TIPO),
+        motivo_texto: vine.string().trim().minLength(3).maxLength(500).optional().meta({
+            description: 'Obligatorio con motivo otro; queda solo en la auditoría',
+        }),
+        version: versionEsperada(),
+        origen_tipo: vine.enum(['iris_orden'] as const).meta({ description: 'Siempre `iris_orden`' }),
+        origen_id: origenId(),
     }),
 )

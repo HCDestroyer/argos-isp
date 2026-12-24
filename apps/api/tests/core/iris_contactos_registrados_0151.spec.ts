@@ -8,6 +8,7 @@ import GenerarTokenIris from '#core/actions/generar_token_iris'
 import { usuarioIris } from '#core/integraciones_iris'
 import { verCliente } from '#core/consultas/clientes'
 import { ConsumidorIris } from '#integraciones/iris/consumidor'
+import { capacidades } from '#tests/integraciones/ayudas_iris_0150'
 
 /**
  * Contrato Iris 0.15.1 (A57, §3.4.6 y §7.5): `contactos_registrados` en `GET /clientes/:id` y el nombre
@@ -44,7 +45,11 @@ async function clienteCon(sinConfirmar: string[] = []) {
     await db
         .from('core.clientes')
         .where('id', id)
-        .update({ telefono: '+50255551234', movil: null, campos_sin_confirmar: `{${sinConfirmar.join(',')}}` })
+        .update({
+            telefono: '+50255551234',
+            movil: null,
+            campos_sin_confirmar: `{${sinConfirmar.join(',')}}`,
+        })
     return id
 }
 
@@ -131,5 +136,29 @@ test.group('core · contactos registrados (Iris 0.15.1, A57)', (group) => {
         await emitir(['telefono', 'contactos_registrados'])
         const [nuevo] = await db.from('integraciones.iris_envios')
         assert.deepEqual(JSON.parse(nuevo!.cuerpo).payload.campos, ['telefono', 'contactos_registrados'])
+    })
+    test('servicio.config_cambiada con tipo_servicio: un Iris ≥ 0.15.1 recibe también componentes (§13.4)', async ({
+        assert,
+    }) => {
+        await usuarioTecnicoGlobal()
+        const servicioId = await crearServicio(await crearCliente())
+        const consumidor = new ConsumidorIris()
+        const emitir = async () => {
+            const payload = { servicio_id: servicioId, empresa_id: 1, campos: ['plan', 'tipo_servicio'] }
+            const id = await eventoOutbox('servicio.config_cambiada', payload)
+            await consumidor.procesar({ id, evento: 'servicio.config_cambiada', payload })
+            const [envio] = await db.from('integraciones.iris_envios').orderBy('id', 'desc')
+            await db.from('integraciones.iris_envios').delete()
+            return envio ? JSON.parse(envio.cuerpo).payload.campos : null
+        }
+        await fijarConector('0.15.1')
+        await db.from('integraciones.iris_conector').update({
+            capacidades_iris: JSON.stringify({
+                contrato_conector: '0.15.1',
+                contrato_iris: '0.15.1',
+                capacidades: capacidades({ tipo_servicio: true }),
+            }),
+        })
+        assert.deepEqual(await emitir(), ['plan', 'tipo_servicio', 'componentes'])
     })
 })

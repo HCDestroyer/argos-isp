@@ -50456,7 +50456,7 @@
       "post": {
         "operationId": "irisWebhook",
         "summary": "Receptor de webhooks de Iris (firmados con HMAC, lo llama Iris)",
-        "description": "Contrato Iris 0.6.0 §1.3 y §6.6. Sin sesión: `X-Webhook-Signature: v1=<hex(HMAC-SHA256(secreto, timestamp.cuerpo))>` con el secreto de entrada que Argos entregó en el canje (401 `firma_invalida`), `X-Webhook-Timestamp` a menos de 5 min (401 `timestamp_fuera_de_ventana`), 503 `iris_apagado` con el conector apagado. Cuerpo `{ id, evento, ocurrido_en, payload }`. Deduplica por `X-Webhook-Id`. `aviso.entregado` / `aviso.fallido` actualizan el envío de notify (por `idempotency_key`); `contacto.baja` deja de pedir avisos por WhatsApp a ese cliente. Eventos desconocidos se ignoran.",
+        "description": "Contrato Iris 0.6.0 §1.3 y §6.6. Sin sesión: `X-Webhook-Signature: v1=<hex(HMAC-SHA256(secreto, timestamp.cuerpo))>` con el secreto de entrada que Argos entregó en el canje (401 `firma_invalida`), `X-Webhook-Timestamp` a menos de 5 min (401 `timestamp_fuera_de_ventana`), 503 `iris_apagado` con el conector apagado. Cuerpo `{ id, evento, ocurrido_en, payload }`. Deduplica por `X-Webhook-Id`. `aviso.entregado` / `aviso.fallido` actualizan el envío de notify (por `idempotency_key`; desde 0.15.1 `aviso.fallido` admite el motivo `baja`); `aviso.bloqueado` (0.15.1) deja `omitido` un aviso `auto` que no salió y lo reenvía por los canales de Argos; `contacto.baja` deja de pedir avisos por WhatsApp a ese cliente. Eventos desconocidos se ignoran.",
         "tags": [
           "integraciones"
         ],
@@ -109225,6 +109225,7 @@
                         "servicios.cambiar_empresa",
                         "servicios.cambiar_equipo",
                         "servicios.cambiar_plan_pendiente",
+                        "servicios.cambiar_tipo",
                         "servicios.cambiar_titular",
                         "servicios.cambiar_wifi",
                         "servicios.cambiar_wifi_equipo",
@@ -109820,6 +109821,7 @@
                         "servicios.cambiar_empresa",
                         "servicios.cambiar_equipo",
                         "servicios.cambiar_plan_pendiente",
+                        "servicios.cambiar_tipo",
                         "servicios.cambiar_titular",
                         "servicios.cambiar_wifi",
                         "servicios.cambiar_wifi_equipo",
@@ -119091,7 +119093,7 @@
       "post": {
         "operationId": "serviciosCambiarPlanPendiente",
         "summary": "Cambiar el plan de un servicio pendiente de instalación (contrato Iris 0.10.0 §3.4.5)",
-        "description": "Solo en `pendiente_instalacion` (`422 servicio_no_pendiente`), a un plan de `GET /planes?router_id=&modo=` (activo, del mismo modo y asignado a todos los routers o al del servicio; si no, `422 plan_no_permitido`). Sin factura ni prorrateo. `version` opcional (`409 conflicto_version`). Emite `servicio.config_cambiada` con `plan` y `precio` y la orden en `origen_tipo`/`origen_id`. Iris: `Idempotency-Key = iris:plan:<orden_id>:<cambio_id>`, `X-Iris-Actor` y solo servicios de Iris.",
+        "description": "Solo en `pendiente_instalacion` (`422 servicio_no_pendiente`), a un plan de `GET /planes?router_id=&modo=` (activo, del mismo modo y asignado a todos los routers o al del servicio; si no, `422 plan_no_permitido`). Sin factura ni prorrateo. Desde 0.15.1 (§13.4) el plan puede ser de otro tipo de servicio: si agrega internet o IPTV a un servicio sin router, `router_id` es obligatorio (`422 router_requerido`); si quita internet, se libera la IP reservada. `version` opcional (`409 conflicto_version`). Emite `servicio.config_cambiada` con `plan` y `precio` y la orden en `origen_tipo`/`origen_id`. Iris: `Idempotency-Key = iris:plan:<orden_id>:<cambio_id>`, `X-Iris-Actor` y solo servicios de Iris.",
         "tags": [
           "servicios"
         ],
@@ -119154,6 +119156,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "description": "Opcional (§3.4): si viene y no coincide, 409 conflicto_version"
+                  },
+                  "router_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Contrato Iris 0.15.1 §13.4: obligatorio si el plan nuevo agrega internet o IPTV a un servicio sin router (`422 router_requerido`); si el servicio ya tiene router no se usa"
                   },
                   "origen_tipo": {
                     "type": "string",
@@ -119241,6 +119248,173 @@
           }
         },
         "x-permiso": "servicios.cambiar_plan_pendiente",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/cambiar-tipo": {
+      "post": {
+        "operationId": "serviciosCambiarTipo",
+        "summary": "Cambiar el tipo de un servicio activo desde una orden de Iris (contrato Iris 0.15.1 §13.4)",
+        "description": "Al cerrar una orden `cambio_tipo` de Iris: el servicio `activo` (si no, `422 servicio_no_activo`) pasa a un plan de otro tipo (agregar o quitar internet o cable). `version` obligatoria (`409 conflicto_version`). Plan activo, del mismo modo y, si usa router, asignado al router (`422 plan_no_permitido`); agregar internet o IPTV a un servicio sin router pide `router_id` (`422 router_requerido`). Agregar internet asigna la IP y el PPPoE; quitarlo libera la IP, desconecta la sesión y borra el `/ppp secret`. Emite `servicio.config_cambiada` con `plan`, `tipo_servicio` y `router` y la orden en `origen_tipo`/`origen_id`. No cambia el estado. Iris: `Idempotency-Key = iris:tipo:<orden_id>:<cambio_id>` y `X-Iris-Actor` (nunca el asistente).",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "router_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Obligatorio si el plan nuevo agrega internet o IPTV a un servicio sin router (`422 router_requerido`); con un servicio que ya tiene router, lo cambia a este"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "enum": [
+                      "agregar_internet",
+                      "agregar_cable",
+                      "quitar_internet",
+                      "quitar_cable",
+                      "otro"
+                    ]
+                  },
+                  "motivo_texto": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500,
+                    "description": "Obligatorio con motivo otro; queda solo en la auditoría"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  },
+                  "origen_tipo": {
+                    "type": "string",
+                    "enum": [
+                      "iris_orden"
+                    ],
+                    "description": "Siempre `iris_orden`"
+                  },
+                  "origen_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Id de la orden de Iris"
+                  }
+                },
+                "required": [
+                  "plan_id",
+                  "motivo",
+                  "version",
+                  "origen_tipo",
+                  "origen_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Servicio con el tipo nuevo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Servicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.cambiar_tipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.cambiar_tipo",
         "x-implementado": true
       }
     },
@@ -130031,6 +130205,7 @@
                             "servicios.cambiar_empresa",
                             "servicios.cambiar_equipo",
                             "servicios.cambiar_plan_pendiente",
+                            "servicios.cambiar_tipo",
                             "servicios.cambiar_titular",
                             "servicios.cambiar_wifi",
                             "servicios.cambiar_wifi_equipo",
@@ -143483,6 +143658,26 @@
               }
             },
             "description": "Códigos para referir clientes, uno por empresa en la que tiene servicio (se crean solos con el primer servicio en cada empresa)"
+          },
+          "contactos_registrados": {
+            "type": "object",
+            "required": [
+              "telefono",
+              "movil",
+              "email"
+            ],
+            "properties": {
+              "telefono": {
+                "type": "boolean"
+              },
+              "movil": {
+                "type": "boolean"
+              },
+              "email": {
+                "type": "boolean"
+              }
+            },
+            "description": "Contrato Iris 0.15.1 (A57, §7.5): qué datos de contacto cuentan como registrados. `true` si el dato tiene valor y no llegó sin confirmar desde Iris (A43, A39); vacío, `false`. Nunca el valor"
           },
           "externo": {
             "type": [
@@ -171394,6 +171589,7 @@
           "servicios.cambiar_empresa",
           "servicios.cambiar_equipo",
           "servicios.cambiar_plan_pendiente",
+          "servicios.cambiar_tipo",
           "servicios.cambiar_titular",
           "servicios.cambiar_wifi",
           "servicios.cambiar_wifi_equipo",
@@ -171881,6 +172077,7 @@
           "Pasar un servicio sin saldo pendiente a otra empresa (NIT)",
           "Cambiar el equipo en comodato de un servicio (sale y entra en una sola operación) y registrar intentos de recuperación",
           "Cambiar el plan de un servicio pendiente de instalación a otro plan aplicable (sin factura ni prorrateo)",
+          "Cambiar el tipo de un servicio activo (agregar o quitar internet o cable) desde una orden de Iris",
           "Pasar un servicio pendiente de instalación a otro titular (Argos decide si es un cliente existente por documento y nombre)",
           "Cambiar el nombre o la clave del Wi-Fi del equipo del cliente",
           "Cambiar desde el panel el nombre o la clave del Wi-Fi del equipo del cliente (TR-069 de SmartOLT o ACS)",
@@ -192593,7 +192790,7 @@
           },
           "resultado": {
             "type": "string",
-            "description": "`acuse_aplicado`, `sin_cambio`, `envio_no_encontrado`, `baja_registrada`, `baja_anterior`, `cliente_no_encontrado`, `evento_desconocido`, `payload_invalido` o `duplicado`"
+            "description": "`acuse_aplicado`, `sin_cambio`, `envio_no_encontrado`, `bloqueo_aplicado`, `envio_no_auto`, `origen_no_argos`, `baja_registrada`, `baja_anterior`, `cliente_no_encontrado`, `evento_desconocido`, `payload_invalido` o `duplicado`"
           }
         }
       },
@@ -194901,6 +195098,7 @@
               "servicios.cambiar_empresa",
               "servicios.cambiar_equipo",
               "servicios.cambiar_plan_pendiente",
+              "servicios.cambiar_tipo",
               "servicios.cambiar_titular",
               "servicios.cambiar_wifi",
               "servicios.cambiar_wifi_equipo",

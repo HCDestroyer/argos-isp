@@ -73,12 +73,19 @@ export interface PlanDestino {
     usaRouter: boolean
 }
 
-export async function planDestino(trx: TransactionClientContract, planId: number): Promise<PlanDestino | null> {
+export async function planDestino(
+    trx: TransactionClientContract,
+    planId: number,
+): Promise<PlanDestino | null> {
     const fila = (await trx
         .from('network.planes')
         .where('id', planId)
         .select('id', 'tipo_servicio', 'componentes')
-        .first()) as { id: number; tipo_servicio: TipoServicio; componentes: ComponenteServicio[] | null } | null
+        .first()) as {
+        id: number
+        tipo_servicio: TipoServicio
+        componentes: ComponenteServicio[] | null
+    } | null
     if (!fila) return null
     return {
         id: Number(fila.id),

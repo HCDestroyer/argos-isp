@@ -581,3 +581,32 @@ bloquea la versión. Prueba: `tests/integraciones/iris_contrato_0150.spec.ts`.
   autorización (§1.4) llevan `es_demo` en cada empresa (`EmpresaDelAlcance`). Campo aditivo: no cambia
   `CONTRATO_IRIS`. Una respuesta del canje guardada antes (repetición dentro de los 15 min) sale sin él.
 - Pruebas: `tests/integraciones/iris_empresas_0180.spec.ts`.
+
+## Contrato 0.15.1: lo implementado y lo que falta (A6, rama `agente/a6-iris-0151`)
+
+`CONTRATO_IRIS` **sigue en `0.15.0`**: Argos todavía no cumple toda la 0.15.1 (abajo, «Falta»), así que
+`PUT /integraciones/iris/contrato` con 0.15.1 sigue en `422 contrato_no_soportado`. Lo implementado se activa
+por la versión del conector donde el contrato lo pide, y es inocuo con un Iris 0.15.0.
+
+| Pieza | Dónde | Estado |
+| --- | --- | --- |
+| Webhook `aviso.bloqueado` (§6.6, §13.3) | `actions/recibir_webhook_iris.ts`, `#notify/acuses_iris` | Hecho: solo `origen: argos`, `motivo: canal_no_disponible` y un envío `auto` `encolado`; queda `omitido`, el respaldo de C12 sale por los canales de Argos (se encola al confirmar) y se releen las `capacidades`. Repetido, cerrado, otro origen o sin `auto`: ignorado, sin error |
+| Motivo `baja` en `aviso.fallido` (§6.6) | `#notify/acuses_iris` | Hecho (se guarda como cualquier motivo de Iris; sin respaldo) |
+| `contactos_registrados` (§7.5, A57) | `#core/consultas/clientes` (vista), `editar_cliente`, `completar_datos_servicio`, `envios.ts` | Hecho: `{ telefono, movil, email }` en `GET /clientes/:id` (y la lista), `true` con valor y fuera de `campos_sin_confirmar`; `cliente.actualizado` suma `contactos_registrados` en `campos[]` cuando cambia; a un Iris < 0.15.1 se le quita (y si era lo único, no sale) |
+| `cambiar-plan` en pendiente entre tipos (§3.4.5, §13.4) | `#core/actions/cambiar_plan_pendiente` | Hecho: sin `tipo_sin_router`; `router_id` obligatorio al agregar internet o IPTV a un cable (`422 router_requerido`); al quitar internet se libera la IP reservada |
+| `POST /servicios/:id/cambiar-tipo` (§13.4) | `#core/actions/cambiar_tipo_servicio`, permiso `servicios.cambiar_tipo` (migración `1798124939949_create_permisos_iris_0151_s_table`) | Hecho en lo de red: activo, `version`, `iris_orden`, `plan_no_permitido`, `router_requerido`, IP y PPPoE por la edición del plan, `servicio.config_cambiada` (con `componentes` a un Iris ≥ 0.15.1) |
+
+**Falta para anunciar 0.15.1** (anotado en `.claude/integration/a6.md`):
+
+1. CATV al cambiar el tipo (§13.4: «Agrega/Quita `cable`»): encender o cortar por SmartOLT/ACS con el
+   respaldo de §13.2. El motor de CATV (`catv.seguir_servicio`, `procesar_ordenes_catv`) decide por el
+   **estado** del servicio y solo mira servicios que **tienen** cable; cortar el de un servicio que lo pierde
+   pide cambiar ese diseño.
+2. Prorrateo del periodo en curso (§13.4 «Factura»): el contrato pide «la misma regla que el cambio de plan
+   del panel (nota de crédito o cargo proporcional)», pero el cambio de plan del panel no prorratea hoy. Lo
+   decide el PM (A3).
+3. Código de confirmación de un dato nuevo de A43 (§3.4.6, A57): Argos debe mandarlo por sus canales y el
+   titular confirmarlo en el portal o respondiendo el mensaje (A1, A5 y notify).
+
+Pruebas: `tests/notify/aviso_bloqueado_iris_0151.spec.ts`, `tests/core/iris_contactos_registrados_0151.spec.ts`,
+`tests/core/iris_cambiar_plan_tipo_0151.spec.ts` y `tests/core/iris_cambiar_tipo_0151.spec.ts`.
