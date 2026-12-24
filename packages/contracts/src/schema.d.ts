@@ -3759,6 +3759,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/demo/integraciones-reales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Integraciones reales que detendrían la demo (FEL, correo, Telegram, Iris, Horus, Nodo, SmartOLT, ACS)
+         * @description La revisión de `demo:operacion`, para `pnpm demo:datos`: lo que haría salir de Argos los datos inventados. Con `confirmacion` dice además si coincide con el nombre de la instalación. Solo lee.
+         */
+        get: operations["demoIntegracionesReales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/depositos/{id}/anular": {
         parameters: {
             query?: never;
@@ -33398,6 +33418,26 @@ export interface components {
             problemas: components["schemas"]["ProblemaFormatoImportacion"][];
             problemas_cuantos: number;
         };
+        RevisionIntegracionesDemo: {
+            /** @description Nombre de la instalación que hay que escribir para aceptar */
+            nombre: string;
+            hallazgos: {
+                /** @enum {string} */
+                tipo: "fel" | "correo" | "telegram" | "iris" | "horus" | "nodo" | "smartolt" | "acs" | "routers";
+                /** @description null = toda la instalación */
+                empresa_id: number | null;
+                /** @description Qué se encontró, en lenguaje llano */
+                titulo: string;
+                /** @description Qué pasaría con los datos de la demo */
+                riesgo: string;
+            }[];
+            /** @description false con FEL real: `demo:datos` carga en las empresas existentes y nunca sigue */
+            se_puede_aceptar: boolean;
+            /** @description Solo con `confirmacion`: si coincide con `nombre` (sin mayúsculas ni tildes) */
+            confirmacion_coincide: boolean | null;
+            /** @description Texto para la persona; null si no hay nada real */
+            mensaje: string | null;
+        };
         RevisionTitularEmpresa: {
             id: number;
             empresa_id: number;
@@ -52730,6 +52770,56 @@ export interface operations {
                 };
             };
             /** @description Sin el permiso declaraciones.pagar */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    demoIntegracionesReales: {
+        parameters: {
+            query?: {
+                /** @description Lo que escribió la persona para aceptar (el nombre de la instalación) */
+                confirmacion?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revisión */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionIntegracionesDemo"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso sistema.ver_salud */
             403: {
                 headers: {
                     [name: string]: unknown;

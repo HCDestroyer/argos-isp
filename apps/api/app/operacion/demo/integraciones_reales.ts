@@ -33,8 +33,12 @@ export interface IntegracionReal {
     riesgo: string
 }
 
-/** Qué demo se va a cargar (cambia qué se revisa: ver `revisarIntegracionesReales`). */
-export type ModoRevision = 'operacion' | 'router'
+/**
+ * Qué demo se va a cargar (cambia qué se revisa: ver `revisarIntegracionesReales`).
+ * `datos` = `pnpm demo:datos` (`scripts/demo/datos.mjs`), que la pide por la API
+ * (`GET /demo/integraciones-reales`, `revisarParaDemoDatos`).
+ */
+export type ModoRevision = 'operacion' | 'router' | 'datos'
 
 export interface AceptacionIntegracionesReales {
     /** lo que escribió la persona; debe ser el nombre de la instalación (`nombreInstalacion`) */
@@ -125,6 +129,8 @@ async function nombresEmpresas(): Promise<Map<number, string>> {
  *   (`op.routers = false`).
  * - `router`: carga sobre un router que la persona eligió para eso (`argosisp demo`), así que
  *   RouterOS y CoA hacia ese router son el objetivo de la demo, no un efecto no deseado.
+ * - `datos` (`pnpm demo:datos`): sus dos routers van en 10.20.0.1 y 10.30.0.1, fuera del rango de los
+ *   inventados de `demo:operacion`; lo demás se revisa igual.
  */
 export async function revisarIntegracionesReales(
     modo: ModoRevision = 'operacion',
@@ -340,10 +346,11 @@ export function mensajeIntegracionesReales(
     nombre: string,
     op: { modo: ModoRevision; confirmacionErronea?: boolean } = { modo: 'operacion' },
 ): string {
+    const datos = op.modo === 'datos'
     const lineas = [
         'La demo NO se cargó: esta instalación tiene conexiones reales configuradas.',
         '',
-        'La demo crea miles de clientes, facturas y pagos inventados. Con estas conexiones encendidas, esos datos falsos saldrían de Argos:',
+        `La demo crea ${datos ? '' : 'miles de '}clientes, facturas y pagos inventados. Con estas conexiones encendidas, esos datos falsos saldrían de Argos:`,
         '',
         ...hallazgos.map((h) => `  • ${h.titulo}: ${h.riesgo}`),
         '',
@@ -372,6 +379,16 @@ export function mensajeIntegracionesReales(
         lineas.push(
             `     - Red → Routers: la demo inventa routers en ${RANGO_ROUTERS_DEMO}; use una instalación sin routers en esa red.`,
         )
+    }
+    if (datos && tipos.has('fel')) {
+        // `demo:datos` carga en las empresas que ya existen: no hay empresa propia con el certificador falso
+        lineas.push(
+            '  La FEL real no se puede saltar: pnpm demo:datos carga en las empresas que ya existen y sus facturas irían a ese certificador.',
+        )
+        if (op.confirmacionErronea) {
+            lineas.push('', `El nombre escrito no coincide con «${nombre}»: no se cargó nada.`)
+        }
+        return lineas.join('\n')
     }
     lineas.push(
         `  3. Solo si está seguro de que nada de lo anterior llega a clientes, a la SAT ni a equipos reales: repita con ${OPCION_ACEPTAR} y escriba el nombre de la instalación («${nombre}») cuando se le pida (sin terminal: ${OPCION_CONFIRMAR} "${nombre}").`,
@@ -414,6 +431,43 @@ export async function exigirSinIntegracionesReales(op: {
         )
     }
     return hallazgos
+}
+
+/** Respuesta de `GET /demo/integraciones-reales` para `pnpm demo:datos` (`scripts/demo/datos.mjs`). */
+export interface RevisionDemoDatos {
+    /** nombre que hay que escribir para aceptar (`nombreInstalacion`) */
+    nombre: string
+    hallazgos: IntegracionReal[]
+    /** false si hay FEL real: `demo:datos` carga en las empresas existentes y nunca sigue */
+    se_puede_aceptar: boolean
+    /** solo si se mandó `confirmacion`: si coincide con `nombre` (sin mayúsculas ni tildes) */
+    confirmacion_coincide: boolean | null
+    /** el texto para la persona (null si no hay nada real) */
+    mensaje: string | null
+}
+
+/**
+ * La misma revisión de `demo:operacion`, para `pnpm demo:datos`: el script no tiene acceso a la base y
+ * la pide por la API, así que los dos leen la misma fuente y no se vuelven a separar. Solo lee.
+ */
+export async function revisarParaDemoDatos(confirmacion?: string | null): Promise<RevisionDemoDatos> {
+    const hallazgos = await revisarIntegracionesReales('datos')
+    const nombre = await nombreInstalacion()
+    const enviada = typeof confirmacion === 'string'
+    const coincide = enviada ? normalizar(confirmacion) === normalizar(nombre) : null
+    if (hallazgos.length === 0) {
+        return { nombre, hallazgos, se_puede_aceptar: true, confirmacion_coincide: coincide, mensaje: null }
+    }
+    return {
+        nombre,
+        hallazgos,
+        se_puede_aceptar: !hallazgos.some((h) => h.tipo === 'fel'),
+        confirmacion_coincide: coincide,
+        mensaje: mensajeIntegracionesReales(hallazgos, nombre, {
+            modo: 'datos',
+            confirmacionErronea: coincide === false,
+        }),
+    }
 }
 
 /**

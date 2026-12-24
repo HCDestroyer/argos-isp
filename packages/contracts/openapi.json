@@ -31285,6 +31285,80 @@
         "x-implementado": true
       }
     },
+    "/api/v1/demo/integraciones-reales": {
+      "get": {
+        "operationId": "demoIntegracionesReales",
+        "summary": "Integraciones reales que detendrían la demo (FEL, correo, Telegram, Iris, Horus, Nodo, SmartOLT, ACS)",
+        "description": "La revisión de `demo:operacion`, para `pnpm demo:datos`: lo que haría salir de Argos los datos inventados. Con `confirmacion` dice además si coincide con el nombre de la instalación. Solo lee.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "confirmacion",
+            "in": "query",
+            "required": false,
+            "description": "Lo que escribió la persona para aceptar (el nombre de la instalación)",
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revisión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionIntegracionesDemo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso sistema.ver_salud",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "sistema.ver_salud",
+        "x-implementado": true
+      }
+    },
     "/api/v1/depositos/{id}/anular": {
       "post": {
         "operationId": "depositosAnular",
@@ -194084,6 +194158,83 @@
           },
           "problemas_cuantos": {
             "type": "integer"
+          }
+        }
+      },
+      "RevisionIntegracionesDemo": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "hallazgos",
+          "se_puede_aceptar",
+          "confirmacion_coincide",
+          "mensaje"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Nombre de la instalación que hay que escribir para aceptar"
+          },
+          "hallazgos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "empresa_id",
+                "titulo",
+                "riesgo"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "fel",
+                    "correo",
+                    "telegram",
+                    "iris",
+                    "horus",
+                    "nodo",
+                    "smartolt",
+                    "acs",
+                    "routers"
+                  ]
+                },
+                "empresa_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "null = toda la instalación"
+                },
+                "titulo": {
+                  "type": "string",
+                  "description": "Qué se encontró, en lenguaje llano"
+                },
+                "riesgo": {
+                  "type": "string",
+                  "description": "Qué pasaría con los datos de la demo"
+                }
+              }
+            }
+          },
+          "se_puede_aceptar": {
+            "type": "boolean",
+            "description": "false con FEL real: `demo:datos` carga en las empresas existentes y nunca sigue"
+          },
+          "confirmacion_coincide": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Solo con `confirmacion`: si coincide con `nombre` (sin mayúsculas ni tildes)"
+          },
+          "mensaje": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto para la persona; null si no hay nada real"
           }
         }
       },
