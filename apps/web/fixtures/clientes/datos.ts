@@ -88,6 +88,14 @@ function datosFiscales(nit: string | undefined, indice: number): Pick<Cliente, '
     }
 }
 
+/**
+ * Como la API (Iris 0.15.1, A57): un dato de contacto cuenta como registrado si tiene valor y no llegó sin
+ * confirmar desde Iris; las semillas no traen datos sin confirmar.
+ */
+export function contactosRegistrados(c: Pick<Cliente, 'telefono' | 'movil' | 'email'>): Cliente['contactos_registrados'] {
+    return { telefono: Boolean(c.telefono), movil: Boolean(c.movil), email: Boolean(c.email) }
+}
+
 /** Código estable del cliente como lo deriva la API del id (`core.codigo_cliente`): `C-000455`. */
 export function codigoCliente(id: number): string {
     return `C-${String(id).padStart(6, '0')}`
@@ -112,6 +120,11 @@ export const CLIENTE_IMPORTADO = 8
 export const clientes: Cliente[] = semillas.map((semilla, indice) => {
     const id = indice + 1
     const creado = new Date(Date.UTC(2026, 8, 1 + indice, 16, 30)).toISOString()
+    const contacto = {
+        email: indice % 5 === 3 ? null : correo(semilla.nombre),
+        telefono: telefono(indice),
+        movil: indice % 3 === 0 ? telefono(indice + 100) : null,
+    }
     return {
         id,
         // Como la API: `C-` + id con seis dígitos (lo pone la base al insertar)
@@ -123,9 +136,8 @@ export const clientes: Cliente[] = semillas.map((semilla, indice) => {
         ...datosFiscales(semilla.nit, indice),
         nombre_fiscal: semilla.fiscal ?? (semilla.nit && semilla.nit !== 'CF' ? semilla.nombre.toUpperCase() : null),
         direccion_fiscal: semilla.nit && semilla.nit !== 'CF' ? `${3 + indice} calle ${indice + 1}-${20 + indice}, zona ${(indice % 18) + 1}` : null,
-        email: indice % 5 === 3 ? null : correo(semilla.nombre),
-        telefono: telefono(indice),
-        movil: indice % 3 === 0 ? telefono(indice + 100) : null,
+        ...contacto,
+        contactos_registrados: contactosRegistrados(contacto),
         direccion: `Lote ${indice + 4}, sector ${String.fromCharCode(65 + (indice % 6))}`,
         // Pedido A12 de Iris: la API siempre lo envía; null hasta que alguien lo escriba.
         referencia: null,

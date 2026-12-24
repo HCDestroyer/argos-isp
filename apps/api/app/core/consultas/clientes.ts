@@ -95,6 +95,8 @@ export type ClienteVista = Record<(typeof COLUMNAS_CLIENTE)[number], unknown> & 
     nit_verificado_por_nombre: string | null
     /** códigos de referido del cliente, uno por empresa (`core.codigos_referido`; lectura) */
     codigos_referido: Array<{ empresa_id: number; codigo: string }>
+    /** Iris 0.15.1 (A57): qué datos de contacto cuentan como registrados (lectura; no es columna) */
+    contactos_registrados: ContactosRegistrados
     /** id en el sistema de origen (`core.ids_externos`, importador) o null */
     externo: IdExterno | null
     /** solo con el filtro `telefono` (contrato Iris 0.6.0 §7.6) */
@@ -136,9 +138,34 @@ const NOMBRE_VERIFICADOR_NIT =
 const CODIGOS_REFERIDO =
     "(SELECT coalesce(jsonb_agg(jsonb_build_object('empresa_id', k.empresa_id, 'codigo', k.codigo) ORDER BY k.empresa_id), '[]'::jsonb) FROM core.codigos_referido k WHERE k.cliente_id = c.id) AS codigos_referido"
 
+/**
+ * Contrato Iris 0.15.1 (A57, §7.5): `telefono`, `movil` y `email` de `core.clientes as c` que cuentan como
+ * registrados: con valor y fuera de `campos_sin_confirmar` (lo que llegó desde Iris por A43 o A39 hasta que
+ * se confirme). Solo booleanos, nunca el valor.
+ */
+const CONTACTOS_REGISTRADOS = `jsonb_build_object(
+    'telefono', coalesce(c.telefono, '') <> '' AND NOT ('telefono' = ANY(c.campos_sin_confirmar)),
+    'movil', coalesce(c.movil, '') <> '' AND NOT ('movil' = ANY(c.campos_sin_confirmar)),
+    'email', coalesce(c.email, '') <> '' AND NOT ('email' = ANY(c.campos_sin_confirmar))
+) AS contactos_registrados`
+
+export interface ContactosRegistrados {
+    telefono: boolean
+    movil: boolean
+    email: boolean
+}
+
+/** ¿Cambió `contactos_registrados` entre dos lecturas del cliente? (`cliente.actualizado`, Iris 0.15.1) */
+export function cambianContactosRegistrados(antes: ClienteVista, despues: ClienteVista): boolean {
+    const a = antes.contactos_registrados
+    const d = despues.contactos_registrados
+    return a.telefono !== d.telefono || a.movil !== d.movil || a.email !== d.email
+}
+
 function columnasVista(cliente: QueryClientContract) {
     return [
         ...COLUMNAS_CLIENTE.map((col) => `c.${col}`),
+        cliente.raw(CONTACTOS_REGISTRADOS),
         cliente.raw(NOMBRE_RESPONSABLE),
         cliente.raw(NOMBRE_VERIFICADOR_NIT),
         cliente.raw(CODIGOS_REFERIDO),

@@ -20,7 +20,7 @@ import {
     MAX_INTENTOS_CATV,
     TABLA_CATV_ORDENES,
     TABLA_MODELOS_CATV,
-    accionDeseada,
+    accionDeseadaDeServicio,
     accionRespaldo,
     resolverViaCatv,
     type EstadoCatv,
@@ -528,7 +528,7 @@ export default class ProcesarOrdenesCatv extends DomainAction<
      */
     private async derivar(t: Transaccion, f: FilaOrdenCatv, causa: CausaCorteManual) {
         const servicio = await servicioParaCorte(t.trx, Number(f.servicio_id))
-        if (!servicio || accionDeseada(servicio.estado) !== f.accion) return
+        if (!servicio || accionDeseadaDeServicio(servicio) !== f.accion) return
         const via = await resolverViaCatv(servicio, t.trx)
         if (via.via !== 'respaldo' && via.via !== f.via) {
             const [nueva] = (await t.trx
@@ -556,22 +556,26 @@ export default class ProcesarOrdenesCatv extends DomainAction<
             t.alConfirmar(() => encolarEquipos('catv', 0))
             return
         }
-        await this.pedirRespaldo(t, f, via.via === 'respaldo' ? via.causa : causa, servicio.estado)
+        await this.pedirRespaldo(t, f, via.via === 'respaldo' ? via.causa : causa, servicio)
     }
 
-    private async pedirRespaldo(t: Transaccion, f: FilaOrdenCatv, causa: CausaCorteManual, estado?: string) {
-        if (estado === undefined) {
-            const servicio = await servicioParaCorte(t.trx, Number(f.servicio_id))
-            estado = servicio?.estado
-        }
+    private async pedirRespaldo(
+        t: Transaccion,
+        f: FilaOrdenCatv,
+        causa: CausaCorteManual,
+        servicio?: { estado: string; cable: boolean } | null,
+    ) {
+        if (servicio === undefined) servicio = await servicioParaCorte(t.trx, Number(f.servicio_id))
         // el servicio cambió de estado mientras tanto: la orden contraria ya lo atiende
-        if (!estado || accionDeseada(estado) !== f.accion) return
+        if (!servicio || accionDeseadaDeServicio(servicio) !== f.accion) return
         const r = await new SolicitarCorteManual().execute(
             {
                 servicio_id: Number(f.servicio_id),
                 accion: accionRespaldo(f.accion),
                 causa,
                 catv_orden_id: Number(f.id),
+                // Iris 0.15.1 §13.4: el servicio perdió el cable con `cambiar-tipo` y su CATV se apaga igual
+                cable_quitado: !servicio.cable,
             },
             t.ctx,
             { trx: t.trx },

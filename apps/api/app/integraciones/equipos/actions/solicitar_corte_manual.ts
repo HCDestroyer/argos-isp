@@ -17,6 +17,11 @@ export interface EntradaSolicitarCorteManual {
     causa: CausaCorteManual
     /** la orden de SmartOLT que se derivó (lote T3b), o null si no hubo */
     catv_orden_id?: number | null
+    /**
+     * Iris 0.15.1 §13.4: el servicio acaba de perder el cable con `cambiar-tipo`; solo con `accion: corte`
+     * se pide aunque ya no tenga el componente
+     */
+    cable_quitado?: boolean
 }
 
 export interface SalidaSolicitarCorteManual {
@@ -31,7 +36,8 @@ export interface SalidaSolicitarCorteManual {
  * pide a Iris que corte o reconecte el CATV en campo porque SmartOLT no puede. Anidada (consumidor de
  * `servicio.estado_cambiado`, la respuesta de Iris y, con T3b, la orden de SmartOLT derivada).
  *
- * - Solo servicios con el componente `cable` (en un `mixto`, solo esa parte, B8).
+ * - Solo servicios con el componente `cable` (en un `mixto`, solo esa parte, B8), salvo el corte de un
+ *   servicio que acaba de perder el cable con `cambiar-tipo` (`cable_quitado`, Iris 0.15.1 §13.4).
  * - Una abierta por servicio y acción: si ya existe, la devuelve sin crear otra (también por el índice
  *   único). Una abierta de la acción contraria se cancela antes (`cortes_manuales.cancelar`).
  * - Estado `solicitada` si hay un Iris ≥ 0.15.0 con la marca `corte_manual` y destino de webhooks; si
@@ -49,7 +55,10 @@ export default class SolicitarCorteManual extends DomainAction<
         t: Transaccion,
     ): Promise<SalidaSolicitarCorteManual> {
         const servicio = await servicioParaCorte(t.trx, input.servicio_id, true)
-        if (!servicio || !servicio.cable) return { solicitud_id: null, creada: false, estado: null }
+        const sinCableAlCortar = input.cable_quitado === true && input.accion === 'corte'
+        if (!servicio || (!servicio.cable && !sinCableAlCortar)) {
+            return { solicitud_id: null, creada: false, estado: null }
+        }
         t.fijarEmpresa(servicio.empresa_id)
         t.fijarEntidad('servicio', servicio.id)
         const abiertas = (await t.trx

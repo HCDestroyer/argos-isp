@@ -397,29 +397,29 @@ test.group('Servicios · cable sin router (tipo_sin_router)', () => {
         await sinEfectos(assert, id, antes)
     })
 
-    test('cambiar-plan responde 422 tipo_sin_router, sin efectos', async ({ client, assert }) => {
+    // Iris 0.15.1 (§13.4): `cambiar-plan` ya no responde `tipo_sin_router`; cruza tipos y, si el plan
+    // nuevo agrega internet a un cable sin `router_id`, responde `router_requerido` sin efectos
+    test('cambiar-plan de cable a internet sin router_id: 422 router_requerido, sin efectos', async ({
+        client,
+        assert,
+    }) => {
         const { token } = await usuarioConRoles(['admin'])
         const { id, planCable } = await servicioCable()
-        const otroPlan = await crearPlanFila({
-            tipo_servicio: 'cable',
-            componentes: '{cable}',
-            bajada_kbps: null,
-            subida_kbps: null,
-        })
+        const planInternet = await crearPlanFila()
         const rechazo = await estado(
             client
                 .post(`/api/v1/servicios/${id}/cambiar-plan`)
                 .bearerToken(token)
                 .header('Idempotency-Key', unico('k'))
                 .json({
-                    plan_id: otroPlan,
+                    plan_id: planInternet,
                     motivo: 'mas_velocidad',
                     origen_tipo: 'panel',
                     origen_id: unico('o'),
                 }),
             422,
         )
-        assert.equal(rechazo.body().type, 'urn:argosisp:problema:tipo_sin_router')
+        assert.equal(rechazo.body().type, 'urn:argosisp:problema:router_requerido')
         await sinEfectos(assert, id, { version: 1, plan_id: Number(planCable) })
     })
 

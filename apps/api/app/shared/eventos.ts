@@ -271,6 +271,12 @@ export const CAMPOS_CLIENTE_ACTUALIZADO = [
 export type CampoClienteActualizado = (typeof CAMPOS_CLIENTE_ACTUALIZADO)[number]
 
 /**
+ * Contrato Iris 0.15.1 (A57, §7.5): `cliente.actualizado` suma este nombre en `campos[]` cuando cambia
+ * cualquiera de los tres booleanos de `contactos_registrados` (no es una columna: se compara aparte).
+ */
+export const CAMPO_CONTACTOS_REGISTRADOS = 'contactos_registrados'
+
+/**
  * Campos del perfil fiscal del cliente (lote B4 del plan de contabilidad, `#billing/perfil_fiscal`)
  * que también viajan en `cliente.actualizado` cuando `clientes.asignar_perfil_fiscal` los cambia.
  * No son de `core.clientes`: Horus no los recibe (solo identidad) e Iris relee al cliente.
@@ -964,8 +970,8 @@ export interface CatalogoEventos {
      */
     'cliente.actualizado': {
         cliente_id: number
-        /** también `tipo_impuesto` y `retiene_isr` (perfil fiscal, B4) */
-        campos: Array<CampoClienteActualizado | CampoClienteFiscal>
+        /** también `tipo_impuesto` y `retiene_isr` (perfil fiscal, B4) y `contactos_registrados` (Iris 0.15.1) */
+        campos: Array<CampoClienteActualizado | CampoClienteFiscal | typeof CAMPO_CONTACTOS_REGISTRADOS>
     }
     /**
      * Contrato Iris 0.9.0 §6.6 (A30): un ticket del cliente cambió de estado en Iris (webhook
