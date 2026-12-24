@@ -522,7 +522,7 @@ const acompanantes = computed(() => (migrarRed.value && puede('ipv6.migrar') ? (
                         </div>
                         <aside
                             v-if="elegida"
-                            class="hidden min-h-0 border-s border-(--ax-borde) xl:flex"
+                            class="hidden min-h-0 min-w-0 border-s border-(--ax-borde) xl:flex"
                             aria-label="Vista rápida de la red"
                             data-prueba="detalle-red"
                         >

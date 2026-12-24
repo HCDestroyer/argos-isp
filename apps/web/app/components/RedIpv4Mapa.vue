@@ -152,7 +152,7 @@ const detalle = computed(() => {
 
 <template>
     <section
-        class="flex flex-col gap-3"
+        class="flex min-w-0 flex-col gap-3"
         aria-label="Mapa de la red"
         data-prueba="mapa-red"
     >
@@ -246,7 +246,7 @@ const detalle = computed(() => {
                 data-prueba="mapa-detalle"
             >
                 <span
-                    class="font-mono font-bold text-highlighted"
+                    class="shrink-0 font-mono font-bold text-highlighted"
                     :title="elegida.ip"
                 >.{{ detalle.corta }}</span>
                 <div class="flex min-w-0 flex-1 flex-col">
@@ -259,7 +259,7 @@ const detalle = computed(() => {
                     </span>
                     <span
                         v-if="detalle.linea"
-                        class="text-xs text-muted"
+                        class="truncate text-xs text-muted"
                     >{{ detalle.linea }}</span>
                 </div>
                 <UButton
@@ -268,6 +268,7 @@ const detalle = computed(() => {
                     label="Abrir"
                     variant="link"
                     size="sm"
+                    class="shrink-0"
                 />
             </div>
         </template>
