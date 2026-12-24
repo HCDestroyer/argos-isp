@@ -26,6 +26,7 @@ export function useMenuCuenta() {
     const toast = useToast()
     const { version } = useVersion()
     const { eleccion, empresas, alcanceGlobal, conSelector, elegir, nombre: nombreEmpresa } = useEmpresaActiva()
+    const { esDemo } = useEmpresasDemo()
 
     /** El panel de la cuenta del teléfono. */
     const abierto = useState('cuenta-abierta', () => false)
@@ -47,12 +48,14 @@ export function useMenuCuenta() {
     })
 
     const empresaActiva = computed(() => (eleccion.value === 'todas' ? 'Todas las empresas' : eleccion.value ? nombreEmpresa(eleccion.value) : null))
+    /** La empresa activa es de demostración: el selector lleva la etiqueta «Demo». */
+    const empresaActivaDemo = computed(() => typeof eleccion.value === 'number' && esDemo(eleccion.value))
 
     /** Las empresas para elegir (solo con más de una); «Todas las empresas» solo con alcance global. */
     const opcionesEmpresa = computed(() => (conSelector.value
         ? [
-                ...(alcanceGlobal.value ? [{ valor: 'todas' as const, etiqueta: 'Todas las empresas', nit: null as string | null }] : []),
-                ...empresas.value.map(empresa => ({ valor: empresa.id, etiqueta: empresa.nombre_comercial, nit: empresa.nit ? `NIT ${empresa.nit}` : null })),
+                ...(alcanceGlobal.value ? [{ valor: 'todas' as const, etiqueta: 'Todas las empresas', nit: null as string | null, demo: false }] : []),
+                ...empresas.value.map(empresa => ({ valor: empresa.id, etiqueta: empresa.nombre_comercial, nit: empresa.nit ? `NIT ${empresa.nit}` : null, demo: esDemo(empresa.id) })),
             ]
         : []))
 
@@ -116,6 +119,7 @@ export function useMenuCuenta() {
         rol,
         version,
         empresaActiva,
+        empresaActivaDemo,
         conSelector,
         opcionesEmpresa,
         eleccion,

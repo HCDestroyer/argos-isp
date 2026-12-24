@@ -14,6 +14,7 @@ const {
     iniciales,
     rol,
     empresaActiva,
+    empresaActivaDemo,
     conSelector,
     opcionesEmpresa,
     eleccion,
@@ -88,6 +89,8 @@ const items = computed<DropdownMenuItem[][]>(() => [
                     label: opcion.etiqueta,
                     description: opcion.nit ?? undefined,
                     icon: opcion.valor === 'todas' ? 'i-lucide-layers' : undefined,
+                    // La empresa de demostración lleva la etiqueta «Demo» junto al nombre.
+                    demo: opcion.demo,
                     type: 'checkbox' as const,
                     checked: eleccion.value === opcion.valor,
                     onSelect: () => elegirEmpresa(opcion.valor),
@@ -143,6 +146,16 @@ const items = computed<DropdownMenuItem[][]>(() => [
         :content="{ align: 'end', collisionPadding: 12 }"
         :ui="{ content: 'w-64' }"
     >
+        <!-- La etiqueta «Demo» junto a la empresa de demostración (`demo` en sus opciones). -->
+        <template #item-label="{ item }">
+            <span class="flex min-w-0 items-center gap-1.5">
+                <span class="truncate">{{ item.label }}</span>
+                <EmpresaDemoBadge
+                    v-if="item.demo === true"
+                    size="xs"
+                />
+            </span>
+        </template>
         <UButton
             color="neutral"
             variant="ghost"
@@ -158,7 +171,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
                 v-if="conSelector && empresaActiva"
                 class="sr-only"
                 data-prueba="empresa-activa"
-            >{{ empresaActiva }}</span>
+            >{{ empresaActiva }}{{ empresaActivaDemo ? ' · Demo' : '' }}</span>
         </UButton>
     </UDropdownMenu>
     <UButton
@@ -178,7 +191,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
             v-if="conSelector && empresaActiva"
             class="sr-only"
             data-prueba="empresa-activa"
-        >{{ empresaActiva }}</span>
+        >{{ empresaActiva }}{{ empresaActivaDemo ? ' · Demo' : '' }}</span>
     </UButton>
     <QueCambioModal v-model:open="queCambioAbierto" />
     <AtajosTecladoModal v-model:open="atajosAbierto" />

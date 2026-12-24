@@ -419,6 +419,10 @@ const fuseBusqueda = { fuseOptions: { keys: ['palabras'] } }
                                     class="size-3.5 shrink-0"
                                 />
                                 <span class="truncate">{{ [cuenta.empresaActiva.value, cuenta.rol.value].filter(Boolean).join(' · ') }}</span>
+                                <EmpresaDemoBadge
+                                    v-if="cuenta.empresaActivaDemo.value"
+                                    size="xs"
+                                />
                             </span>
                         </span>
                         <UIcon

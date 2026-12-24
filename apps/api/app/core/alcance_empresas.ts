@@ -63,12 +63,13 @@ export async function empresasAsignadas(
     return mapa
 }
 
-/** Empresa en `GET /me` (selector): id, nombre comercial, NIT y logo. */
+/** Empresa en `GET /me` (selector): id, nombre comercial, NIT, logo y si es de demostración. */
 export interface EmpresaResumenVista {
     id: number
     nombre_comercial: string
     nit: string | null
     logo_url: string | null
+    es_demo: boolean
 }
 
 /** Las empresas activas que el usuario puede operar, para el selector del panel. */
@@ -82,5 +83,6 @@ export async function empresasDelUsuario(
         nombre_comercial: e.nombre_comercial,
         nit: e.nit,
         logo_url: e.logo_url,
+        es_demo: e.es_demo,
     }))
 }

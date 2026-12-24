@@ -40,6 +40,7 @@ const itemsEmpresa = computed(() => opcionesEmpresa.value.map(opcion => ({
     label: opcion.etiqueta,
     description: opcion.nit ?? undefined,
     value: opcion.valor,
+    demo: opcion.demo,
 })))
 
 /** Fila de acción del panel: botón a lo ancho, con icono, texto, detalle y flecha. */
@@ -110,7 +111,18 @@ const FILA = {
                             description: 'text-xs text-muted',
                         }"
                         data-prueba="cuenta-empresas"
-                    />
+                    >
+                        <!-- La empresa de demostración lleva la etiqueta «Demo» junto al nombre. -->
+                        <template #label="{ item }">
+                            <span class="flex min-w-0 items-center gap-1.5">
+                                <span class="truncate">{{ item.label }}</span>
+                                <EmpresaDemoBadge
+                                    v-if="item.demo"
+                                    size="xs"
+                                />
+                            </span>
+                        </template>
+                    </URadioGroup>
                 </section>
 
                 <section

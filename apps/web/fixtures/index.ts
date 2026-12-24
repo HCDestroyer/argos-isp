@@ -38,6 +38,7 @@ import { rutasClientes } from './clientes/rutas'
 import { rutasComprobantes } from './comprobantes/rutas'
 import { rutasDocumentos } from './documentos/rutas'
 import { rutasEgresos } from './egresos/rutas'
+import { empresaDemo, resumenEmpresa } from './empresas/datos'
 import { rutasEmpresas } from './empresas/rutas'
 import { rutasFiscal } from './fiscal/rutas'
 import { rutasCalendario } from './calendario/rutas'
@@ -331,7 +332,7 @@ function abrirSesion(respuesta: RespuestaLogin): Schema<'SesionPanel'> {
     bd.sesion = { token: respuesta.token, csrf, expiraEn, expiraMaxEn }
     guardarCookieSimulada()
     return {
-        usuario: { ...respuesta.usuario, csrf, expira_en: expiraEn, expira_max_en: expiraMaxEn },
+        usuario: { ...respuesta.usuario, empresas: empresasDeMe(respuesta.usuario), csrf, expira_en: expiraEn, expira_max_en: expiraMaxEn },
         csrf,
         expira_en: expiraEn,
         expira_max_en: expiraMaxEn,
@@ -355,6 +356,40 @@ const PROBLEMA_CSRF: Problem = {
     title: 'CSRF inválido',
     status: 403,
     detail: 'Falta o no coincide la cabecera X-CSRF-Token de la sesión del panel.',
+}
+
+/**
+ * Clave de `localStorage` para Playwright: con cualquier valor, la instalación tiene además la
+ * empresa demo (`empresaDemo`, PR #493 de A6) y `GET /me` la trae a quien tiene alcance global,
+ * como la API (las empresas activas de su alcance).
+ */
+export const CLAVE_EMPRESA_DEMO = 'argos_fixtures_empresa_demo'
+
+/** Para pruebas: agrega la empresa demo a la instalación (una sola vez; `reiniciarFixtures` la quita). */
+export function agregarEmpresaDemoFixture(): void {
+    if (!bd.empresas.some(e => e.id === empresaDemo.id)) {
+        bd.empresas.push(structuredClone(empresaDemo))
+    }
+}
+
+function empresaDemoGuardada(): void {
+    try {
+        if (globalThis.localStorage?.getItem(CLAVE_EMPRESA_DEMO)) {
+            agregarEmpresaDemoFixture()
+        }
+    }
+    catch {
+        // Sin localStorage: solo las empresas de siempre.
+    }
+}
+
+/** `EmpresaResumen` de `GET /me`: con alcance global, también la empresa demo activa si la hay. */
+function empresasDeMe(usuario: Schema<'Me'>): Schema<'EmpresaResumen'>[] {
+    if (!usuario.alcance_global) {
+        return usuario.empresas
+    }
+    const demos = bd.empresas.filter(e => e.es_demo && e.activa && !usuario.empresas.some(propia => propia.id === e.id))
+    return [...usuario.empresas, ...demos.map(resumenEmpresa)]
 }
 
 /** Clave de `localStorage` con fallas simuladas para Playwright: `{"GET /api/v1/pagos": 501}`. */
@@ -455,6 +490,7 @@ function conFallasSimuladas(rutas: RutasFixture): RutasFixture {
 
 /** El resto de `conFallasSimuladas`: sesión vencida, CSRF y empresa antes del manejador. */
 function seguirFixture(clave: string, manejador: ManejadorFixture, solicitud: SolicitudFixture): RespuestaFixture | Promise<RespuestaFixture> {
+    empresaDemoGuardada()
     const vencida = clave === 'POST /api/v1/auth/sesion' || clave.startsWith('POST /api/v1/auth/sso/') ? null : revisarVencimiento(solicitud)
     if (vencida) {
         return vencida
@@ -583,7 +619,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
             return sinSesion()
         }
         // Multiempresa: la empresa activa de esta petición (`X-Empresa-Id` o la única del usuario).
-        const empresaActiva = { empresa_activa_id: empresaActivaDe(solicitud) }
+        const empresaActiva = { empresa_activa_id: empresaActivaDe(solicitud), empresas: empresasDeMe(usuario) }
         if (!porCookie) {
             return { status: 200, cuerpo: { ...usuario, ...empresaActiva } }
         }

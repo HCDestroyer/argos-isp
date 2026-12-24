@@ -51,6 +51,7 @@ const props = withDefaults(defineProps<{
 const route = useRoute()
 const { puede, enlace } = usePermisos()
 const { empresas: listaEmpresas, empresaId, elegir } = useEmpresaActiva()
+const { esDemo } = useEmpresasDemo()
 const slots = useSlots()
 
 const ubicacion = computed(() => ubicacionConfiguracion(route.path))
@@ -181,7 +182,17 @@ const conPastillas = computed(() => props.empresas && listaEmpresas.value.length
                         :aria-pressed="empresa.id === empresaId"
                         :data-empresa="empresa.id"
                         @click="elegir(empresa.id)"
-                    />
+                    >
+                        <template
+                            v-if="esDemo(empresa.id)"
+                            #trailing
+                        >
+                            <EmpresaDemoBadge
+                                size="xs"
+                                :variant="empresa.id === empresaId ? 'subtle' : 'outline'"
+                            />
+                        </template>
+                    </UButton>
                     <UButton
                         v-if="puede('empresas.crear')"
                         label="Nueva"

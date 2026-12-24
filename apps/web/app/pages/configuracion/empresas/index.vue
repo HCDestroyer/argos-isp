@@ -51,6 +51,9 @@ async function cargar() {
     cargando.value = false
     empresas.value = resultado.ok ? resultado.data : []
     problema.value = resultado.ok ? null : resultado.problema
+    if (resultado.ok) {
+        useEmpresasDemo().registrar(resultado.data)
+    }
     rellenar()
 }
 
@@ -415,13 +418,16 @@ const pais = computed(() => (empresa.value?.pais === 'GT' ? 'Guatemala · GTQ' :
                     data-prueba="empresa-logo"
                     @click="logoAbierto = true"
                 />
-                <UBadge
-                    :label="empresa.activa ? 'Activa' : 'Inactiva'"
-                    :icon="empresa.activa ? 'i-lucide-circle-check' : 'i-lucide-circle-pause'"
-                    :color="empresa.activa ? 'success' : 'neutral'"
-                    variant="subtle"
-                    size="sm"
-                />
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <UBadge
+                        :label="empresa.activa ? 'Activa' : 'Inactiva'"
+                        :icon="empresa.activa ? 'i-lucide-circle-check' : 'i-lucide-circle-pause'"
+                        :color="empresa.activa ? 'success' : 'neutral'"
+                        variant="subtle"
+                        size="sm"
+                    />
+                    <EmpresaDemoBadge v-if="empresa.es_demo" />
+                </div>
             </aside>
             <p class="text-sm text-muted xl:col-span-2">
                 Cada empresa tiene su NIT, sus cuentas y su libro. Nada se mezcla entre empresas.
