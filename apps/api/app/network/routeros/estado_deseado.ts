@@ -2,6 +2,7 @@ import type { RedGateway } from '#network/routeros/local_address'
 import type { EstadoServicioConPendiente } from '#shared/eventos'
 import { rateLimitServicio, type ControlVelocidad, type VelocidadPlan } from '#network/velocidad'
 import {
+    grupoEfectivo,
     nombreTipoHoja,
     padreCliente,
     velocidadConExtras,
@@ -130,6 +131,12 @@ export interface ServicioRed {
      * (`#portal/codigos_corte`); null o ausente = sin reglas de `/ip proxy access`.
      */
     url_corte_codigo?: string | null
+    /**
+     * Grupo del padre del plan en su router (`network.grupos_padre`, `contratos/control-velocidad.md`
+     * §14.3): con el padre partido, el servicio cuelga de `argosisp-plan-<id>-g<k>`. null o ausente = un
+     * solo padre. Solo vale con una estrategia con nivel de plan (`grupoEfectivo`).
+     */
+    grupo_padre?: number | null
 }
 
 /** Datos del router que entran en los objetos. */
@@ -340,7 +347,12 @@ function estadoDeseadoBase(
                         target: targets.join(','),
                         ...propiedadesCola(rateLimitServicio(velocidad, servicio.estado)),
                         ...(tipoHoja ? { queue: `${tipoHoja}/${tipoHoja}` } : {}),
-                        parent: padreCliente(e, servicio.plan_id, velocidad.reuso),
+                        parent: padreCliente(
+                            e,
+                            servicio.plan_id,
+                            velocidad.reuso,
+                            grupoEfectivo(e, velocidad.reuso, servicio.grupo_padre),
+                        ),
                         disabled: 'no',
                     },
                 },
@@ -391,7 +403,15 @@ function estadoDeseadoBase(
                 ...(tipoHoja ? { queue: `${tipoHoja}/${tipoHoja}` } : {}),
                 // Hija del padre del plan o del router (`velocidad_router.ts`). Un suspendido no cuenta
                 // para el padre ni cuelga de él (igual que PPPoE con `suspendido`).
-                parent: cuenta && colaPropia ? padreCliente(e, servicio.plan_id, velocidad.reuso) : 'none',
+                parent:
+                    cuenta && colaPropia
+                        ? padreCliente(
+                              e,
+                              servicio.plan_id,
+                              velocidad.reuso,
+                              grupoEfectivo(e, velocidad.reuso, servicio.grupo_padre),
+                          )
+                        : 'none',
                 disabled: 'no',
             },
         })

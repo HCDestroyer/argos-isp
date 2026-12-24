@@ -35890,7 +35890,7 @@ export interface components {
                 message: string;
             }[];
             advertencias: {
-                /** @description sin_techo, reuso_dedicado, sin_padre_prioridad, fasttrack, version_desconocida o fuera_del_techo */
+                /** @description sin_techo, reuso_dedicado, sin_padre_prioridad, fasttrack, version_desconocida, fuera_del_techo o padre_en_grupos (vista previa: el padre de un plan se parte en grupos de hasta 120 elementos, §14.3) */
                 regla: string;
                 mensaje: string;
             }[];

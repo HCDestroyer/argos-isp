@@ -36,11 +36,11 @@ Una **estrategia** es un objeto con cuatro capas:
 | Valor | Familia colas simples (`radius_rate_limit`, `perfil_ppp`, `cola_simple`, `pcq_plan`) | Familia árbol (`arbol_pcq`) |
 | --- | --- | --- |
 | `ninguno` | Sin padre: cada cliente solo con su tope | Nodos del plan colgando de `global` con `max-limit=0` (el tope por cliente lo pone el PCQ) |
-| `por_plan` | Cola padre `argosisp-plan-<id>` (`max-limit` y `limit-at` de §13). Solo para planes con reuso > 1 (con reuso 1 un padre nunca limita: es lo de hoy) | Nodos del plan con `max-limit` y `limit-at` de §13, colgando de `global` |
+| `por_plan` | Cola padre `argosisp-plan-<id>` (`max-limit` y `limit-at` de §13). Solo para planes con reuso > 1 (con reuso 1 un padre nunca limita: es lo de hoy). Si su `target` no cabe en 128 elementos, se parte en grupos `argosisp-plan-<id>-g<k>` (§14.3) | Nodos del plan con `max-limit` y `limit-at` de §13, colgando de `global` |
 | `por_router` | Cola padre `argosisp-router` (`max-limit` de §13: lo de sus hijos acotado por la capacidad del enlace) y las colas de los clientes (o la `-pcq`) cuelgan de ella | Nodos globales `argosisp-global-<sentido>` (§13); nodos del plan con `max-limit=0` |
-| `jerarquico` | router → plan → cliente: `argosisp-router`, debajo `argosisp-plan-<id>` (siempre, también con reuso 1), debajo el cliente | Lo de hoy: global → plan (con reuso) → PCQ |
+| `jerarquico` | router → plan → cliente: `argosisp-router`, debajo `argosisp-plan-<id>` (siempre, también con reuso 1; o sus grupos `-g<k>`, §14.3), debajo el cliente | Lo de hoy: global → plan (con reuso) → PCQ |
 
-- **PPPoE con padre:** `Mikrotik-Rate-Limit` **no lleva** el padre (el atributo de RouterOS 7 es `rx/tx ráfaga umbral tiempo prioridad limit-at`, sin `parent`). El padre llega por el perfil: `aaa` manda `Mikrotik-Group = plan-<id>` y ese perfil tiene `parent-queue` = el padre que corresponda (`argosisp-plan-<id>` o `argosisp-router`). Así ya funciona el reuso de hoy.
+- **PPPoE con padre:** `Mikrotik-Rate-Limit` **no lleva** el padre (el atributo de RouterOS 7 es `rx/tx ráfaga umbral tiempo prioridad limit-at`, sin `parent`). El padre llega por el perfil: `aaa` manda `Mikrotik-Group = plan-<id>` y ese perfil tiene `parent-queue` = el padre que corresponda (`argosisp-plan-<id>` o `argosisp-router`). Así ya funciona el reuso de hoy. Con el padre partido (§14.3), `Mikrotik-Group = plan-<id>-g<k>` (perfil del grupo del servicio).
 - Capacidad del router null = sin techo del enlace: permitido, con advertencia. El padre del router queda en lo que suman sus hijos (§13) o en 0 sin hijos.
 
 ### Capa 3 · `tipo_cola` (cola de las hojas)
@@ -203,7 +203,7 @@ El registro `aaa:user:*` suma:
 "velocidad": { "aplicacion": "radius_rate_limit", "grupo": "plan-3", "rate_limit": true, "rate_limit_limitado": true }
 ```
 
-- `grupo`: `Mikrotik-Group` en activo y limitado (perfil `plan-<id>` si la estrategia lo necesita: padre, `tipo_cola` ≠ `default` o `perfil_ppp`; si no, `profile_ppp` del router o null).
+- `grupo`: `Mikrotik-Group` en activo y limitado (perfil `plan-<id>` si la estrategia lo necesita: padre, `tipo_cola` ≠ `default` o `perfil_ppp`; si no, `profile_ppp` del router o null). Con el padre partido (§14.3): `plan-<id>-g<k>`, y con perfiles por servidor A1 manda ya el nombre completo `plan-<id>-g<k>-s<srv>` (`aaa` solo agrega `-s<srv>` a `plan-<id>`, así que no cambia).
 - `rate_limit` / `rate_limit_limitado`: si `aaa` manda `Mikrotik-Rate-Limit` en ese estado (`false` en `perfil_ppp` activo, `cola_simple`, `pcq_plan` y `arbol_pcq`). `coa` no manda CoA de velocidad con `cola_simple`, `pcq_plan` ni `arbol_pcq` (lo aplica el dispatcher de RouterOS).
 - `aaa` y `coa` usan `velocidad` si viene; si no (registro viejo), lo de hoy por `control_velocidad` y `reuso`. El suspendido no cambia.
 
@@ -480,7 +480,7 @@ Regla (`apps/api/app/network/routeros/target.ts`):
 | Paso | Qué se hace |
 | --- | --- |
 | 1. Agregado exacto (`agregarTarget`) | IPv4 e IPv6 por separado: sin repetidos, sin prefijos contenidos en otro, hermanos contiguos unidos (`10.0.0.0/32` + `10.0.0.1/32` → `10.0.0.0/31`). Nunca cubre una dirección que no estaba. Las interfaces (`<pppoe-usuario>`) se conservan tal cual. Sin nada que agregar, sale igual que antes (mismo texto y orden: no reescribe) |
-| 2. Tope (`MAX_ELEMENTOS_TARGET = 128`) | Un padre que aun agregado (§14.1) pasaría de 128 **no se escribe**: regla de oro `target_maximo` (`ErrorReglaOro`), fila en `audit.red` (`operacion: validar_velocidad`, `regla: target_maximo`), `routeros.fallido` con el detalle, aviso en el diagnóstico; el router conserva la cola que tiene. Nunca llega al router un `target` de más de 128 elementos |
+| 2. Tope (`MAX_ELEMENTOS_TARGET = 128`) | Desde el 24 dic el padre de un plan que no cabe **se parte en grupos** (§14.3) y `argosisp-router`, que no se parte, usa las redes del router (§14.3). Lo que aun así pasaría de 128 **no se escribe**: regla de oro `target_maximo` (`ErrorReglaOro`), fila en `audit.red` (`operacion: validar_velocidad`, `regla: target_maximo`), `routeros.fallido` con el detalle, aviso en el diagnóstico; el router conserva la cola que tiene. Nunca llega al router un `target` de más de 128 elementos |
 | Bypass del portal (§10.9) | Redes del router agregadas de forma exacta; si pasan de 128, `0.0.0.0/0` y `::/0` (de la familia que haya) con un aviso: la cola solo toma paquetes con `packet-marks=argosisp-bypass-portal`, que el mangle pone solo entre `suspendidos` y el portal, así que ensanchar el `target` no capta tráfico de nadie más |
 
 ### 14.1 · Sesiones PPPoE por sus direcciones (`targetPadre`)
@@ -497,10 +497,36 @@ Formas, de la preferida a la última; se usa la primera que cabe en 128 (todas e
 | 2. Mixta | hijas estáticas + IPv4 de todas las sesiones, agregada + `<pppoe-usuario>` de las que tienen IPv6 (la interfaz cubre su IPv6) | IPv6 disperso con hasta ~120 sesiones dual-stack |
 | 3. Interfaces | hijas estáticas + `<pppoe-usuario>` de cada sesión (lo de antes) | Hasta 128 sesiones |
 
-Si ninguna cabe (p. ej. más de 128 sesiones dual-stack con prefijos IPv6 repartidos entre planes): `target_maximo` como en el paso 2 de arriba. Remedio: pools IPv6 por plan (prefijos contiguos) o `arbol_pcq`. El consumidor ya recalcula los padres con `sesion.iniciada` / `sesion.terminada`, así que el `target` sigue a las sesiones.
+Si ninguna cabe (p. ej. más de 128 sesiones dual-stack con prefijos IPv6 repartidos entre planes), el padre se parte en grupos (§14.3). El consumidor ya recalcula los padres con `sesion.iniciada` / `sesion.terminada`, así que el `target` sigue a las sesiones.
 
 ### 14.2 · Colas `-pcq` partidas en hermanas (`partesPcq`)
 
 La cola PCQ del plan es una hoja sin límite propio (`max-limit=0/0`, `limit-at=0/0`): cada cliente es un subflujo del clasificador PCQ con su `pcq-rate`. Con más de 128 elementos (ya agregados) se reparte en colas hermanas con el mismo tipo, prioridad y padre: `argosisp-plan-<id>-pcq[-limitado]` (`comment = argosisp:plan:<id>:pcq[:limitado]`) y `…-pcq[-limitado]-<n>` (`comment = …:pcq[:limitado]:<n>`, n ≥ 2), de hasta 128 elementos cada una. Cada cliente recibe la misma velocidad y el padre las cuenta igual. Las partes que sobran cuando bajan los clientes se borran como cualquier objeto de velocidad.
 
 El RouterOS falso (`falso.ts`) rechaza un `target` de más de 128 elementos con el mismo mensaje que el real. Pruebas: `tests/network/routeros_target_maximo.spec.ts`.
+
+### 14.3 · Padre del plan partido en grupos (decisión del PM, 2026-12-24)
+
+Error real del PM: «validar_velocidad · plan 33: el target de argosisp-plan-33 tendría 570 elementos aun agregado y RouterOS acepta hasta 128: la cola no se escribe». Un plan con muchos clientes cuyas direcciones no se agrupan en CIDR no podía tener su padre. Decisión: **partir automáticamente el padre del plan en grupos de hasta 128**, cada uno con su parte de la velocidad; sin renumerar IPs, sin desconectar a nadie, aceptando que lo que sobra en un grupo no pasa a otro. Solo en la familia de colas simples con nivel de plan (`por_plan` con reuso > 1, `jerarquico`); el árbol PCQ no tiene el límite.
+
+| Tema | Regla (`apps/api/app/network/routeros/grupos_padre.ts`, `velocidad_router.ts`) |
+| --- | --- |
+| Cuándo se parte | Si el `target` de un solo padre (`targetPadre` con Postgres: colas estáticas de sus servicios y direcciones de sus sesiones abiertas) pasaría de **128**. Sin grupos, hasta 128 todo sigue igual |
+| Cuándo se junta | Con grupos, cuando ese `target` cabe en **120** (`TOPE_GRUPO`). El margen 120–128 evita partir y juntar con cada alta |
+| Peso de un servicio | Elementos que aporta en el peor caso: sesión PPPoE (cola dinámica) = 1 (como mucho su `<pppoe-usuario>`); `cola_simple` y `pcq_plan` = los de su `target` (mínimo 1). La suma por grupo no pasa de 120 al asignar: cada grupo cabe en 128 con cualquier forma de §14.1 |
+| Reparto inicial | G = ceil(peso total / 120), mínimo 2; miembros ordenados por IPv4 (las vecinas se agregan mejor) y llenados en grupos parejos. 570 clientes → 5 grupos de 114 |
+| Asignación estable | `network.grupos_padre` (`servicio_id` PK, `router_id`, `plan_id`, `grupo`, `peso`). Cada servicio conserva su grupo; un alta va al grupo con menos peso que tenga lugar (o a uno nuevo, el menor número libre); una baja solo libera su lugar. Un grupo que pasa de 128 porque sus servicios crecieron suelta a los últimos asignados (id mayor) hasta 120. Una fila de otro router o plan no vale y se reemplaza |
+| Quién la escribe | `routeros.reconciliar` y `routeros.aplicar_servicio`, dentro del lock del router (`LOCK_ROUTEROS`), antes de calcular el estado deseado. `resultado.grupos_padre` lista los cambios `{ servicio_id, plan_id, de, a }` y la corrida queda en `audit.acciones` si hubo alguno; los avisos explican el reparto |
+| Colas | `argosisp-plan-<id>-g<k>` (`comment = argosisp:plan:<id>:g<k>`), `parent` = `none` (`por_plan`) o `argosisp-router` (`jerarquico`), sin ráfaga propia. `pcq_plan`: una cola PCQ por grupo, `argosisp-plan-<id>-g<k>-pcq[-limitado][-<n>]` (`comment = argosisp:plan:<id>:g<k>:pcq[:limitado][:<n>]`), hija de su grupo |
+| Velocidad | `max-limit` del plan (§13 sobre **todos** sus hijos) repartido en proporción a la Σ MIR de cada grupo; el resto entero por mayor residuo, así la suma es la del plan. Piso: el pico del hijo más rápido del grupo (o el de un hijo del plan si está vacío; nunca 0, que en RouterOS es «sin límite»); solo con ese piso la suma puede pasar un poco de la del plan. `limit-at` = Σ CIR del grupo; la regla de oro `limit_at_hijos` sigue por grupo |
+| Perfiles PPP (RADIUS) | `plan-<id>-g<k>` (`comment = argosisp:plan:<id>:g<k>`, `parent-queue` = su grupo) y variantes por servidor `plan-<id>-g<k>-s<srv>`. `plan-<id>` sigue y apunta al grupo con menos servicios: red de seguridad para una sesión que conecta antes de que su grupo llegue a la caché AAA |
+| Autorización | `aaa:user:*` lleva `velocidad.grupo = plan-<id>-g<k>` (o `…-s<srv>`). Los PPPoE que cambian de grupo reescriben su registro al confirmar. `services/aaa` no cambia (pasa el grupo tal cual) |
+| Sin RADIUS (`api`) | `plan-<id>-g<k>` y `plan-<id>-g<k>-limitado` con `parent-queue` = su grupo; el secret apunta al de su grupo. Un cambio de `profile` que **solo** cambia el grupo (`soloCambiaGrupo`) no quita la sesión: rige desde la próxima reconexión |
+| `argosisp-router` | No se parte (es el techo del enlace). Si sus hijas no caben en 128, su `target` = redes IPv4 y bloques IPv6 del router, agregadas, más lo de sus hijas que no cae en ellas (`targetRouterAmplio`), con aviso. **Verificar en el laboratorio:** una cola estática suelta (p. ej. la de un WISP suspendido, `parent=none`) que esté después de `argosisp-router` en la lista quedaría contada por el techo del router |
+| `target_maximo` | Solo queda para lo que partir no resuelve: sesiones colgadas de un padre que Argos no tiene registradas (sin accounting ni servicio) y `argosisp-router` cuando ni sus redes cubren a sus hijas |
+
+**Sesiones conectadas: nadie se desconecta.** RouterOS no deja cambiar el `parent` de una cola dinámica ni acepta `Mikrotik-Group` en un CoA para una sesión PPP viva (§4), y el CoA de velocidad (`sesion.velocidad_solicitada`) no lleva el padre. Por eso una sesión que ya estaba conectada al partir (o al juntar, o al cambiar de grupo) **sigue bajo su padre anterior hasta su próxima reconexión natural**, y entonces entra al de su grupo. Mientras tanto ese padre anterior («heredado») se escribe con las direcciones de las sesiones que le quedan y la velocidad de §13 sobre ellas; si su `target` no cabe todavía, el router lo conserva como está, con un aviso (no una regla de oro). Se borra solo cuando ya no le cuelga ninguna sesión. Las colas estáticas (`cola_simple`, `pcq_plan`) cambian de padre al instante con un `PATCH parent`, sin cortar.
+
+**Vista previa** (`POST /routers/:id/vista-previa-estrategia`): con la estrategia propuesta, cada plan que quedaría partido sale en `advertencias[]` con `regla: padre_en_grupos` y el mensaje «plan 33: un solo padre tendría 570 elementos en el target y RouterOS acepta hasta 128; el padre se parte en 5 grupos (argosisp-plan-33-g1 … argosisp-plan-33-g5) de hasta 120 elementos, cada uno con su parte de la velocidad del plan. Las sesiones PPPoE ya conectadas pasan a su grupo al reconectar (nadie se desconecta por esto)». El mismo texto sale en los avisos de la reconciliación.
+
+Pruebas: `tests/network/routeros_padre_grupos.spec.ts` (570 clientes en 5 grupos y suma de `max-limit`, alta estable, sesiones heredadas sin desconectar, volver a un padre, PPPoE con perfil y autorización por grupo, `jerarquico`, `por_plan` con reuso 1 igual que hoy) y `routeros_target_maximo.spec.ts`.

@@ -2,6 +2,7 @@ import {
     formatoKbps,
     hijo,
     hijosDelPlan,
+    limitesDe,
     limitesPadrePlan,
     limitesPadreSuma,
     mayorHijos,
@@ -10,6 +11,7 @@ import {
     sumarHijos,
     topePadre,
     type ControlVelocidad,
+    type LimitesPadre,
     type ParKbps,
     type SumaHijos,
     type VelocidadPlan,
@@ -20,8 +22,11 @@ import {
     conNivelRouter,
     kindTipoHoja,
     NOMBRE_PADRE_ROUTER,
+    nombrePadreGrupo,
     nombrePadrePlan,
+    nombrePerfilPlan,
     nombreTipoHoja,
+    padrePlanDeNombre,
     padreCliente,
     conQos,
     velocidadConExtras,
@@ -41,7 +46,7 @@ import {
 } from '#network/qos'
 import { diferencias, normalizarValor } from '#network/routeros/normalizar'
 import { perfilesLocales, type PoolsPlan } from '#network/routeros/pppoe_local'
-import { agregarTarget, excedeTarget, MAX_ELEMENTOS_TARGET } from '#network/routeros/target'
+import { agregarTarget, excedeTarget, fueraDeRedes, MAX_ELEMENTOS_TARGET } from '#network/routeros/target'
 import {
     commentPerfilPlanServidor,
     nombrePerfilPlanServidor,
@@ -70,8 +75,10 @@ import {
  * | `/queue/type` `argosisp-plan-<id>[-limitado]-pcq-<sentido>` | `name` | Plan con `pcq_plan` |
  * | `/queue/simple` `argosisp-router` | `comment = argosisp:router` | Algo usa `por_router` o `jerarquico` |
  * | `/queue/simple` `argosisp-plan-<id>` | `comment = argosisp:plan:<id>` | `por_plan` con reuso > 1, o `jerarquico` |
+ * | `/queue/simple` `argosisp-plan-<id>-g<k>` | `comment = argosisp:plan:<id>:g<k>` | Padre del plan partido en grupos (§14.3, `grupos_padre.ts`) |
  * | `/queue/simple` `argosisp-plan-<id>-pcq[-limitado][-<n>]` | `comment = argosisp:plan:<id>:pcq[:limitado][:<n>]` | Plan con `pcq_plan` (`-<n>`: parte n > 1 con más de 128 clientes) |
  * | `/ppp/profile` `plan-<id>` | `comment = argosisp:plan:<id>` | PPPoE con padre, `tipo_cola` propio o `perfil_ppp` |
+ * | `/ppp/profile` `plan-<id>-g<k>` | `comment = argosisp:plan:<id>:g<k>` | Ídem con el padre partido: `parent-queue` = su grupo |
  *
  * Familia árbol (`arbol_pcq`): tipos PCQ, nodos globales (con `por_router`/`jerarquico`), nodos del
  * plan y mangle, como hasta ahora.
@@ -81,14 +88,13 @@ import {
  *   y no por `<pppoe-usuario>`, `targetPadre`). Un `target` amplio capturaría el
  *   tráfico de clientes de otros planes; sin hijas se usa `TARGET_SIN_HIJAS`. El `target` se agrega de forma
  *   exacta (`agregarTarget`: /32 y prefijos contiguos colapsados, sin cubrir direcciones ajenas).
- * - RouterOS 7 acepta como mucho `MAX_ELEMENTOS_TARGET` (128) elementos en `target`. Una cola padre que
- *   aun agregada pasaría el tope **no se escribe**: queda la regla de oro `target_maximo` (fila en
- *   `audit.red`, `routeros.fallido`, aviso en el diagnóstico) y el router conserva la que tiene. No se parte
- *   en varios padres hermanos (perdería el techo compartido) ni se ensancha a la red de clientes (el padre
- *   tomaría el tráfico de clientes de otros planes): según el manual de RouterOS 7 un paquete va a la
- *   primera cola cuyo `target` coincide y el padre solo cuenta el tráfico de las hijas que capta, así que su
- *   `target` debe cubrir el de cada hija y nada más, en IPv4 y en IPv6. Las colas `-pcq` (hojas sin límite
- *   propio) sí se parten en hermanas de hasta 128 (`partesPcq`).
+ * - RouterOS 7 acepta como mucho `MAX_ELEMENTOS_TARGET` (128) elementos en `target`. El padre de un plan
+ *   que no cabe se parte en grupos (`argosisp-plan-<id>-g<k>`, §14.3, asignación estable en
+ *   `grupos_padre.ts`), cada uno con su parte proporcional del `max-limit` del plan (`limitesGrupos`). El
+ *   padre del router, que no se puede partir, se ensancha a las redes del router si cubren a todas sus
+ *   hijas. Lo que aun así no cabe **no se escribe**: regla de oro `target_maximo` (fila en `audit.red`,
+ *   `routeros.fallido`, aviso en el diagnóstico) y el router conserva la cola que tiene. Las colas `-pcq`
+ *   (hojas sin límite propio) se parten en hermanas de hasta 128 (`partesPcq`).
  * - Un padre o perfil con colas dinámicas colgando no se borra (sesiones conectadas antes de un
  *   cambio): se conserva hasta que reconectan.
  */
@@ -140,9 +146,72 @@ export function nombrePadre(planId: number): string {
     return nombrePadrePlan(planId)
 }
 
-/** `name` del perfil PPP del plan (`Mikrotik-Group` que manda `aaa`). */
-export function nombrePerfil(planId: number): string {
-    return `plan-${planId}`
+/** `name` del perfil PPP del plan (`Mikrotik-Group` que manda `aaa`), o el de su grupo (§14.3). */
+export function nombrePerfil(planId: number, grupo?: number | null): string {
+    return nombrePerfilPlan(planId, grupo)
+}
+
+/** `comment` del padre (y del perfil) del grupo `grupo` del plan: `argosisp:plan:<id>:g<k>`. */
+export function commentGrupo(planId: number, grupo: number): string {
+    return `${commentPlan(planId)}:g${grupo}`
+}
+
+/** `comment` del padre de un plan o de uno de sus grupos. */
+export function commentPadre(planId: number, grupo: number | null): string {
+    return grupo ? commentGrupo(planId, grupo) : commentPlan(planId)
+}
+
+/** Grupos del padre partido del plan, en orden (vacío = un solo padre). */
+export function gruposDelPlan(plan: Pick<PlanRouter, 'grupos'>): number[] {
+    return Object.keys(plan.grupos ?? {})
+        .map(Number)
+        .sort((a, b) => a - b)
+}
+
+/**
+ * Grupo al que apunta el perfil `plan-<id>` con el padre partido: el de menos servicios (empate: el de
+ * número menor). Red de seguridad para una sesión que conecta antes de que su grupo llegue a la caché AAA
+ * (o a su secret): entra igual bajo un padre del plan.
+ */
+export function grupoDeRespaldo(plan: Pick<PlanRouter, 'grupos'>): number | null {
+    let mejor: number | null = null
+    for (const k of gruposDelPlan(plan)) {
+        if (mejor === null || plan.grupos![k]!.servicios < plan.grupos![mejor]!.servicios) mejor = k
+    }
+    return mejor
+}
+
+/**
+ * `max-limit` de cada grupo del padre partido (§14.3): el del plan (§13, sobre todos los hijos) repartido
+ * en proporción a la Σ MIR de cada grupo, con el resto entero repartido por mayor residuo (la suma es la
+ * del plan). Nunca baja del pico del hijo más rápido del grupo (o del de un hijo del plan si está vacío):
+ * así un grupo con pocos hijos deja navegar a su plan, aunque la suma pase entonces un poco de la del
+ * plan. `limit-at` = Σ CIR del grupo (la suma es la del plan; la regla de oro sigue por grupo).
+ */
+export function limitesGrupos(vel: VelocidadPlan, sumas: readonly SumaHijos[]): LimitesPadre[] {
+    const total = sumas.reduce((t, x) => sumarHijos(t, x), SIN_HIJOS)
+    const plan = limitesPadreSuma(vel, total).max_limit_kbps
+    const uno = hijosDelPlan(vel, { activos: 1 }).pico
+    const reparto = (d: Sentido): number[] => {
+        const base = sumas.map((x) => (x.n > 0 ? x.pico[d] : uno[d]))
+        const mir = total.mir[d]
+        if (total.n === 0 || mir === 0) return base
+        const exactos = sumas.map((x) => (plan[d] * x.mir[d]) / mir)
+        const partes = exactos.map(Math.floor)
+        let resto = plan[d] - partes.reduce((t, x) => t + x, 0)
+        const orden = exactos
+            .map((x, i) => ({ i, r: x - Math.floor(x) }))
+            .sort((a, b) => b.r - a.r || a.i - b.i)
+        for (const { i } of orden) {
+            if (resto <= 0) break
+            partes[i]!++
+            resto--
+        }
+        return partes.map((x, i) => Math.max(x, base[i]!))
+    }
+    const bajada = reparto('bajada')
+    const subida = reparto('subida')
+    return sumas.map((x, i) => limitesDe({ subida: subida[i]!, bajada: bajada[i]! }, x.cir, vel.prioridad))
 }
 
 /** `argosisp:plan:<id>` → id; null si no es un comment de plan. */
@@ -184,6 +253,21 @@ export interface RouterVelocidad {
     redes_ipv4?: RedGateway[]
     /** Servidores PPPoE activos del router con el gateway de su red (perfiles por servidor con RADIUS) */
     servidores_pppoe?: ServidorGateway[]
+    /** Bloques IPv6 del router (`network.ipv6_bloques`): con las redes IPv4, `target` amplio del padre del router */
+    redes_v6?: string[]
+}
+
+/**
+ * Un grupo del padre partido (§14.3): servicios asignados, hijos que cuelgan de él y direcciones de su
+ * cola PCQ (si el plan usa `pcq_plan`).
+ */
+export interface ConteoGrupo {
+    servicios: number
+    activos: number
+    limitados: number
+    dinamicos: { activos: number; limitados: number }
+    pcq_activo: string[]
+    pcq_limitado: string[]
 }
 
 /** Colas WISP (`cola_simple`) que cuelgan de un padre. */
@@ -245,6 +329,11 @@ export interface PlanRouter {
      * cubre la cola dinámica `<pppoe-usuario>` por sus direcciones (`targetPadre`).
      */
     sesiones_ppp?: Record<string, string[]>
+    /**
+     * Padre partido en grupos (`grupos_padre.ts`, §14.3): número de grupo → su conteo. Ausente o vacío =
+     * un solo padre `argosisp-plan-<id>`.
+     */
+    grupos?: Record<number, ConteoGrupo>
 }
 
 /**
@@ -410,12 +499,24 @@ export function nombreNodo(planId: number, limitado: boolean, sentido: Sentido):
 
 /** Cola PCQ del plan (`pcq_plan`): `argosisp-plan-<id>-pcq[-limitado]`. */
 /** Cola PCQ del plan; la parte `n > 1` (más de 128 clientes, `partesPcq`) lleva `-<n>` en el nombre. */
-export function nombreColaPcq(planId: number, limitado: boolean, parte = 1): string {
-    return `argosisp-plan-${planId}-pcq${limitado ? '-limitado' : ''}${parte > 1 ? `-${parte}` : ''}`
+export function nombreColaPcq(
+    planId: number,
+    limitado: boolean,
+    parte = 1,
+    grupo: number | null = null,
+): string {
+    const padre = grupo ? nombrePadreGrupo(planId, grupo) : `argosisp-plan-${planId}`
+    return `${padre}-pcq${limitado ? '-limitado' : ''}${parte > 1 ? `-${parte}` : ''}`
 }
 
-export function commentColaPcq(planId: number, limitado: boolean, parte = 1): string {
-    return `${commentPlan(planId)}:pcq${limitado ? ':limitado' : ''}${parte > 1 ? `:${parte}` : ''}`
+/** Con el padre partido (§14.3) la cola PCQ va por grupo: `argosisp:plan:<id>:g<k>:pcq[:limitado][:<n>]`. */
+export function commentColaPcq(
+    planId: number,
+    limitado: boolean,
+    parte = 1,
+    grupo: number | null = null,
+): string {
+    return `${commentPadre(planId, grupo)}:pcq${limitado ? ':limitado' : ''}${parte > 1 ? `:${parte}` : ''}`
 }
 
 /**
@@ -582,13 +683,35 @@ function prefijosV6(targets: string[]): string[] {
     return targets.filter((t) => t.includes(':'))
 }
 
-/** Detalle de la regla de oro `target_maximo` (cola que RouterOS rechazaría por su `target`). */
-function detalleTargetMaximo(prefijo: string, cola: string, elementos: number): string {
+/**
+ * Detalle de la regla de oro `target_maximo` (cola que RouterOS rechazaría por su `target`). Con el padre
+ * del plan partido en grupos (§14.3) solo queda para lo que partir no resuelve: sesiones que Argos no
+ * conoce colgadas de un padre, o el padre del router cuando ni sus redes cubren a sus hijas.
+ */
+function detalleTargetMaximo(prefijo: string, cola: string, elementos: number, remedio: string): string {
     return (
         `${prefijo}el target de ${cola} tendría ${elementos} elementos aun agregado y RouterOS acepta hasta ` +
-        `${MAX_ELEMENTOS_TARGET}: la cola no se escribe (el router conserva la que tiene). Reparte los clientes ` +
-        'en más planes o usa la estrategia por address-list (arbol_pcq)'
+        `${MAX_ELEMENTOS_TARGET}: la cola no se escribe (el router conserva la que tiene). ${remedio}`
     )
+}
+
+const REMEDIO_PLAN =
+    'Hay sesiones colgadas de esa cola que Argos no tiene registradas (sin accounting ni servicio): ' +
+    'revísalas en /ppp active; las conocidas ya se reparten en grupos de hasta 120'
+const REMEDIO_ROUTER =
+    'Ni sus hijas agregadas ni las redes del router (redes IPv4 y bloques IPv6 registrados) caben: registra ' +
+    'en Argos las redes de clientes del router o usa la estrategia por address-list (arbol_pcq)'
+
+/**
+ * `target` amplio del padre del router: sus redes (IPv4 y bloques IPv6, agregadas) más lo que de sus
+ * hijas no cae en ellas. Solo para `argosisp-router`, que es el techo de todo lo del router: un paquete de
+ * un cliente del router que no tenga una cola debajo lo cuenta el padre, que es lo que el techo pide.
+ */
+export function targetRouterAmplio(router: RouterVelocidad, elementos: readonly string[]): string[] | null {
+    const redes = [...(router.redes_ipv4 ?? []).map((r) => r.cidr), ...(router.redes_v6 ?? [])]
+    if (redes.length === 0) return null
+    const amplio = agregarTarget([...redes, ...fueraDeRedes(redes, elementos)])
+    return excedeTarget(amplio) ? null : amplio
 }
 
 const dobles = (n: number) => `${n}/${n}`
@@ -618,8 +741,8 @@ export function maxLimitRouter(
 /** Nombres de padres de ArgosIsp (`argosisp-plan-<id>`, `argosisp-router`) → clave de su cola. */
 function comentarioDePadre(nombre: string): string | null {
     if (nombre === NOMBRE_PADRE_ROUTER) return COMMENT_PADRE_ROUTER
-    const id = /^argosisp-plan-(\d+)$/.exec(nombre)?.[1]
-    return id ? commentPlan(Number(id)) : null
+    const p = padrePlanDeNombre(nombre)
+    return p ? commentPadre(p.plan_id, p.grupo) : null
 }
 
 export function estadoVelocidadRouter(
@@ -654,6 +777,14 @@ export function estadoVelocidadRouter(
         conservar: [...simple.conservar, ...arbol.conservar, ...locales.conservar],
         errores: [...simple.errores, ...arbol.errores],
     }
+}
+
+/** Un padre de plan que se escribe: el único (`grupo` null) o el de un grupo (§14.3). */
+interface UnidadPadre {
+    nombre: string
+    comment: string
+    grupo: number | null
+    conteo: { activos: number; limitados: number; dinamicos: { activos: number; limitados: number } }
 }
 
 /** Familia de colas simples: tipos de hoja, PCQ por plan, padre del router, padres de plan, colas PCQ y perfiles. */
@@ -706,22 +837,22 @@ function estadoSimple(
     }
     // Un padre de plan que no se reescribe (se conserva) y cuelga del router cuenta como está en él.
     const simples = lectura.get('/queue/simple') ?? []
-    const conservarPadrePlan = (planId: number) => {
-        conservar.push(`/queue/simple|${claveTexto({ comment: commentPlan(planId) })}`)
-        conservar.push(`/ppp/profile|${claveTexto({ comment: commentPlan(planId) })}`)
-        const cola = simples.find((o) => o.comment === commentPlan(planId) && o.dynamic !== 'true')
+    const conservarPadre = (comment: string, conPerfil: boolean) => {
+        conservar.push(`/queue/simple|${claveTexto({ comment })}`)
+        if (conPerfil) conservar.push(`/ppp/profile|${claveTexto({ comment })}`)
+        const cola = simples.find((o) => o.comment === comment && o.dynamic !== 'true')
         if (cola?.parent === NOMBRE_PADRE_ROUTER) {
             delRouter.estaticos = sumarHijos(delRouter.estaticos, hijoLeido(cola))
         }
     }
 
-    // Planes con padre propio y planes que solo tienen sesiones viejas colgando.
-    const conDinamicas = new Set(
-        [...dinamicas.keys()]
-            .map((nombre) => /^argosisp-plan-(\d+)$/.exec(nombre)?.[1])
-            .filter((id): id is string => id !== undefined)
-            .map(Number),
-    )
+    // Padres de plan (únicos o de grupo) con sesiones colgando en el router: `plan_id → nombres`.
+    const conDinamicas = new Map<number, string[]>()
+    for (const nombre of dinamicas.keys()) {
+        const p = padrePlanDeNombre(nombre)
+        if (!p) continue
+        conDinamicas.set(p.plan_id, [...(conDinamicas.get(p.plan_id) ?? []), nombre].sort())
+    }
     const porId = new Map(planes.map((p) => [p.plan_id, p]))
 
     for (const plan of [...planes].sort((a, b) => a.plan_id - b.plan_id)) {
@@ -738,13 +869,30 @@ function estadoSimple(
         }
         delRouter.estaticos = sumarHijos(delRouter.estaticos, plan.al_router.estaticos)
         delRouter.dinamicos = sumarHijos(delRouter.dinamicos, plan.al_router.dinamicos)
+        const nombre = nombrePadre(id)
+        // Padre partido en grupos (§14.3): solo con nivel de plan.
+        const grupos = nivelPlan ? gruposDelPlan(plan) : []
 
-        // Cola PCQ del plan: hija del padre del plan, del router o suelta.
-        const pcqTargets: { targets: string[]; padre: string } = { targets: [], padre: 'none' }
+        // Cola PCQ del plan: hija del padre del plan (o de cada grupo), del router o suelta.
+        const pcqPorPadre = new Map<string, string[]>()
         if (plan.pcq) {
             const ep = plan.pcq.estrategia
             const vp = velocidadConExtras(plan.velocidad, ep.extras)
             const padre = padreCliente(ep, id, vp.reuso)
+            const porGrupo = grupos.length > 0 && padre === nombre
+            const unidades: Array<{
+                grupo: number | null
+                padre: string
+                activo: string[]
+                limitado: string[]
+            }> = porGrupo
+                ? grupos.map((k) => ({
+                      grupo: k,
+                      padre: nombrePadreGrupo(id, k),
+                      activo: plan.grupos![k]!.pcq_activo,
+                      limitado: plan.grupos![k]!.pcq_limitado,
+                  }))
+                : [{ grupo: null, padre, activo: plan.pcq.activo, limitado: plan.pcq.limitado }]
             for (const limitado of [false, true]) {
                 const v = limitado
                     ? {
@@ -762,74 +910,106 @@ function estadoSimple(
                         propiedades: tipoPcq(v, sentido),
                     })
                 }
-                const targets = agregarTarget(limitado ? plan.pcq.limitado : plan.pcq.activo)
-                pcqTargets.targets.push(...targets)
-                // Más de 128 clientes: colas hermanas `-pcq-2`, `-pcq-3`… (`partesPcq`), mismo tipo y padre.
-                partesPcq(targets).forEach((parte, i) => {
-                    colasPcq.push({
-                        ruta: '/queue/simple',
-                        clave: { comment: commentColaPcq(id, limitado, i + 1) },
-                        propiedades: {
-                            name: nombreColaPcq(id, limitado, i + 1),
-                            target: parte.length > 0 ? parte.join(',') : TARGET_SIN_HIJAS,
-                            queue: `${nombreTipoPcq(id, limitado, 'subida')}/${nombreTipoPcq(id, limitado, 'bajada')}`,
-                            'max-limit': '0/0',
-                            'limit-at': '0/0',
-                            priority: dobles(v.prioridad),
-                            parent: padre,
-                            disabled: 'no',
-                        },
+                for (const u of unidades) {
+                    const targets = agregarTarget(limitado ? u.limitado : u.activo)
+                    pcqPorPadre.set(u.padre, [...(pcqPorPadre.get(u.padre) ?? []), ...targets])
+                    // Más de 128 clientes: colas hermanas `-pcq-2`, `-pcq-3`… (`partesPcq`), mismo tipo y padre.
+                    partesPcq(targets).forEach((parte, i) => {
+                        colasPcq.push({
+                            ruta: '/queue/simple',
+                            clave: { comment: commentColaPcq(id, limitado, i + 1, u.grupo) },
+                            propiedades: {
+                                name: nombreColaPcq(id, limitado, i + 1, u.grupo),
+                                target: parte.length > 0 ? parte.join(',') : TARGET_SIN_HIJAS,
+                                queue: `${nombreTipoPcq(id, limitado, 'subida')}/${nombreTipoPcq(id, limitado, 'bajada')}`,
+                                'max-limit': '0/0',
+                                'limit-at': '0/0',
+                                priority: dobles(v.prioridad),
+                                parent: u.padre,
+                                disabled: 'no',
+                            },
+                        })
                     })
-                })
+                }
             }
-            pcqTargets.padre = padre
-            if (padre === NOMBRE_PADRE_ROUTER) sumarAlRouter(pcqTargets.targets, { subida: 0, bajada: 0 })
+            if (padre === NOMBRE_PADRE_ROUTER) {
+                sumarAlRouter(pcqPorPadre.get(padre) ?? [], { subida: 0, bajada: 0 })
+            }
         }
         // Colas WISP que cuelgan directo del router.
         for (const h of plan.hijas) {
             if (h.padre === NOMBRE_PADRE_ROUTER) sumarAlRouter(h.targets, h.limit_at_kbps)
         }
 
-        // Padre del plan.
-        const nombre = nombrePadre(id)
-        if (nivelPlan || conDinamicas.has(id)) {
-            const hijasWisp = plan.hijas.filter((h) => h.padre === nombre)
-            const targetsWisp = hijasWisp.flatMap((h) => h.targets)
-            const pcqAqui = pcqTargets.padre === nombre ? pcqTargets.targets : []
-            const fijos = [...targetsWisp, ...pcqAqui]
-            const sesionesPlan = dinamicas.get(nombre) ?? []
-            const targets = targetPadre(fijos, sesionesPlan)
-            if (!nivelPlan) {
-                // Ya no lleva padre, pero hay sesiones viejas colgando: se conserva hasta que reconecten.
-                avisos.push(`plan ${id}: sin padre en la estrategia vigente pero con sesiones bajo ${nombre}`)
-                conservarPadrePlan(id)
-            } else {
-                // Hijos de verdad (§«Padres»): colas estáticas según la base; sesiones PPPoE según la
-                // base o según lo que el router ya tiene colgando, lo que sea mayor.
+        // Padres del plan: el único o uno por grupo. Los que solo tienen sesiones viejas colgando (de antes
+        // de partir o de juntar, o de una estrategia sin nivel de plan) son «heredados».
+        const unidades: UnidadPadre[] = !nivelPlan
+            ? []
+            : grupos.length > 0
+              ? grupos.map((k) => ({
+                    nombre: nombrePadreGrupo(id, k),
+                    comment: commentGrupo(id, k),
+                    grupo: k,
+                    conteo: plan.grupos![k]!,
+                }))
+              : [{ nombre, comment: commentPlan(id), grupo: null, conteo: plan }]
+        const deseados = new Set(unidades.map((u) => u.nombre))
+        const heredados = (conDinamicas.get(id) ?? []).filter((n) => !deseados.has(n))
+        const parent = e.padre === 'jerarquico' ? NOMBRE_PADRE_ROUTER : 'none'
+        /** Grupos cuyo padre no se escribe (regla de oro): su perfil tampoco. */
+        const gruposConservados = new Set<number>()
+        let conservaUnico = false
+
+        if (!nivelPlan) {
+            // Ya no lleva padre, pero hay sesiones viejas colgando: se conserva hasta que reconecten.
+            for (const n of heredados) {
+                avisos.push(`plan ${id}: sin padre en la estrategia vigente pero con sesiones bajo ${n}`)
+                const p = padrePlanDeNombre(n)!
+                conservarPadre(commentPadre(id, p.grupo), true)
+            }
+        } else {
+            // Hijos de verdad (§«Padres»): colas estáticas según la base; sesiones PPPoE según la base o
+            // según lo que el router ya tiene colgando, lo que sea mayor.
+            const calculo = unidades.map((u) => {
+                const hijasWisp = plan.hijas.filter((h) => h.padre === u.nombre)
+                const targetsWisp = hijasWisp.flatMap((h) => h.targets)
+                const fijos = [...targetsWisp, ...(pcqPorPadre.get(u.nombre) ?? [])]
+                const sesiones = dinamicas.get(u.nombre) ?? []
                 const estaticos = {
-                    activos: plan.activos - plan.dinamicos.activos,
-                    limitados: plan.limitados - plan.dinamicos.limitados,
+                    activos: u.conteo.activos - u.conteo.dinamicos.activos,
+                    limitados: u.conteo.limitados - u.conteo.dinamicos.limitados,
                 }
                 const suma = sumarHijos(
                     hijosDelPlan(vel, estaticos),
-                    mayorHijos(hijosDelPlan(vel, plan.dinamicos), leidos.get(nombre) ?? SIN_HIJOS),
+                    mayorHijos(hijosDelPlan(vel, u.conteo.dinamicos), leidos.get(u.nombre) ?? SIN_HIJOS),
                 )
-                const limites = limitesPadreSuma(vel, suma)
                 const hijas = sumar(
                     hijasWisp.reduce((t, h) => sumar(t, h.limit_at_kbps), { subida: 0, bajada: 0 }),
-                    limitAtDin.get(nombre) ?? { subida: 0, bajada: 0 },
+                    limitAtDin.get(u.nombre) ?? { subida: 0, bajada: 0 },
                 )
-                const sobre = excede(hijas, limites.max_limit_kbps)
-                const faltanV6 = prefijosV6(targetsWisp).filter((p) => !fijos.includes(p))
-                const demasiados = excedeTarget(targets)
+                return { u, fijos, targetsWisp, sesiones, suma, hijas, targets: targetPadre(fijos, sesiones) }
+            })
+            const limites =
+                calculo.length === 1
+                    ? [limitesPadreSuma(vel, calculo[0]!.suma)]
+                    : limitesGrupos(
+                          vel,
+                          calculo.map((c) => c.suma),
+                      )
+            calculo.forEach((c, i) => {
+                const lim = limites[i]!
+                const { u } = c
+                const sobre = excede(c.hijas, lim.max_limit_kbps)
+                const faltanV6 = prefijosV6(c.targetsWisp).filter((p) => !c.fijos.includes(p))
+                const demasiados = excedeTarget(c.targets)
                 if (sobre.length > 0 || faltanV6.length > 0 || demasiados) {
                     for (const d of sobre) {
                         errores.push({
                             plan_id: id,
                             regla: 'limit_at_hijos',
                             detalle:
-                                `plan ${id}: la suma de limit-at de las hijas en ${d} (${hijas[d]} kbps) supera el ` +
-                                `max-limit del padre ${nombre} (${limites.max_limit_kbps[d]} kbps)`,
+                                `plan ${id}: la suma de limit-at de las hijas en ${d} (${c.hijas[d]} kbps) supera el ` +
+                                `max-limit del padre ${u.nombre} (${lim.max_limit_kbps[d]} kbps)`,
                         })
                     }
                     if (faltanV6.length > 0) {
@@ -843,50 +1023,74 @@ function estadoSimple(
                         errores.push({
                             plan_id: id,
                             regla: 'target_maximo',
-                            detalle: detalleTargetMaximo(`plan ${id}: `, nombre, targets.length),
+                            detalle: detalleTargetMaximo(
+                                `plan ${id}: `,
+                                u.nombre,
+                                c.targets.length,
+                                REMEDIO_PLAN,
+                            ),
                         })
                     }
-                    conservarPadrePlan(id)
-                    continue
+                    conservarPadre(u.comment, true)
+                    if (u.grupo) gruposConservados.add(u.grupo)
+                    else conservaUnico = true
+                    return
                 }
-                const parent = e.padre === 'jerarquico' ? NOMBRE_PADRE_ROUTER : 'none'
                 if (parent === NOMBRE_PADRE_ROUTER) {
-                    sumarAlRouter(fijos, limites.limit_at_kbps, sesionesPlan)
+                    sumarAlRouter(c.fijos, lim.limit_at_kbps, c.sesiones)
                     // Sin hijos no aporta al router (su max-limit es el de espera, §13).
-                    if (suma.n > 0) {
+                    if (c.suma.n > 0) {
                         delRouter.estaticos = sumarHijos(
                             delRouter.estaticos,
-                            hijo(limites.max_limit_kbps, null, limites.limit_at_kbps),
+                            hijo(lim.max_limit_kbps, null, lim.limit_at_kbps),
                         )
                     }
                 }
-                colasPlan.push({
-                    ruta: '/queue/simple',
-                    clave: { comment: commentPlan(id) },
-                    propiedades: {
-                        name: nombre,
-                        target: targets.length > 0 ? targets.join(',') : TARGET_SIN_HIJAS,
-                        'max-limit': limites.max_limit,
-                        'limit-at': limites.limit_at,
-                        priority: dobles(limites.prioridad),
-                        'burst-limit': '0/0',
-                        'burst-threshold': '0/0',
-                        'burst-time': '0s/0s',
-                        parent,
-                        disabled: 'no',
-                    },
-                })
+                colasPlan.push(colaPadre(u.nombre, u.comment, c.targets, lim, parent))
+            })
+            // Heredados con nivel de plan (cambio entre un padre y grupos): se escriben con sus sesiones y la
+            // velocidad de §13 sobre ellas mientras quepan; si no, quedan como están. Se borran solos cuando
+            // ya no les cuelga ninguna sesión (reconexión natural).
+            for (const n of heredados) {
+                const p = padrePlanDeNombre(n)!
+                const comment = commentPadre(id, p.grupo)
+                const sesiones = dinamicas.get(n) ?? []
+                const targets = targetPadre([], sesiones)
+                const lim = limitesPadreSuma(vel, leidos.get(n) ?? SIN_HIJOS)
+                // El perfil de un grupo heredado se conserva mientras tenga sesiones (como en §4).
+                if (p.grupo) conservar.push(`/ppp/profile|${claveTexto({ comment })}`)
+                if (excedeTarget(targets)) {
+                    avisos.push(
+                        `plan ${id}: ${sesiones.length} sesiones siguen bajo ${n} hasta reconectar; su target no cabe ` +
+                            `en ${MAX_ELEMENTOS_TARGET} elementos y el router conserva esa cola como está`,
+                    )
+                    conservarPadre(comment, false)
+                    continue
+                }
+                avisos.push(`plan ${id}: ${sesiones.length} sesiones siguen bajo ${n} hasta reconectar`)
+                if (parent === NOMBRE_PADRE_ROUTER) {
+                    sumarAlRouter([], lim.limit_at_kbps, sesiones)
+                    delRouter.estaticos = sumarHijos(
+                        delRouter.estaticos,
+                        hijo(lim.max_limit_kbps, null, lim.limit_at_kbps),
+                    )
+                }
+                colasPlan.push(colaPadre(n, comment, targets, lim, parent))
             }
         }
 
-        // Perfil PPP del plan (sin RADIUS los arma `perfilesLocales`, con su variante limitada).
-        if (plan.perfil && router.modo_seguridad !== 'api') {
+        // Perfil PPP del plan (sin RADIUS los arma `perfilesLocales`, con su variante limitada). Con el padre
+        // partido, uno por grupo (`plan-<id>-g<k>`, `parent-queue` = su grupo) y `plan-<id>` apuntando al
+        // grupo de respaldo.
+        if (plan.perfil && router.modo_seguridad !== 'api' && !conservaUnico) {
             const ep = plan.perfil
             const vp = velocidadConExtras(plan.velocidad, ep.extras)
             const padre = padreCliente(ep, id, vp.reuso)
             const tipo = nombreTipoHoja(ep.tipo_cola)
+            const conGrupos = grupos.length > 0 && padre === nombre
+            const respaldo = conGrupos ? grupoDeRespaldo(plan) : null
             // Servidores PPPoE con gateways distintos (red_acceso.ts, «Perfiles por servidor»): una
-            // variante `plan-<id>-s<srv>` por servidor del plan, con su local-address; mismo padre.
+            // variante `plan-<id>[-g<k>]-s<srv>` por servidor del plan, con su local-address; mismo padre.
             const servidores = router.servidores_pppoe ?? []
             const porServidor = perfilesPorServidor(servidores)
             const variantes = porServidor
@@ -898,53 +1102,97 @@ function estadoSimple(
             const la = localAddressPerfil(id, redesDelPlan(router, plan), 'radius')
             if (la.aviso && variantes.length === 0) avisos.push(la.aviso)
             const local = conLocalAddress(la)
-            const velocidadPerfil: Propiedades = {
-                ...(padre !== 'none' ? { 'parent-queue': padre } : {}),
+            const velocidadPerfil = (padreCola: string): Propiedades => ({
+                ...(padreCola !== 'none' ? { 'parent-queue': padreCola } : {}),
                 ...(tipo ? { 'queue-type': tipo } : {}),
                 ...(ep.aplicacion === 'perfil_ppp' ? { 'rate-limit': rateLimitServicio(vp, 'activo') } : {}),
-            }
-            const propiedadesPerfil = {
-                ...base,
-                ...local.propiedades,
-                name: nombrePerfil(id),
-                ...velocidadPerfil,
-            }
-            perfiles.push({
-                ruta: '/ppp/profile',
-                clave: { comment: commentPlan(id) },
-                quitar: quitarDePerfil(propiedadesPerfil, local.quitar),
-                propiedades: propiedadesPerfil,
             })
-            for (const v of variantes) {
-                const propiedadesVariante = {
+            const perfilesDe = (
+                grupo: number | null,
+                padreCola: string,
+                comment: string,
+                sufijoComment: (srv: number) => string,
+            ) => {
+                const propiedadesPerfil = {
                     ...base,
-                    'local-address': v.gateway,
-                    name: nombrePerfilPlanServidor(id, v.srv),
-                    ...velocidadPerfil,
+                    ...local.propiedades,
+                    name: nombrePerfil(id, grupo),
+                    ...velocidadPerfil(padreCola),
                 }
                 perfiles.push({
                     ruta: '/ppp/profile',
-                    clave: { comment: commentPerfilPlanServidor(id, v.srv) },
-                    quitar: quitarDePerfil(propiedadesVariante),
-                    propiedades: propiedadesVariante,
+                    clave: { comment },
+                    quitar: quitarDePerfil(propiedadesPerfil, local.quitar),
+                    propiedades: propiedadesPerfil,
                 })
+                for (const v of variantes) {
+                    const propiedadesVariante = {
+                        ...base,
+                        'local-address': v.gateway,
+                        name: grupo
+                            ? `${nombrePerfil(id, grupo)}-s${v.srv}`
+                            : nombrePerfilPlanServidor(id, v.srv),
+                        ...velocidadPerfil(padreCola),
+                    }
+                    perfiles.push({
+                        ruta: '/ppp/profile',
+                        clave: { comment: sufijoComment(v.srv) },
+                        quitar: quitarDePerfil(propiedadesVariante),
+                        propiedades: propiedadesVariante,
+                    })
+                }
+            }
+            perfilesDe(null, respaldo ? nombrePadreGrupo(id, respaldo) : padre, commentPlan(id), (srv) =>
+                commentPerfilPlanServidor(id, srv),
+            )
+            if (conGrupos) {
+                for (const k of grupos) {
+                    if (gruposConservados.has(k)) continue
+                    perfilesDe(
+                        k,
+                        nombrePadreGrupo(id, k),
+                        commentGrupo(id, k),
+                        (srv) => `${commentGrupo(id, k)}:s${srv}`,
+                    )
+                }
             }
         }
     }
 
     // Planes sin servicios en el router pero con sesiones colgando del padre: se conserva tal cual.
-    for (const id of conDinamicas) {
+    for (const [id, nombres] of conDinamicas) {
         if (porId.has(id)) continue
-        avisos.push(`plan ${id}: sin servicios en el router pero con sesiones bajo ${nombrePadre(id)}`)
-        conservarPadrePlan(id)
-        delRouter.sesiones.push(...(dinamicas.get(nombrePadre(id)) ?? []))
+        for (const n of nombres) {
+            avisos.push(`plan ${id}: sin servicios en el router pero con sesiones bajo ${n}`)
+            conservarPadre(commentPadre(id, padrePlanDeNombre(n)!.grupo), true)
+            delRouter.sesiones.push(...(dinamicas.get(n) ?? []))
+        }
     }
 
     // Padre del router (techo del enlace).
     const colasRouter: ObjetoVelocidad[] = []
     const dinRouter = dinamicas.get(NOMBRE_PADRE_ROUTER) ?? []
     if (delRouter.hay || dinRouter.length > 0) {
-        const targets = targetPadre(delRouter.targets, [...delRouter.sesiones, ...dinRouter])
+        const sesionesRouter = [...delRouter.sesiones, ...dinRouter]
+        let targets = targetPadre(delRouter.targets, sesionesRouter)
+        if (excedeTarget(targets)) {
+            // El techo del router no se parte: si sus redes cubren a sus hijas, el target son las redes.
+            const amplio = targetRouterAmplio(router, [
+                ...delRouter.targets,
+                ...sesionesRouter.flatMap((h) => [
+                    ...h.v4,
+                    ...h.v6,
+                    ...(h.sin_direcciones ? h.interfaces : []),
+                ]),
+            ])
+            if (amplio) {
+                avisos.push(
+                    `${NOMBRE_PADRE_ROUTER}: sus hijas no caben en ${MAX_ELEMENTOS_TARGET} elementos (${targets.length}); ` +
+                        'su target son las redes de clientes del router',
+                )
+                targets = amplio
+            }
+        }
         const techo = { subida: router.capacidad_subida_kbps, bajada: router.capacidad_bajada_kbps }
         const hijosRouter = sumarHijos(
             delRouter.estaticos,
@@ -960,7 +1208,7 @@ function estadoSimple(
             errores.push({
                 plan_id: null,
                 regla: 'target_maximo',
-                detalle: detalleTargetMaximo('', NOMBRE_PADRE_ROUTER, targets.length),
+                detalle: detalleTargetMaximo('', NOMBRE_PADRE_ROUTER, targets.length, REMEDIO_ROUTER),
             })
             conservar.push(`/queue/simple|${claveTexto({ comment: COMMENT_PADRE_ROUTER })}`)
         } else if (sobre.length > 0) {
@@ -1004,6 +1252,32 @@ function estadoSimple(
         avisos,
         conservar,
         errores,
+    }
+}
+
+/** Cola padre de un plan o de un grupo (§13: sin ráfaga propia). */
+function colaPadre(
+    nombre: string,
+    comment: string,
+    targets: readonly string[],
+    limites: LimitesPadre,
+    parent: string,
+): ObjetoVelocidad {
+    return {
+        ruta: '/queue/simple',
+        clave: { comment },
+        propiedades: {
+            name: nombre,
+            target: targets.length > 0 ? targets.join(',') : TARGET_SIN_HIJAS,
+            'max-limit': limites.max_limit,
+            'limit-at': limites.limit_at,
+            priority: dobles(limites.prioridad),
+            'burst-limit': '0/0',
+            'burst-threshold': '0/0',
+            'burst-time': '0s/0s',
+            parent,
+            disabled: 'no',
+        },
     }
 }
 
@@ -1237,7 +1511,7 @@ function profundidad(objeto: ObjetoRouterOS): number {
     // Hojas de QoS antes que el nodo del plan del que cuelgan.
     if (/:qos:\d+$/.test(comment)) return -1
     if (comment === COMMENT_PADRE_ROUTER || comment.startsWith(PREFIJO_COMMENT_GLOBAL)) return 2
-    if (/^argosisp:plan:\d+$/.test(comment)) return 1
+    if (/^argosisp:plan:\d+(?::g\d+)?$/.test(comment)) return 1
     return 0
 }
 

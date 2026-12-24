@@ -30,6 +30,7 @@ import {
     urlCorteConCodigo,
 } from '#network/routeros/corte_router'
 import { estadoVelocidadRouter, gatewaysDeRedes } from '#network/routeros/velocidad_router'
+import { sincronizarGruposPadre, type CambioGrupo } from '#network/routeros/grupos_padre'
 import { aplicarRedAcceso } from '#network/routeros/aplicar_red_acceso'
 import { redAccesoDeRouter } from '#network/routeros/consultas_red_acceso'
 import { guardarLecturaColas } from '#network/routeros/metricas'
@@ -113,6 +114,8 @@ export interface ResultadoReconciliar {
      * salió bien. Si el router no responde, va en `error` (falla general).
      */
     errores: ErrorOperacion[]
+    /** Servicios que cambiaron de grupo del padre del plan (§14.3); vacío si nada cambió */
+    grupos_padre?: CambioGrupo[]
 }
 
 /**
@@ -149,6 +152,7 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
             salida.error_portal !== null ||
             salida.errores_secrets.length > 0 ||
             salida.errores.length > 0 ||
+            (salida.grupos_padre?.length ?? 0) > 0 ||
             // el router de una demo omitido queda auditado, salvo la pasada periódica (cada pocos minutos)
             (salida.motivo_omitido !== undefined && salida.motivo !== 'periodico')
         )
@@ -272,6 +276,11 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
             return salida
         }
         const todos = await serviciosVigentesDeRouter(input.router_id, t.trx)
+        // Padre del plan partido en grupos (control-velocidad.md §14.3): antes del estado deseado, dentro del
+        // lock del router. Deja `grupo_padre` en cada servicio y reescribe la caché AAA de los que cambian.
+        const grupos = await sincronizarGruposPadre(t, input.router_id, todos)
+        salida.grupos_padre = grupos.cambios
+        salida.avisos.push(...grupos.avisos)
         // Corte por código (`contratos/corte-identificacion.md`): código de cada suspendido (los que se
         // suspendieron antes de pasar el router a `codigo` reciben el suyo aquí) y la URL de su regla.
         const modoCodigo = router.con_credenciales && router.red.corte_identificacion === 'codigo'

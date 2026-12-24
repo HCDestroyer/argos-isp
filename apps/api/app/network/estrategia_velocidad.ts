@@ -303,13 +303,44 @@ export function nombrePadrePlan(planId: number): string {
 }
 
 /**
- * Padre de lo que limita a un cliente en la familia de colas simples (cola WISP, cola `-pcq` del plan
- * o `parent-queue` del perfil PPP): el del plan, el del router o `none`.
+ * `name` de la cola padre del grupo `grupo` del plan (`contratos/control-velocidad.md` §14.3): el padre
+ * de un plan que no cabe en los 128 elementos del `target` se parte en `argosisp-plan-<id>-g<k>`.
  */
-export function padreCliente(e: Estrategia, planId: number, reuso: number): string {
-    if (conNivelPlan(e, reuso)) return nombrePadrePlan(planId)
+export function nombrePadreGrupo(planId: number, grupo: number): string {
+    return `${nombrePadrePlan(planId)}-g${grupo}`
+}
+
+/** `argosisp-plan-<id>` o `argosisp-plan-<id>-g<k>` → plan y grupo (null = un solo padre); null si no es. */
+export function padrePlanDeNombre(nombre: string): { plan_id: number; grupo: number | null } | null {
+    const m = /^argosisp-plan-(\d+)(?:-g(\d+))?$/.exec(nombre)
+    if (!m) return null
+    return { plan_id: Number(m[1]), grupo: m[2] === undefined ? null : Number(m[2]) }
+}
+
+/**
+ * Padre de lo que limita a un cliente en la familia de colas simples (cola WISP, cola `-pcq` del plan
+ * o `parent-queue` del perfil PPP): el del plan (o el de su grupo, si el padre del plan está partido y
+ * el servicio tiene grupo, §14.3), el del router o `none`.
+ */
+export function padreCliente(e: Estrategia, planId: number, reuso: number, grupo?: number | null): string {
+    if (conNivelPlan(e, reuso)) return grupo ? nombrePadreGrupo(planId, grupo) : nombrePadrePlan(planId)
     if (conNivelRouter(e)) return NOMBRE_PADRE_ROUTER
     return 'none'
+}
+
+/**
+ * Grupo del padre que vale para la estrategia: el guardado solo si la estrategia cuelga al cliente del
+ * padre del plan (`conNivelPlan` en colas simples); si no, null (un grupo viejo todavía no borrado no
+ * cambia nada).
+ */
+export function grupoEfectivo(e: Estrategia, reuso: number, grupo: number | null | undefined): number | null {
+    if (!grupo || familia(e.aplicacion) !== 'simple' || !conNivelPlan(e, reuso)) return null
+    return grupo
+}
+
+/** Perfil PPP del plan (`plan-<id>`) o de su grupo (`plan-<id>-g<k>`, §14.3). */
+export function nombrePerfilPlan(planId: number, grupo?: number | null): string {
+    return grupo ? `plan-${planId}-g${grupo}` : `plan-${planId}`
 }
 
 /** Nombre del tipo de cola de una hoja (`default` no se escribe: lo pone RouterOS). */
@@ -369,8 +400,12 @@ export function velocidadAaa(
     planId: number,
     reuso: number,
     profilePpp: string | null,
+    grupo: number | null = null,
 ): VelocidadAaa {
-    const perfil = necesitaPerfil(e, planId, reuso) ? `plan-${planId}` : profilePpp
+    // Padre partido en grupos (§14.3): el perfil del grupo del servicio (`plan-<id>-g<k>`).
+    const perfil = necesitaPerfil(e, planId, reuso)
+        ? nombrePerfilPlan(planId, grupoEfectivo(e, reuso, grupo))
+        : profilePpp
     switch (e.aplicacion) {
         case 'perfil_ppp':
             return { aplicacion: e.aplicacion, grupo: perfil, rate_limit: false, rate_limit_limitado: true }

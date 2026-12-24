@@ -5,7 +5,8 @@
  * should have no more than 128 elements`, visto en un router real el 23 dic 2026 al reconciliar un padre de
  * plan con más de 128 hijas). Nada de lo que arma ArgosIsp puede mandar más: quien construye un `target`
  * pasa por `agregarTarget` y, si aun así excede `MAX_ELEMENTOS_TARGET`, decide qué hacer (el padre de un
- * plan no se escribe y queda la regla de oro `target_maximo`; el bypass del portal, que solo toma paquetes
+ * plan se parte en grupos (`grupos_padre.ts`; queda `target_maximo` para lo que partir no resuelve); el
+ * padre del router se ensancha a las redes del router si las cubren; el bypass del portal, que solo toma paquetes
  * marcados, se ensancha). El RouterOS falso (`falso.ts`) rechaza igual que el real.
  *
  * Agregado exacto: las direcciones (IPv4 e IPv6 por separado) se colapsan en el mínimo de prefijos CIDR que
@@ -199,4 +200,21 @@ export function excedeTarget(target: readonly string[]): boolean {
 /** Elementos de un `target` tal como lo manda la API REST (`a,b,c`). */
 export function elementosTarget(valor: string | undefined): string[] {
     return (valor ?? '').split(',').filter((t) => t.trim() !== '')
+}
+
+/**
+ * Elementos de `elementos` que no caen dentro de ninguna de `redes` (misma familia, prefijo contenido).
+ * Una interfaz nunca cae en una red: se devuelve siempre. Para el `target` amplio del padre del router
+ * (`targetRouterAmplio`, `contratos/control-velocidad.md` §14.3).
+ */
+export function fueraDeRedes(redes: readonly string[], elementos: readonly string[]): string[] {
+    const prefijos = redes.map((r, i) => parsear(r, i)).filter((p): p is Prefijo => p !== null)
+    return elementos.filter((t) => {
+        const p = parsear(t, 0)
+        if (!p) return true
+        const bits = p.v6 ? BITS.v6 : BITS.v4
+        return !prefijos.some(
+            (r) => r.v6 === p.v6 && r.largo <= p.largo && (p.red & mascara(r.largo, bits)) === r.red,
+        )
+    })
 }

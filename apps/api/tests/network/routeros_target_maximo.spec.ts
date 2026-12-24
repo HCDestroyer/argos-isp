@@ -17,6 +17,7 @@ import ReconciliarRouterOS from '#network/routeros/actions/reconciliar_router'
 import { bitacoraRed, type OpcionesDispatcher } from '#network/routeros/dispatcher'
 import {
     commentColaPcq,
+    commentGrupo,
     commentPlan,
     nombreColaPcq,
     nombrePadre,
@@ -30,8 +31,9 @@ import type { Estrategia, EstrategiasRouter } from '#network/estrategia_velocida
 /**
  * Tope de 128 elementos en el `target` de una cola simple (bug del 23 dic 2026 en un router real:
  * `PATCH /queue/simple · Bad Request: value of target should have no more than 128 elements`). El padre
- * del plan y el del router agregan el `target` de sus hijas de forma exacta; si aun así pasa del tope, no
- * se escribe (regla de oro `target_maximo`) y nunca llega al router un `target` de más de 128.
+ * del plan y el del router agregan el `target` de sus hijas de forma exacta; si aun así pasa del tope, el
+ * padre del plan se parte en grupos (§14.3, `routeros_padre_grupos.spec.ts`) y lo que partir no resuelve
+ * no se escribe (regla de oro `target_maximo`): nunca llega al router un `target` de más de 128.
  */
 
 const OPCIONES: OpcionesDispatcher = {
@@ -502,7 +504,7 @@ test.group('target de colas simples · tope de 128 en el router', (group) => {
         assert.equal(falso.escrituras.length, antes)
     })
 
-    test('IPv6 dispersos: con pocas sesiones, IPv4 agregada + interfaz; con más de 128, target_maximo', async ({
+    test('IPv6 dispersos: con pocas sesiones, IPv4 agregada + interfaz; con más de 128, el padre se parte en grupos', async ({
         client,
         assert,
     }) => {
@@ -575,9 +577,13 @@ test.group('target de colas simples · tope de 128 en el router', (group) => {
         }
         r = await reconciliar()
         assert.isEmpty(r.errores)
-        assert.lengthOf(r.errores_velocidad, 1)
-        assert.match(r.errores_velocidad[0]!, /target de argosisp-plan-\d+ tendría \d+ elementos/)
+        // Desde el 24 dic (§14.3) el padre se parte en grupos: ninguna regla de oro. Las 300 sesiones ya
+        // conectadas siguen bajo el padre único (no cabe: el router lo conserva como está) hasta reconectar.
+        assert.isEmpty(r.errores_velocidad)
+        assert.isTrue(r.avisos.some((a) => a.includes('se parte en 3 grupos')))
+        assert.isTrue(r.avisos.some((a) => a.includes(`300 sesiones siguen bajo ${nombrePadre(p)}`)))
         assert.deepEqual(cola(commentPlan(p)), antes)
+        for (const k of [1, 2, 3]) assert.isDefined(cola(commentGrupo(p, k)))
         sinTargetsGrandes(assert)
     })
 

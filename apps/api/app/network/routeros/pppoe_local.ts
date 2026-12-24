@@ -3,7 +3,10 @@ import { mensajeErrorSeguro } from '#shared/error_seguro'
 import type { ModoSeguridad } from '#network/modo_seguridad'
 import { rateLimitServicio } from '#network/velocidad'
 import {
+    conNivelPlan,
     familia,
+    grupoEfectivo,
+    nombrePadreGrupo,
     nombreTipoHoja,
     padreCliente,
     velocidadConExtras,
@@ -24,8 +27,11 @@ import {
 } from '#network/routeros/estado_deseado'
 import {
     claveTexto,
+    commentPadre,
     commentPlan,
     conLocalAddress,
+    gruposDelPlan,
+    grupoDeRespaldo,
     listaPlan,
     nombrePerfil,
     quitarDePerfil,
@@ -46,12 +52,23 @@ import {
 export type { ModoSeguridad }
 
 /** Perfil limitado del plan: `plan-<id>-limitado`. */
-export function nombrePerfilLimitado(planId: number): string {
-    return `${nombrePerfil(planId)}-limitado`
+export function nombrePerfilLimitado(planId: number, grupo: number | null = null): string {
+    return `${nombrePerfil(planId, grupo)}-limitado`
 }
 
-export function commentPerfilLimitado(planId: number): string {
-    return `${commentPlan(planId)}:limitado`
+export function commentPerfilLimitado(planId: number, grupo: number | null = null): string {
+    return `${commentPadre(planId, grupo)}:limitado`
+}
+
+/**
+ * ¿Dos perfiles del mismo plan y estado que solo difieren en el grupo del padre (§14.3)?
+ * (`plan-3` ↔ `plan-3-g2`, `plan-3-g1-limitado` ↔ `plan-3-g4-limitado`). Un cambio así no quita la sesión:
+ * el padre nuevo rige desde la próxima reconexión natural.
+ */
+export function soloCambiaGrupo(a: string | undefined, b: string | undefined): boolean {
+    if (!a || !b || a === b) return false
+    const sinGrupo = (x: string) => x.replace(/^(plan-\d+)-g\d+(?=-limitado$|$)/, '$1')
+    return /^plan-\d+/.test(a) && sinGrupo(a) === sinGrupo(b)
 }
 
 /**
@@ -127,9 +144,29 @@ export function perfilesLocales(
         // Con colas simples la velocidad es de la cola estática del servicio: un solo perfil, sin
         // rate-limit ni padre (cambiar de activo a limitado no cambia el perfil ni reconecta).
         const estados = e.aplicacion === 'cola_simple' ? [false] : [false, true]
-        for (const limitado of estados) {
-            const nombre = limitado ? nombrePerfilLimitado(id) : nombrePerfil(id)
-            const comment = limitado ? commentPerfilLimitado(id) : commentPlan(id)
+        // Padre partido en grupos (§14.3): con `perfil_ppp` y nivel de plan, un par de perfiles por grupo
+        // (`plan-<id>-g<k>[-limitado]`, `parent-queue` = su grupo); `plan-<id>[-limitado]` apunta al de
+        // respaldo. Con `cola_simple` el padre lo pone la cola estática, no el perfil.
+        const vPlan = velocidadConExtras(plan.velocidad, e.extras)
+        const conGrupos =
+            familia(e.aplicacion) === 'simple' &&
+            e.aplicacion !== 'cola_simple' &&
+            conNivelPlan(e, vPlan.reuso) &&
+            gruposDelPlan(plan).length > 0
+        const unidades: Array<number | null> = conGrupos ? [null, ...gruposDelPlan(plan)] : [null]
+        const respaldo = conGrupos ? grupoDeRespaldo(plan) : null
+        for (const [limitado, grupo] of estados.flatMap((l) => unidades.map((g) => [l, g] as const))) {
+            if (
+                grupo &&
+                conservados.has(`/queue/simple|${claveTexto({ comment: commentPadre(id, grupo) })}`)
+            ) {
+                conservar.push(
+                    `/ppp/profile|${claveTexto({ comment: limitado ? commentPerfilLimitado(id, grupo) : commentPadre(id, grupo) })}`,
+                )
+                continue
+            }
+            const nombre = limitado ? nombrePerfilLimitado(id, grupo) : nombrePerfil(id, grupo)
+            const comment = limitado ? commentPerfilLimitado(id, grupo) : commentPadre(id, grupo)
             let propiedades: Propiedades
             if (e.aplicacion === 'cola_simple') {
                 propiedades = { ...comun, name: nombre }
@@ -139,7 +176,9 @@ export function perfilesLocales(
                 propiedades = { ...comun, name: nombre, 'address-list': listaPlan(id, limitado) }
             } else {
                 const vp = velocidadConExtras(plan.velocidad, e.extras)
-                const padre = padreCliente(e, id, vp.reuso)
+                const padre = conGrupos
+                    ? nombrePadreGrupo(id, grupo ?? respaldo!)
+                    : padreCliente(e, id, vp.reuso)
                 const tipo = nombreTipoHoja(e.tipo_cola)
                 propiedades = {
                     ...comun,
@@ -196,12 +235,16 @@ export function secretDeseado(
 ): SecretDeseado {
     // Con `cola_simple` el limitado no cambia de perfil: lo limita la cola estática del servicio.
     const colas = servicio.estrategia.aplicacion === 'cola_simple'
+    // Padre partido en grupos (§14.3): el perfil del grupo del servicio (no con `cola_simple`).
+    const grupo = colas
+        ? null
+        : grupoEfectivo(servicio.estrategia, servicio.velocidad.reuso, servicio.grupo_padre)
     const perfil =
         servicio.estado === 'suspendido'
             ? (suspendido.perfil ?? 'suspendido')
             : servicio.estado === 'limitado' && !colas
-              ? nombrePerfilLimitado(servicio.plan_id)
-              : nombrePerfil(servicio.plan_id)
+              ? nombrePerfilLimitado(servicio.plan_id, grupo)
+              : nombrePerfil(servicio.plan_id, grupo)
     const la = localAddressSecret(
         servicio.servicio_id,
         servicio.local_address,
@@ -407,9 +450,11 @@ export async function asegurarSecret(
     cambios.push({ ruta: '/ppp/secret', comment, accion: 'actualizado' })
     // Credenciales nuevas: se corta la sesión (la del usuario viejo y, si ya entró, la del nuevo) para
     // que reconecte con ellas; si no, solo con lo que el router toma al conectar.
-    const cortar = opciones.credenciales
-        ? 'password' in dif || 'name' in dif
-        : Object.keys(dif).some((k) => AL_CONECTAR.includes(k))
+    // Un cambio de perfil que solo mueve al servicio de grupo del padre (§14.3) no corta la sesión.
+    const alConectar = Object.keys(dif).filter(
+        (k) => AL_CONECTAR.includes(k) && !(k === 'profile' && soloCambiaGrupo(actual.profile, dif.profile)),
+    )
+    const cortar = opciones.credenciales ? 'password' in dif || 'name' in dif : alConectar.length > 0
     if (desconectar && cortar) {
         const nombres = opciones.credenciales
             ? [actual.name ?? '', deseado.propiedades.name ?? '']
