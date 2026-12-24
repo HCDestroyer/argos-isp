@@ -565,3 +565,17 @@ bloquea la versión. Prueba: `tests/integraciones/iris_contrato_0150.spec.ts`.
 - `CONTRATO_IRIS` no cambia: el parche es aditivo y la presencia de `ruta` ya dice que Iris lo soporta.
 - Pruebas: `tests/core/iris.spec.ts` («Abrir en Iris una plantilla de WhatsApp») y
   `tests/notify/plantillas_whatsapp_iris.spec.ts` («ruta (0.16.1, A58)»).
+
+## Contrato 0.18.0: Iris relee sus empresas (§2.5, §15, A6)
+
+- **Lectura** `GET /integraciones/iris/empresas` (`empresas_iris.ts`): solo el `atk_` del usuario técnico Iris
+  (`esTokenIris`); una sesión del panel, aunque sea admin, u otro token: `403 prohibido`. Sin cabeceras
+  `X-Iris-*`. Responde `{ data: [{ id, nombre, nit, activa, es_demo }] }` sin paginar y en orden de id: las
+  empresas del alcance (con `alcance_global`, todas), **inactivas incluidas** con `activa: false` para que
+  Iris las retire. Misma forma que `empresas[]` del canje (`EmpresaDelAlcance`) más `activa` y `es_demo`.
+  Solo lectura: no audita ni emite eventos.
+- `CONTRATO_IRIS` no cambia (sigue en `0.15.0`): anunciar `0.18.0` diría que Argos cumple la 0.15.1
+  (`POST /servicios/:id/cambiar-tipo`, `aviso.bloqueado`, motivo `baja`, `contactos_registrados`), que
+  todavía no está. Iris detecta la ruta por su respuesta (un `404` = Argos sin ella), no por la versión.
+- `es_demo` en `empresas[]` del canje (§1.3) sigue pendiente.
+- Pruebas: `tests/integraciones/iris_empresas_0180.spec.ts`.
