@@ -1,8 +1,8 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { NoEncontrado, ReglaNegocio, ValidacionFallida } from '#shared/errores'
-import { CAMPOS_CLIENTE_ACTUALIZADO, type CatalogoEventos } from '#shared/eventos'
+import { CAMPOS_CLIENTE_ACTUALIZADO, CAMPO_CONTACTOS_REGISTRADOS, type CatalogoEventos } from '#shared/eventos'
 import { verificarVersion } from '#shared/version'
-import { verCliente } from '#core/consultas/clientes'
+import { cambianContactosRegistrados, verCliente } from '#core/consultas/clientes'
 import { verServicio, type ServicioVista } from '#core/consultas/servicios'
 import { telefonoParaGuardar } from '#core/telefonos'
 import { validarDocumentoFiscal, type TipoDocumentoFiscal } from '#core/nit_cui'
@@ -198,7 +198,10 @@ export default class CompletarDatosServicio extends DomainAction<EntradaCompleta
                 })
             const despues = await verCliente(clienteId, t.trx)
             await t.registrarCambios({ tipo: 'cliente', id: clienteId }, antes, despues)
-            const campos = CAMPOS_CLIENTE_ACTUALIZADO.filter((c) => antes[c] !== despues[c])
+            const campos: CatalogoEventos['cliente.actualizado']['campos'] = CAMPOS_CLIENTE_ACTUALIZADO.filter(
+                (c) => antes[c] !== despues[c],
+            )
+            if (cambianContactosRegistrados(antes, despues)) campos.push(CAMPO_CONTACTOS_REGISTRADOS)
             if (campos.length > 0) await t.emit('cliente.actualizado', { cliente_id: clienteId, campos })
         }
 

@@ -407,6 +407,12 @@ export const Cliente = definirEsquema(
                     'Códigos para referir clientes, uno por empresa en la que tiene servicio (se crean solos ' +
                     'con el primer servicio en cada empresa)',
             },
+            contactos_registrados: {
+                ...objeto({ telefono: booleano, movil: booleano, email: booleano }),
+                description:
+                    'Contrato Iris 0.15.1 (A57, §7.5): qué datos de contacto cuentan como registrados. `true` si el ' +
+                    'dato tiene valor y no llegó sin confirmar desde Iris (A43, A39); vacío, `false`. Nunca el valor',
+            },
             externo: {
                 ...nulable(
                     objeto({
@@ -462,8 +468,10 @@ export const Cliente = definirEsquema(
         // `referencia` (Iris 0.5.0): la API siempre la envía; opcional en el esquema hasta que las
         // fixtures del panel la traigan (pedido a A4 en `a1.md`). `coincide_en` solo sale con `telefono`.
         // Lo de la búsqueda avanzada solo sale en la lista (no en `GET /clientes/:id`).
+        // `contactos_registrados` (Iris 0.15.1): la API siempre lo envía; opcional para las fixtures del panel
         [
             'referencia',
+            'contactos_registrados',
             'coincide_en',
             'duplicado',
             'coincidencias',

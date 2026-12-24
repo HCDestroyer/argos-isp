@@ -1,8 +1,8 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { actualizarConVersion, verificarVersion } from '#shared/version'
 import { columnasCliente, type DatosCliente, type DocumentoAnterior } from '#core/actions/crear_cliente'
-import { verCliente, type ClienteVista } from '#core/consultas/clientes'
-import { CAMPOS_CLIENTE_ACTUALIZADO } from '#shared/eventos'
+import { cambianContactosRegistrados, verCliente, type ClienteVista } from '#core/consultas/clientes'
+import { CAMPOS_CLIENTE_ACTUALIZADO, CAMPO_CONTACTOS_REGISTRADOS, type CatalogoEventos } from '#shared/eventos'
 import { numerosPersona, revalidarVinculos } from '#core/contactos'
 
 export interface EntradaEditarCliente extends DatosCliente {
@@ -57,7 +57,11 @@ export default class EditarCliente extends DomainAction<EntradaEditarCliente, Cl
         // Iris 0.14.1: un NIT que cambia deja de estar verificado (trigger `core.borrar_nit_verificado`);
         // `nit_verificado_en` y `nit_verificado_por` vienen en la vista, así que el diff los registra
         await t.registrarCambios({ tipo: 'cliente', id }, antes, despues)
-        const campos = CAMPOS_CLIENTE_ACTUALIZADO.filter((campo) => antes[campo] !== despues[campo])
+        const campos: CatalogoEventos['cliente.actualizado']['campos'] = CAMPOS_CLIENTE_ACTUALIZADO.filter(
+            (campo) => antes[campo] !== despues[campo],
+        )
+        // Iris 0.15.1 (A57): un número que escribe el personal de Argos pasa a registrado
+        if (cambianContactosRegistrados(antes, despues)) campos.push(CAMPO_CONTACTOS_REGISTRADOS)
         if (campos.length > 0) await t.emit('cliente.actualizado', { cliente_id: id, campos })
         // §3.8 (ajuste am): los vínculos de contactos de otros clientes que eran esta persona por su número
         if (cambiaNumero.length > 0 && numerosAntes) {
