@@ -22,12 +22,14 @@ import CrearBloqueIpv6 from '#network/actions/crear_bloque_ipv6'
 import CrearPoolIpv6 from '#network/actions/crear_pool_ipv6'
 import CrearOlt from '#network/actions/crear_olt'
 import CrearPuertoPon from '#network/actions/crear_puerto_pon'
+import CrearAntena from '#network/actions/crear_antena'
 import CrearPlan from '#network/actions/crear_plan'
 import ImplementarPlan from '#network/actions/implementar_plan'
 import CrearBodega from '#inventario/actions/crear_bodega'
 import CrearProducto from '#inventario/actions/crear_producto'
 import { entidadPorExterno } from '#core/ids_externos'
-import { LOCALIDADES, LOCALIDADES_SEGUNDA, nitConVerificador } from '#operacion/demo/datos_gt'
+import { LOCALIDADES, LOCALIDADES_SEGUNDA } from '#operacion/demo/datos_gt'
+import { TELEFONOS_EMPRESAS_DEMO, correoDemo, nitDemo, telefonoDemo } from '#operacion/demo/ficticios'
 import { PLANES, PLANTILLAS, type RouterDemo } from '#operacion/demo/plan'
 import { ctxSistema, type ClaveEmpresa, type EstadoDemo, type Progreso } from '#operacion/demo/contexto'
 
@@ -50,24 +52,25 @@ async function idDe(alta: Promise<{ id: number | string }>): Promise<number> {
 
 const EMPRESAS = {
     principal: {
-        nit: nitConVerificador(9_451_237),
+        // NIT, teléfono y correo de demostración (`ficticios.ts`): no son de ninguna empresa real
+        nit: nitDemo(900_000_001),
         razon_social: 'Conecta Altiplano, Sociedad Anónima',
         nombre_comercial: 'Conecta Altiplano',
         direccion_fiscal: '7a. avenida 12-45 zona 4 de Mixco, Guatemala',
         municipio: 'Mixco',
         departamento: 'Guatemala',
-        telefono: '2429-5000',
-        correo: 'facturacion@conecta-altiplano.ejemplo.gt',
+        telefono: telefonoDemo(TELEFONOS_EMPRESAS_DEMO.principal),
+        correo: correoDemo('facturacion.conecta-altiplano'),
     },
     segunda: {
-        nit: nitConVerificador(8_812_346),
+        nit: nitDemo(900_000_002),
         razon_social: 'Señal Verapaz, Sociedad Anónima',
         nombre_comercial: 'Señal Verapaz',
         direccion_fiscal: '1a. calle 4-18 zona 1, Cobán, Alta Verapaz',
         municipio: 'Cobán',
         departamento: 'Alta Verapaz',
-        telefono: '7951-2200',
-        correo: 'cobros@senal-verapaz.ejemplo.gt',
+        telefono: telefonoDemo(TELEFONOS_EMPRESAS_DEMO.segunda),
+        correo: correoDemo('cobros.senal-verapaz'),
     },
 } as const
 
@@ -82,7 +85,7 @@ function datosEmpresa(e: EstadoDemo, clave: ClaveEmpresa) {
     for (const c of e.mundo.sufijo) h = (h * 31 + c.charCodeAt(0)) % 900_000
     return {
         ...base,
-        nit: nitConVerificador((clave === 'principal' ? 7_000_000 : 6_000_000) + h),
+        nit: nitDemo((clave === 'principal' ? 910_000_000 : 920_000_000) + h),
         razon_social: `${base.razon_social}${e.mundo.sufijo}`,
         nombre_comercial: `${base.nombre_comercial}${e.mundo.sufijo}`,
     }
@@ -298,7 +301,7 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
             await usuario(
                 e,
                 `Tesorería ${clave === 'principal' ? 'Conecta' : 'Verapaz'}`,
-                `tesoreria.${clave}${etiquetaCorreo(e)}@demo.ejemplo.gt`,
+                correoDemo(`tesoreria.${clave}${etiquetaCorreo(e)}`),
                 'contabilidad',
             ),
         )
@@ -308,13 +311,9 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                 .normalize('NFD')
                 .replace(/[^a-z ]/g, '')
                 .replace(/ /g, '.')
-            const cajeroId = await usuario(
-                e,
-                c.cajero,
-                `${slug}${etiquetaCorreo(e)}@demo.ejemplo.gt`,
-                'cajero',
-                [eligeFactura],
-            )
+            const cajeroId = await usuario(e, c.cajero, correoDemo(`${slug}${etiquetaCorreo(e)}`), 'cajero', [
+                eligeFactura,
+            ])
             const existente = (await db
                 .from('ledger.cajas')
                 .where({ empresa_id: empresaId, nombre: `${c.nombre}${e.mundo.sufijo}` })
@@ -488,7 +487,7 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
                 tipo_conexion: r.tipo_conexion,
                 empresa_sugerida_id: empresaId,
                 zona_id: e.zonas.get(r.zona) ?? null,
-                coordenadas: `${loc.lat.toFixed(5)},${loc.lon.toFixed(5)}`,
+                coordenadas: coordenadasRouter(r, loc),
                 capacidad_bajada_kbps: r.tecnologia === 'inalambrico' ? 1_000_000 : 10_000_000,
                 capacidad_subida_kbps: r.tecnologia === 'inalambrico' ? 1_000_000 : 10_000_000,
                 externo,
@@ -611,6 +610,46 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
             e.contar('puertos_pon')
         }
     }
+
+    // inalámbricos: tres sectores (antenas) con coordenadas alrededor de la torre, para ver la
+    // cobertura en el mapa y en la factibilidad de Iris
+    if (r.tecnologia === 'inalambrico') {
+        const [lat, lon] = coordenadasRouter(r, loc).split(',').map(Number) as [number, number]
+        for (const [k, azimut] of [0, 120, 240].entries()) {
+            const nombre = `Sector ${k + 1} · ${r.zona}${e.mundo.sufijo}`
+            const ya = await db
+                .from('network.puntos_acceso')
+                .where({ tipo: 'antena', router_id: id, nombre })
+                .first()
+            if (ya) continue
+            await new CrearAntena().execute(
+                {
+                    router_id: id,
+                    nombre,
+                    tipo_antena: 'sectorial',
+                    empresa_id: empresaId,
+                    zona_id: e.zonas.get(r.zona) ?? null,
+                    marca: 'Ubiquiti',
+                    modelo: 'AirMax AC Sector 5 GHz',
+                    frecuencia_mhz: 5180 + k * 40,
+                    ancho_canal_mhz: 40,
+                    azimut_grados: azimut,
+                    altura_m: 30,
+                    // a ~300 m de la torre en la dirección del sector
+                    coordenadas: `${(lat + 0.0027 * Math.cos((azimut * Math.PI) / 180)).toFixed(5)},${(lon + 0.0027 * Math.sin((azimut * Math.PI) / 180)).toFixed(5)}`,
+                },
+                ctx,
+            )
+            e.contar('antenas')
+        }
+    }
+}
+
+/** Coordenadas del router: el centro de su localidad con un desfase fijo por router (no se encima). */
+function coordenadasRouter(r: RouterDemo, loc: { lat: number; lon: number }): string {
+    const dlat = ((r.n % 5) - 2) * 0.004
+    const dlon = ((Math.floor(r.n / 5) % 5) - 2) * 0.004
+    return `${(loc.lat + dlat).toFixed(5)},${(loc.lon + dlon).toFixed(5)}`
 }
 
 export async function fasePlanes(e: EstadoDemo, log: Progreso) {
@@ -626,13 +665,24 @@ export async function fasePlanes(e: EstadoDemo, log: Progreso) {
                             nombre: `${p.nombre}${e.mundo.sufijo}`,
                             precio: p.precio,
                             tipo: p.tipo,
-                            reuso: p.reuso,
-                            bajada_kbps: p.bajada_mb * 1000,
-                            subida_kbps: p.subida_mb * 1000,
-                            bajada_limitada_kbps: 1024,
-                            subida_limitada_kbps: 512,
-                            dual_stack: p.dual_stack,
-                            tamano_prefijo_delegado: 56,
+                            tipo_servicio: p.tipo_servicio,
+                            ...(p.tipo_servicio === 'mixto'
+                                ? {
+                                      componentes: ['internet' as const, 'cable' as const],
+                                      precio_cable: p.precio_cable,
+                                  }
+                                : {}),
+                            ...(p.tipo_servicio === 'cable'
+                                ? { bajada_kbps: null, subida_kbps: null }
+                                : {
+                                      reuso: p.reuso,
+                                      bajada_kbps: p.bajada_mb * 1000,
+                                      subida_kbps: p.subida_mb * 1000,
+                                      bajada_limitada_kbps: 1024,
+                                      subida_limitada_kbps: 512,
+                                      dual_stack: p.dual_stack,
+                                      tamano_prefijo_delegado: 56 as const,
+                                  }),
                             global: true,
                             externo,
                         },
@@ -643,6 +693,8 @@ export async function fasePlanes(e: EstadoDemo, log: Progreso) {
             e.contar('planes')
         }
         e.planes.set(p.clave, id)
+        // el cable no tiene router: no se implementa
+        if (p.tipo_servicio === 'cable') continue
         for (const r of e.mundo.routers.filter((x) => p.tecnologias.includes(x.tecnologia))) {
             const routerId = e.routers.get(r.clave)!
             const ya = await db
@@ -695,7 +747,7 @@ export async function fasePlanes(e: EstadoDemo, log: Progreso) {
             e.adicionales.set(`${clave}:${a.codigo}`, id)
         }
     }
-    log(`planes: ${e.planes.size} planes, adicionales IPTV y cable`)
+    log(`planes: ${e.planes.size} planes (con combos y cable), adicionales IPTV y cable`)
 }
 
 /** Productos de inventario por empresa. */
@@ -809,7 +861,7 @@ export async function faseInventario(e: EstadoDemo, log: Progreso) {
             const inal = servicios.filter((s) => s.comodato).length - fibra
             const onus = Math.ceil(fibra * 1.3) + 5
             const cpes = Math.ceil(inal * 1.3) + 5
-            const proveedorNit = nitConVerificador(clave === 'principal' ? 5_551_234 : 5_559_876)
+            const proveedorNit = nitDemo(clave === 'principal' ? 930_000_001 : 930_000_002)
             const prov =
                 ((await db
                     .from('ledger.proveedores')

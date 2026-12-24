@@ -65,6 +65,20 @@ export default class DemoOperacion extends BaseCommand {
     })
     declare sinEnvios: boolean
 
+    @flags.boolean({
+        description:
+            'Al terminar, crear el usuario técnico «Iris» y un token para conectar Iris (se imprime una sola vez)',
+        default: false,
+    })
+    declare conectorIris: boolean
+
+    @flags.boolean({
+        description:
+            'Demo para Iris: --conector-iris, sin envíos y se detiene ante cualquier integración real (ni aceptándola)',
+        default: false,
+    })
+    declare demoIris: boolean
+
     @flags.string({ description: 'Guardar el resumen en JSON en este archivo' })
     declare resumen?: string
 
@@ -179,8 +193,17 @@ export default class DemoOperacion extends BaseCommand {
             this.exitCode = 1
             return
         }
+        if (this.demoIris && this.aceptoIntegracionesReales) {
+            this.logger.error(
+                '--demo-iris no admite --acepto-integraciones-reales: nada puede salir de Argos',
+            )
+            this.exitCode = 1
+            return
+        }
         const aceptar = await this.aceptacion('operacion')
         if (aceptar === false) return
+        // el token de Iris solo vive en esta variable hasta imprimirlo
+        let tokenIris: string | null = null
         try {
             const resumen = await cargarOperacionDemo({
                 clientes,
@@ -192,9 +215,18 @@ export default class DemoOperacion extends BaseCommand {
                 reanudar: this.reanudar,
                 enviar: !this.sinEnvios,
                 aceptarIntegracionesReales: aceptar,
+                conectorIris: this.conectorIris,
+                demoIris: this.demoIris,
+                alTokenIris: (token) => {
+                    tokenIris = token
+                },
                 log: (mensaje) => this.logger.info(mensaje),
             })
             this.logger.info(JSON.stringify(resumen, null, 2))
+            if (tokenIris) {
+                this.imprimirTokenIris(tokenIris)
+                tokenIris = null
+            }
             if (this.resumen) {
                 const ruta = resolve(process.env.INIT_CWD ?? process.cwd(), this.resumen)
                 await writeFile(ruta, JSON.stringify(resumen, null, 2))
@@ -214,6 +246,27 @@ export default class DemoOperacion extends BaseCommand {
             }
             throw error
         }
+    }
+
+    /**
+     * El token de Iris, una sola vez y solo en la consola (nunca en el log, el resumen ni un
+     * archivo). Con lo que Iris necesita para conectarse a mano.
+     */
+    private imprimirTokenIris(token: string) {
+        const api = process.env.API_PUBLIC_URL || process.env.NOTIFY_API_URL || '(la URL pública de la API)'
+        const lineas = [
+            '',
+            'Conector de Iris listo (usuario técnico «Iris», rol integracion_iris).',
+            'Token de Argos para Iris (se muestra UNA SOLA VEZ; Argos solo guarda su huella):',
+            '',
+            `    ${token}`,
+            '',
+            `En Iris → Administración → Integraciones → Argos: URL ${api} y este token.`,
+            'Argos no le manda nada a Iris hasta que se configure su URL. Antes de conectar Iris, deje que el',
+            'relay publique el outbox de la demo (o Iris recibirá como webhooks los 6 meses de eventos).',
+            '',
+        ]
+        for (const l of lineas) console.log(l)
     }
 
     /** `--router`: operación de prueba sobre un router ya agregado (`argosisp demo`). */
