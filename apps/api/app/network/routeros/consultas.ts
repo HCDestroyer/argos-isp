@@ -1,3 +1,4 @@
+import { sqlEmpresaDemo } from '#shared/empresa_demo'
 import db from '@adonisjs/lucid/services/db'
 import { leerPromocion, sqlPromocionVigente, velocidadConPromocion } from '#core/promociones_velocidad'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
@@ -546,6 +547,12 @@ export interface RouterDispatcher {
     /** Tiene `api_usuario` y `api_password`: ArgosIsp puede administrarlo por la API REST */
     con_credenciales: boolean
     activo: boolean
+    /**
+     * Router de una empresa de demostración (`#shared/empresa_demo`, `routerEsDemo`): nunca se
+     * contacta. Sale además sin credenciales (`api` sin usuario ni contraseña, `con_credenciales`
+     * false): cualquier cliente que se intente armar falla antes de conectar.
+     */
+    empresa_demo: boolean
 }
 
 interface FilaRouterDispatcher {
@@ -568,6 +575,7 @@ interface FilaRouterDispatcher {
     qos_perfil_id: number | string | null
     modo_seguridad: 'radius' | 'api'
     corte_identificacion: string
+    empresa_demo: boolean
 }
 
 /**
@@ -604,10 +612,14 @@ export async function routerDispatcher(
             'r.qos_perfil_id',
             'r.modo_seguridad',
             'r.corte_identificacion',
+            cliente.raw(`${sqlEmpresaDemo('r.empresa_sugerida_id')} AS empresa_demo`),
         )
         .first()) as FilaRouterDispatcher | null
     if (!r) return null
+    const demo = r.empresa_demo === true
     const texto = (v: string | null) => (v !== null && v !== '' ? v : null)
+    // empresa demo: sin credenciales, nunca se arma un cliente que conecte
+    const cred = (v: string | null) => (demo ? null : texto(v))
     const kbps = (v: number | null) => (v === null ? null : Number(v))
     const estrategias = estrategiasDeFila(
         r.estrategia_velocidad,
@@ -620,8 +632,8 @@ export async function routerDispatcher(
         api: {
             id: Number(r.id),
             host: r.host,
-            api_usuario: texto(r.api_usuario),
-            api_password: texto(r.api_password),
+            api_usuario: cred(r.api_usuario),
+            api_password: cred(r.api_password),
             api_url: texto(r.api_url),
             api_tls_verificar: r.api_tls_verificar,
             api_ca: texto(r.api_ca),
@@ -654,7 +666,8 @@ export async function routerDispatcher(
             redes_ipv4: await redesGatewayDeRouter(Number(r.id), cliente),
             servidores_pppoe: await servidoresGatewayDeRouter(Number(r.id), cliente),
         },
-        con_credenciales: texto(r.api_usuario) !== null && texto(r.api_password) !== null,
+        con_credenciales: cred(r.api_usuario) !== null && cred(r.api_password) !== null,
+        empresa_demo: demo,
     }
 }
 

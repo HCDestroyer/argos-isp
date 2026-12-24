@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { empresaFiscal } from '#fiscal/comun'
@@ -45,7 +46,10 @@ export default class ProbarCredencialesFel extends DomainAction<
             throw new FelNoConfigurada(`No hay credenciales de ${codigo} para el ambiente ${input.ambiente}`)
         }
         let resultado
+        // empresa demo (`#shared/empresa_demo`): un certificador real no se llama, ni para probar
+        const demo = codigo !== 'falso' && (await esEmpresaDemo(empresaId, t.trx))
         try {
+            if (demo) throw new FelProveedorNoDisponible(DETALLE_EMPRESA_DEMO)
             const empresa = (await t.trx
                 .from('core.empresas')
                 .where('id', empresaId)
@@ -57,6 +61,7 @@ export default class ProbarCredencialesFel extends DomainAction<
                 nit_emisor: empresa?.nit ?? null,
             })
         } catch (error) {
+            if (demo) throw error
             throw new FelProveedorNoDisponible(`${codigo} no respondió: ${mensajeErrorSeguro(error)}`)
         }
         await t.trx

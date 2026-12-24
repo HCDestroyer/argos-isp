@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { randomUUID } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
@@ -252,6 +253,16 @@ async function entregar(
     envio: FilaEnvioNodo,
     ahora: Date,
 ): Promise<EstadoEnvioNodo> {
+    // empresa de demostración (`#shared/empresa_demo`): a Nodo no sale nada; queda `descartado`
+    if (await esEmpresaDemo(envio.empresa_id, trx)) {
+        await trx.from(TABLA_ENVIOS_NODO).where('id', envio.id).update({
+            estado: 'descartado',
+            proximo_intento_en: null,
+            ultimo_error: DETALLE_EMPRESA_DEMO,
+            updated_at: ahora,
+        })
+        return 'descartado'
+    }
     const config = await configNodo(envio.empresa_id, trx)
     if (!conectorListo(config)) {
         await trx.from(TABLA_ENVIOS_NODO).where('id', envio.id).update({

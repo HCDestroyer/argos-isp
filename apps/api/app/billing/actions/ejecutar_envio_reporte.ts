@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, MOTIVO_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { alcanceDePermiso, permisosDeUsuario, type Alcance } from '#core/acl'
@@ -129,6 +130,8 @@ export default class EjecutarEnvioReporte extends DomainAction<EntradaEjecutarEn
         }
         const empresaNombre = await nombreDeEmpresa(t, empresaId)
         const resultados: ResultadoDestinatario[] = []
+        // empresa de demostración (`#shared/empresa_demo`): el reporte no sale a nadie
+        const demo = await esEmpresaDemo(empresaId, t.trx)
 
         for (const d of destinatarios) {
             const base = {
@@ -139,6 +142,10 @@ export default class EjecutarEnvioReporte extends DomainAction<EntradaEjecutarEn
             }
             const omitir = (motivo: string, detalle: string | null = null) =>
                 resultados.push({ ...base, estado: 'omitido', motivo, detalle })
+            if (demo) {
+                omitir(MOTIVO_EMPRESA_DEMO, DETALLE_EMPRESA_DEMO)
+                continue
+            }
             if (!def || !filtros) {
                 omitir(
                     'filtros_invalidos',

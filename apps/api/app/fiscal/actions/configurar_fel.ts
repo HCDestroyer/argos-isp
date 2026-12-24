@@ -1,3 +1,4 @@
+import { MOTIVO_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { ConflictoVersion, ValidacionFallida } from '#shared/errores'
 import { empresaFiscal } from '#fiscal/comun'
@@ -62,6 +63,16 @@ export default class ConfigurarFel extends DomainAction<EntradaConfigurarFel, Co
         if (input.proveedor && !proveedorFel(input.proveedor)) {
             throw new ValidacionFallida([
                 { field: 'proveedor', message: `Certificador desconocido: ${input.proveedor}`, rule: 'enum' },
+            ])
+        }
+        // empresa demo (`#shared/empresa_demo`): solo el certificador falso
+        if (input.proveedor && input.proveedor !== 'falso' && (await esEmpresaDemo(empresaId, t.trx))) {
+            throw new ValidacionFallida([
+                {
+                    field: 'proveedor',
+                    message: 'Una empresa de demostración solo certifica con el certificador falso',
+                    rule: MOTIVO_EMPRESA_DEMO,
+                },
             ])
         }
         const admitidos = input.proveedor ? camposProveedor(input.proveedor)?.ambientes : undefined

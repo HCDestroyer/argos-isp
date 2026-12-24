@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
@@ -64,7 +65,10 @@ export default class ProbarCuentaPasarela extends DomainAction<
             const faltan = descriptor.credenciales
                 .filter((c) => c.requerida && !config.credenciales[c.clave])
                 .map((c) => c.etiqueta)
-            if (faltan.length > 0) {
+            if (actual.proveedor !== 'falsa' && (await esEmpresaDemo(empresaId, t.trx))) {
+                // empresa de demostración (`#shared/empresa_demo`): el proveedor real no se llama
+                detalle = DETALLE_EMPRESA_DEMO
+            } else if (faltan.length > 0) {
                 detalle = `Falta ${faltan.join(', ')}`
             } else if (descriptor.requiere_webhook_secreto && !config.webhookSecreto) {
                 detalle =

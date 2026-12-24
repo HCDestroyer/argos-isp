@@ -35,6 +35,8 @@ export const empresas: Schema<'EmpresaGrupo'>[] = [
         principal: true,
         // como la API: derivado del módulo 11 (este NIT de ejemplo no cuadra)
         nit_valido: false,
+        es_demo: false,
+        demo_cargada_en: null,
         version: 3,
         created_at: creado,
         updated_at: creado,
@@ -64,6 +66,8 @@ export const empresas: Schema<'EmpresaGrupo'>[] = [
         activa: true,
         principal: false,
         nit_valido: false,
+        es_demo: false,
+        demo_cargada_en: null,
         version: 1,
         created_at: creado,
         updated_at: creado,

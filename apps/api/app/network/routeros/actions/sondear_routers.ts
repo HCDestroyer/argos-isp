@@ -26,6 +26,8 @@ export interface ResultadoSondear {
     respondieron: number[]
     /** `error`: el texto técnico; `motivo`/`detalle`: en lenguaje simple (`diagnostico_routeros.ts`) */
     sin_respuesta: Array<{ router_id: number; error: string; motivo: string; detalle: string }>
+    /** Routers de una empresa demo: no se sondean nunca (`#shared/empresa_demo`, motivo `empresa_demo`) */
+    omitidos_empresa_demo?: number[]
 }
 
 /**
@@ -81,6 +83,10 @@ export default class SondearRouters extends DomainAction<EntradaSondear, Resulta
             const id = Number(fila.id)
             const router = await routerDispatcher(id, t.trx)
             if (!router) continue
+            if (router.empresa_demo) {
+                resultado.omitidos_empresa_demo = [...(resultado.omitidos_empresa_demo ?? []), id]
+                continue
+            }
             resultado.sondeados.push(id)
             // A1: número de serie del equipo para detectar routers duplicados (`contratos/routers.md`),
             // solo si no se conoce o el router vuelve de estar caído (pudo cambiar el equipo)

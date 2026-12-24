@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import type { AceptacionIntegracionesReales, ModoRevision } from '#operacion/demo/integraciones_reales'
+import type { ResumenDemo } from '#operacion/demo/operacion'
 
 /** Código de salida cuando la demo se detiene por integraciones reales (FEL, correo, Iris…). */
 export const SALIDA_INTEGRACIONES_REALES = 4
@@ -81,6 +82,13 @@ export default class DemoOperacion extends BaseCommand {
 
     @flags.string({ description: 'Guardar el resumen en JSON en este archivo' })
     declare resumen?: string
+
+    @flags.boolean({
+        description:
+            'Agregar 1 o 2 empresas DEMO (es_demo) a una instalación real sin tocar las existentes; en producción pide el nombre de la instalación',
+        default: false,
+    })
+    declare empresaDemo: boolean
 
     @flags.string({
         description: 'Cargar sobre este router ya agregado (id o nombre): 50 clientes y 3 meses por defecto',
@@ -168,7 +176,7 @@ export default class DemoOperacion extends BaseCommand {
 
     async run() {
         if (this.router !== undefined || this.agregar) return this.enRouter()
-        const { cargarOperacionDemo, BaseConDatos, EntornoProduccion } =
+        const { cargarOperacionDemo, BaseConDatos, EntornoProduccion, EmpresaDemoInterrumpida } =
             await import('#operacion/demo/operacion')
         const numero = (valor: number | undefined, variable: string, defecto: number) => {
             if (valor !== undefined) return valor
@@ -200,8 +208,35 @@ export default class DemoOperacion extends BaseCommand {
             this.exitCode = 1
             return
         }
-        const aceptar = await this.aceptacion('operacion')
+        if (this.empresaDemo && (this.aceptoIntegracionesReales || this.conectorIris || this.demoIris)) {
+            this.logger.error(
+                '--empresa-demo no admite --acepto-integraciones-reales, --conector-iris ni --demo-iris: la empresa demo nunca sale de Argos y entra al alcance del conector de Iris que ya existe',
+            )
+            this.exitCode = 1
+            return
+        }
+        const aceptar = this.empresaDemo ? null : await this.aceptacion('operacion')
         if (aceptar === false) return
+        let confirmacionInstalacion: string | null = this.confirmarInstalacion ?? null
+        if (this.empresaDemo && confirmacionInstalacion === null) {
+            const { enProduccion } = await import('#operacion/demo/operacion')
+            if (enProduccion()) {
+                const { nombreInstalacion, OPCION_CONFIRMAR } =
+                    await import('#operacion/demo/integraciones_reales')
+                const nombre = await nombreInstalacion()
+                if (!process.stdin.isTTY) {
+                    this.logger.error(
+                        `Producción sin terminal: agregue ${OPCION_CONFIRMAR} "${nombre}" para confirmar. No se cargó nada.`,
+                    )
+                    this.exitCode = 1
+                    return
+                }
+                confirmacionInstalacion =
+                    (await this.prompt.ask(
+                        `Va a agregar empresas DEMO a la instalación de producción «${nombre}». Escriba su nombre para seguir`,
+                    )) ?? ''
+            }
+        }
         // el token de Iris solo vive en esta variable hasta imprimirlo
         let tokenIris: string | null = null
         try {
@@ -217,12 +252,15 @@ export default class DemoOperacion extends BaseCommand {
                 aceptarIntegracionesReales: aceptar,
                 conectorIris: this.conectorIris,
                 demoIris: this.demoIris,
+                empresaDemo: this.empresaDemo,
+                confirmacionInstalacion,
                 alTokenIris: (token) => {
                     tokenIris = token
                 },
                 log: (mensaje) => this.logger.info(mensaje),
             })
             this.logger.info(JSON.stringify(resumen, null, 2))
+            if (resumen.empresa_demo) this.imprimirEmpresasDemo(resumen.empresa_demo)
             if (tokenIris) {
                 this.imprimirTokenIris(tokenIris)
                 tokenIris = null
@@ -239,7 +277,11 @@ export default class DemoOperacion extends BaseCommand {
             }
         } catch (error) {
             if (await this.detenidaPorIntegraciones(error)) return
-            if (error instanceof BaseConDatos || error instanceof EntornoProduccion) {
+            if (
+                error instanceof BaseConDatos ||
+                error instanceof EntornoProduccion ||
+                error instanceof EmpresaDemoInterrumpida
+            ) {
                 this.logger.error(error.message)
                 this.exitCode = 1
                 return
@@ -264,6 +306,21 @@ export default class DemoOperacion extends BaseCommand {
             `En Iris → Administración → Integraciones → Argos: URL ${api} y este token.`,
             'Argos no le manda nada a Iris hasta que se configure su URL. Antes de conectar Iris, deje que el',
             'relay publique el outbox de la demo (o Iris recibirá como webhooks los 6 meses de eventos).',
+            '',
+        ]
+        for (const l of lineas) console.log(l)
+    }
+
+    /** Ids de las empresas demo, al final y a la vista (también van en el resumen JSON). */
+    private imprimirEmpresasDemo(demo: NonNullable<ResumenDemo['empresa_demo']>) {
+        const lineas = [
+            '',
+            demo.ya_cargada ? 'Empresas demo (ya estaban cargadas):' : 'Empresas demo cargadas:',
+            ...demo.empresas.map(
+                (x) => `    id ${x.id}  ${x.nombre}  (fin de la carga: ${x.demo_cargada_en ?? '-'})`,
+            ),
+            `Iris: ${demo.alcance_iris.resultado}${demo.alcance_iris.usuario_id ? ` (usuario técnico ${demo.alcance_iris.usuario_id})` : ''}`,
+            'Nada de estas empresas sale a personas ni a equipos reales. Se pueden desactivar, no borrar.',
             '',
         ]
         for (const l of lineas) console.log(l)

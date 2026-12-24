@@ -31,7 +31,7 @@ pnpm demo:operacion                                   # 2 500 clientes, 1 empres
 pnpm demo:operacion --clientes 300 --empresas 2       # más chica, con la segunda empresa
 pnpm demo:operacion --reanudar                        # sigue una corrida interrumpida
 # opciones: --semilla N  --meses 6  --concurrencia 8  --forzar  --sin-envios  --resumen salida.json
-#           --conector-iris  --demo-iris (ver «Demo para Iris»)
+#           --conector-iris  --demo-iris (ver «Demo para Iris»)  --empresa-demo (ver «Empresa demo»)
 ```
 
 Variables opcionales (`apps/api/.env.example`): `DEMO_CLIENTES`, `DEMO_SEMILLA`, `DEMO_CONCURRENCIA`; las banderas mandan sobre ellas.
@@ -57,7 +57,7 @@ Cada cliente tiene un perfil de pago (puntual, tardío, abonos, adelantado, cró
 
 ### Reglas
 
-- **Nunca en producción**: con `NODE_ENV=production` el comando se niega (la imagen del compose corre así: se carga desde el checkout, ver «Operación de demostración» en `infra/README.md`).
+- **Nunca en producción**: con `NODE_ENV=production` el comando se niega (la imagen del compose corre así: se carga desde el checkout, ver «Operación de demostración» en `infra/README.md`). Excepciones: `--router` con `--permitir-produccion` y `--empresa-demo` con el nombre de la instalación (ver «Empresa demo»).
 - **Solo en una base vacía**: con clientes o servicios se niega salvo `--forzar`. Con `--forzar` (o en las pruebas) los crons de facturación se acotan a las empresas de la demo.
 - **Reproducible**: la misma `--semilla` y el mismo tamaño generan la misma operación (nombres, red, perfiles, fechas relativas a hoy).
 - **Reanudable**: el avance va a `apps/api/tmp/demo-operacion/<base>.json`. Las fases de catálogo y de clientes buscan antes de crear (nombre, NIT, correo o id externo `demo` en `core.ids_externos`); la historia sigue desde el último día terminado (un pago se calcula sobre la deuda del momento, así que repetir el día no cobra dos veces).
@@ -144,6 +144,58 @@ Pedido del PM (16 dic 2026): `argosisp demo` se corrió en una instalación con 
 
 Si encuentra algo, la demo **no crea nada** y explica en español qué encontró, qué pasaría y qué hacer (usar una instalación de pruebas o quitar esas conexiones, con la pantalla de cada una); la consola sale con código **4**. La única forma de seguir es a propósito: `--acepto-integraciones-reales`, que vuelve a listar lo real y pide **escribir el nombre de la instalación** (nombre comercial de la primera empresa activa; sin importar mayúsculas ni tildes). Sin terminal (`argosisp demo` corre `docker exec -T`) hay que dar además `--confirmar-instalacion "<nombre>"`; sin ella, o con otro nombre, falla. `argosisp demo --acepto-integraciones-reales` pregunta el nombre en la terminal del servidor. Aceptando, `demo:operacion` no manda las notificaciones de muestra si hay canales reales. `pnpm demo:datos` tiene las mismas opciones y nunca sigue con FEL real (carga en las empresas existentes). Si la revisión no puede leer algo (permisos), se detiene. Va **antes** de la guarda de «base con datos» a propósito: esa guarda se salta con `--forzar` o `--reanudar`, y la revisión de integraciones no debe depender de ellas; además, el aviso de seguridad es lo primero que hay que ver. Pruebas: `tests/operacion/demo_integraciones_reales.spec.ts`.
 
+## Empresa demo en una instalación real (`demo:operacion --empresa-demo`)
+
+Decisión del PM vía el líder de Iris (23 dic 2026): la demo de Argos + Iris vive como **1 o 2 empresas de prueba dentro de los servidores reales de producción**, no en una instalación aparte. Lógica en `demo/empresa_demo.ts`; la guarda central en `app/shared/empresa_demo.ts`.
+
+```sh
+node ace demo:operacion --empresa-demo --clientes 1200 --empresas 2 --resumen empresa-demo.json
+# en producción pide el nombre de la instalación (sin terminal: --confirmar-instalacion "<nombre>")
+node ace demo:operacion --empresa-demo --reanudar          # sigue una carga interrumpida (mismo servidor)
+```
+
+**Para siempre (léalo antes de correrla en producción).** Todo lo que la demo escribe en `ledger.*` y `audit.*` (asientos, sellos, auditoría, outbox) es **permanente**: las reglas del libro (CLAUDE.md, regla 4) prohíben `UPDATE` y `DELETE` sobre esos schemas, así que no hay forma de quitarlo. La empresa demo se puede **desactivar** (Configuración → Empresas), **nunca borrar**. Sus asientos quedan en su propia empresa (`empresa_id` de la demo) y no se mezclan con los de las empresas reales (regla 13), pero los reportes consolidados con alcance global los incluyen mientras la empresa esté activa.
+
+### Qué hace
+
+- **Marca `core.empresas.es_demo`** (migración `1798069376365_alter_empresas_demos_table`): se fija solo al crear la empresa por esta opción (`empresas.crear` por consola; desde el panel o la API, 403) y **nunca cambia**: un disparador rechaza cualquier `UPDATE` que la toque. La API de empresas la expone de solo lectura (`es_demo`, `demo_cargada_en` en `EmpresaCompleta`).
+- **Empresas nuevas sin tocar las existentes**: corrida aislada con la etiqueta fija `demo` (nombres «Conecta Altiplano · Demo», «Señal Verapaz · Demo»; NIT de ficción derivado de la etiqueta; ids externos `demo_demo`; redes IPv4 y bloques IPv6 en rangos libres de la base). No usa routers, planes ni zonas de nadie y no cambia ningún catálogo existente:
+    - routers propios con la empresa demo como sugerida (`empresa_sugerida_id`) y secretos de API y RADIUS al azar;
+    - planes propios **sin `global`**, implementados solo en los routers de la demo (no aparecen al elegir plan para un router real; no cambian el precio de nadie);
+    - cajas, cuentas bancarias, adicionales, bodegas, productos, proveedores y OLT con `empresa_id` de la demo;
+    - usuarios (tesorería, cajeros) acotados a la empresa demo (`core.usuarios_empresas`), con contraseña al azar que no se imprime (para entrar como uno, se restablece desde Usuarios);
+    - **no crea** el rol global `cajero_elige_factura`: las cajas de la demo quedan `automatica`.
+    - Lo que el modelo de datos no tiene por empresa (zonas, plantillas de facturación, planes, routers, clientes) se crea **nuevo**, con el sufijo «· Demo», y se ve en las listas globales; ninguna fila existente cambia (`tests/operacion/empresa_demo.spec.ts` compara la huella de cada fila).
+- **Crons acotados** a las empresas demo (como `--forzar`): facturación, vencimientos, corte, depreciación y sellado no tocan servicios ni facturas de otras empresas.
+- **Revisión de integraciones**: en este modo **no se detiene por Iris, Horus, correo ni Telegram** (en producción están encendidos a propósito; las guardas impiden que algo de la demo salga por ellos). Se detiene (código 4, sin aceptación posible) solo si las empresas demo tienen **FEL con un certificador real, Nodo, ACS o SmartOLT propios** configurados; como son nuevas, solo pasa si alguien los configuró después.
+- **Iris sin conector nuevo** (punto 4, **automático**, sin opción): no se usa `--conector-iris` (se rechaza). Al terminar, la empresa demo entra al alcance del usuario técnico de Iris que ya existe por la acción de siempre, `usuarios.asignar_empresas` (auditada). Si el conector tiene alcance global ya la ve (`global`); si no hay usuario técnico, `sin_conector`. Elegido automático porque una empresa demo que Iris no ve no sirve para la demo de Iris, y la acción solo suma la empresa a la lista (no quita nada).
+- **Fin de la carga** (`empresas.marcar_carga_demo`, `actions/marcar_carga_demo.ts`, solo consola, auditada): `demo_cargada_en` = hora de la base al terminar. El despachador de webhooks a Iris y Horus (`#integraciones/webhooks_salientes`, `insertarEnvio`) registra como `descartado` (motivo `empresa_demo: evento de la carga…`) cada evento de la empresa anterior a esa marca, o todos mientras la carga sigue (marca en null); **lo que pasa después sí sale**. Los consumidores internos (caché de `aaa`, notify, proyecciones) procesan la historia igual.
+- **Ids al final**: la consola imprime el id de cada empresa demo; van también en el resumen JSON (`empresa_demo.empresas[].id`, con `alcance_iris`, `ya_cargada` y `demo_cargada_en`).
+- **Repetible sin duplicar**: con la misma semilla y la empresa ya cargada (`demo_cargada_en` puesto), no crea nada, no mueve la marca y devuelve los mismos ids (`ya_cargada: true`). A medias, solo sigue con `--reanudar` y el archivo de avance del mismo servidor (`EmpresaDemoInterrumpida`): repetir la historia desde cero duplicaría cobros.
+- **Producción**: corre con `NODE_ENV=production` solo con el nombre de la instalación escrito (pregunta en la terminal o `--confirmar-instalacion`), como `--router` con `argosisp demo`. Las demás demos siguen negándose en producción.
+
+### Nada sale a personas ni a equipos reales (`#shared/empresa_demo`)
+
+`esEmpresaDemo`, `servicioEsDemo`, `routerEsDemo` (router demo = su empresa sugerida es demo) y `esHistoriaDemo`. Cada omisión queda visible, sin fallar:
+
+| Salida | Qué pasa con una empresa demo | Dónde se ve |
+| --- | --- | --- |
+| notify (correo, Telegram, WhatsApp por Iris, alertas al equipo) | `omitido`, motivo `empresa_demo: …` | `notify.envios.motivo` |
+| Mensaje directo | `omitido` (como un canal apagado) | `notify.envios` |
+| Envío de factura por correo, reportes programados | canal `no_disponible` / destinatario `omitido` (`empresa_demo`) | respuesta y corrida del reporte |
+| FEL | siempre el certificador falso, aunque el DTE diga otro; `fel.configurar` rechaza otro proveedor (422 `empresa_demo`); probar credenciales reales no llama | `fiscal.dte_intentos` (`validar`, `empresa_demo`) |
+| Nodo (IPTV) | la cola queda `descartado`; las lecturas no salen | `integraciones.nodo_envios.ultimo_error` |
+| SmartOLT y GenieACS (con servicio) | error `empresa_demo` que no se reintenta, sin llamar | `audit.red` (`resultado: omitido`) |
+| CATV (cortes de cable) | la orden se cancela, sin `catv.fallido` ni respaldo | `integraciones.catv_ordenes.error` |
+| RouterOS: aplicar servicio | router o servicio demo: no se contacta | resultado `omitido: empresa_demo`, auditado |
+| RouterOS: reconciliar, sondeo de contacto, sondeo PPP, desconexión local | no se contacta (el router sale además sin credenciales de `routerDispatcher`) | `motivo_omitido`, `omitidos_empresa_demo` |
+| `coa` (CoA y Disconnect) | no se envía; fila final `omitido`, sin `coa.fallido` | `audit.red` |
+| RADIUS `/aaa/authorize` | Access-Reject: el registro del servicio sale como `retirado` (lápida en Redis) | `aaa` responde inexistente/retirado |
+| Pasarelas de pago y débito | siempre la pasarela de laboratorio (`falsa`); probar una cuenta real no llama | cobro con `proveedor = falsa` |
+| Webhooks a Iris y Horus | la historia de la carga, `descartado` con constancia; lo de después sale | `integraciones.iris_envios` / `horus_envios` |
+
+Pruebas: `tests/operacion/empresa_demo.spec.ts` (instalación real idéntica, alcance de Iris, marca, repetición, producción) y `tests/operacion/empresa_demo_guardas.spec.ts` (cada salida con un transporte falso que cuenta llamadas); `coa` en `services/coa/test/dispatcher.test.ts`.
+
 ## Base limpiada (`operacion:base-limpiada`, `argosisp limpiar`)
 
 `sudo argosisp limpiar` (servidor de pruebas) rehace la base con solo la configuración: `infra/backups/limpiar.sh` arma una base nueva aparte con las tablas que `infra/backups/limpiar-tablas.txt` manda conservar, la pone en lugar de la actual y la de antes queda solo en el respaldo previo. Así nunca se editan ni borran filas de `ledger.*` ni `audit.*` (regla 4). En la base nueva, `node ace operacion:base-limpiada --resumen=-` (lo llama `argosisp limpiar` con el resumen de `limpiar.sh`) deja la fila `sistema.base_limpiada` (acción `actions/registrar_base_limpiada.ts`, solo consola, sin permiso de panel ni eventos): respaldo previo, tablas conservadas, cuántas se vaciaron y las filas descartadas. `tests/operacion/limpiar_tablas.spec.ts` falla si una tabla nueva no está clasificada en `limpiar-tablas.txt`; `infra/ci/probar-limpiar.sh` prueba `limpiar.sh` sobre la base de la suite.
@@ -170,7 +222,7 @@ Pruebas: `tests/operacion/respaldos.spec.ts` (agente simulado en el proceso) y `
 
 ## Eventos
 
-`emergencia:secrets-ppp` y `operacion:base-limpiada` no emiten ni consumen. Respaldos: ver arriba. `demo:operacion` (también con `--router`) no emite eventos propios: los emiten las acciones que llama.
+`emergencia:secrets-ppp` y `operacion:base-limpiada` no emiten ni consumen. `empresas.marcar_carga_demo` no emite (es la frontera de los webhooks, no un hecho de negocio). Respaldos: ver arriba. `demo:operacion` (también con `--router`) no emite eventos propios: los emiten las acciones que llama.
 
 ## Archivos
 
@@ -187,5 +239,8 @@ Pruebas: `tests/operacion/respaldos.spec.ts` (agente simulado en el proceso) y `
 | `tests/operacion/demo_operacion.spec.ts`                                    | 30 clientes: libro cuadrado, estados, 6 periodos, auditoría, guardas             |
 | `demo/router.ts`, `tests/operacion/demo_router.spec.ts`                     | Demo sobre un router ya agregado (`argosisp demo`) y sus pruebas                 |
 | `actions/registrar_base_limpiada.ts`, `commands/operacion_base_limpiada.ts` | Fila `sistema.base_limpiada` de `argosisp limpiar`                               |
+| `demo/empresa_demo.ts`, `actions/marcar_carga_demo.ts`                      | Empresa demo en una instalación real: revisión, alcance de Iris y fin de la carga |
+| `app/shared/empresa_demo.ts`                                                | Guarda central (`esEmpresaDemo`, `esHistoriaDemo`…) que usan todas las salidas   |
+| `tests/operacion/empresa_demo.spec.ts`, `tests/operacion/empresa_demo_guardas.spec.ts` | Instalación real idéntica y cada guarda                                |
 | `respaldos/` (`agente.ts`, `registro.ts`, `esquemas.ts`, `validators.ts`, `cron.ts`) | Respaldos desde el panel: cliente del agente, lectura, OpenAPI y cron |
 | `actions/{solicitar,sincronizar,descargar,borrar}_respaldo(s).ts`           | Acciones `respaldos.crear`, `.sincronizar`, `.descargar`, `.borrar`              |

@@ -351,6 +351,8 @@ export interface MundoDemo {
     sufijo: string
     /** `core.ids_externos.sistema` de lo que crea la demo */
     sistema: string
+    /** empresa demo dentro de una instalación real (`AislamientoDemo.empresaDemo`) */
+    empresaDemo: boolean
     /** /32 de IPv6 de los bloques de los routers (`2001:db8` por defecto) */
     v6: string
 }
@@ -367,6 +369,13 @@ export interface AislamientoDemo {
     octeto: number
     /** /32 de IPv6 libre, p. ej. `2001:dc3` */
     v6: string
+    /** lo que se ve en los nombres (`· Demo`); sin él, la etiqueta */
+    nombre?: string
+    /**
+     * Empresa demo dentro de una instalación real (`--empresa-demo`, `empresa_demo.ts`): empresas con
+     * `es_demo`, planes sin `global`, usuarios acotados a la demo y secretos al azar
+     */
+    empresaDemo?: boolean
 }
 
 export interface OpcionesMundo {
@@ -395,7 +404,7 @@ export function generarMundo(op: OpcionesMundo): MundoDemo {
         aislar
             ? {
                   ...x,
-                  nombre: `${x.nombre} · ${aislar.etiqueta}`,
+                  nombre: `${x.nombre} · ${aislar.nombre ?? aislar.etiqueta}`,
                   // un /22 por router dentro de 10.X.0.0/16 y la gestión en el último /24 de su bloque
                   cidr: `10.${aislar.octeto}.${k * 16}.0/22`,
                   gateway: `10.${aislar.octeto}.${k * 16}.1`,
@@ -433,8 +442,9 @@ export function generarMundo(op: OpcionesMundo): MundoDemo {
         meses: op.meses,
         routers,
         clientes,
-        sufijo: aislar ? ` · ${aislar.etiqueta}` : '',
+        sufijo: aislar ? ` · ${aislar.nombre ?? aislar.etiqueta}` : '',
         sistema: aislar ? `demo_${aislar.etiqueta}` : 'demo',
+        empresaDemo: aislar?.empresaDemo === true,
         v6: aislar ? aislar.v6 : '2001:db8',
     }
 }

@@ -252,6 +252,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'empresas.cambiar_logo': 'Logo de la empresa cambiado',
     'empresas.cambiar_pais': 'País de la empresa cambiado',
     'empresas.configurar_iptv': 'Entrega de la clave de TV cambiada',
+    'empresas.marcar_carga_demo': 'Carga de la empresa demo terminada',
     'fiscal.instalar': 'Localización fiscal instalada',
     'fiscal.editar_parametros': 'Parámetros fiscales editados',
     'fiscal.editar_impuesto': 'Impuesto editado',

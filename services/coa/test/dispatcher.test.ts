@@ -658,6 +658,27 @@ describe('Dispatcher (NAS simulado por UDP, almacén en memoria)', () => {
         assert.equal(almacen.outbox[0]?.payload.error, 'router sin radius_secret válido')
     })
 
+    it('empresa demo (servicio o router): ni CoA ni Disconnect; fila final `omitido` sin coa.fallido', async () => {
+        almacen.demo.servicios.add(101)
+        const r = await dispatcher.procesar(suspender(31))
+        assert.deepEqual(r.sesiones, [{ sesion_id: 1, tipo: 'coa', resultado: 'omitido', intentos: 0 }])
+        assert.equal(nas.recibidos.length, 0)
+        assert.equal(almacen.outbox.length, 0)
+        assert.deepEqual(
+            almacen.red.map((f) => [f.respuesta.resultado, f.respuesta.motivo, f.respuesta.final, f.ok]),
+            [['omitido', 'empresa_demo', true, false]],
+        )
+        // repetido: la fila es final, no se vuelve a evaluar
+        const otra = await dispatcher.procesar(suspender(31))
+        assert.equal(otra.sesiones[0]?.resultado, 'ya_procesado')
+        // por el router (su empresa sugerida es demo), aunque el servicio no lo sea
+        almacen.demo.servicios.clear()
+        almacen.demo.routers.add(Number(sesion().router_id))
+        const porRouter = await dispatcher.procesar(suspender(32))
+        assert.equal(porRouter.sesiones[0]?.resultado, 'omitido')
+        assert.equal(nas.recibidos.length, 0)
+    })
+
     it('dos sesiones abiertas: envía a las dos', async () => {
         almacen.sesiones.set(101, [sesion(), sesion({ id: 2, acct_session_id: '81a00004' })])
         const r = await dispatcher.procesar(suspender(10))

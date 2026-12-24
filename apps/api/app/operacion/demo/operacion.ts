@@ -8,18 +8,38 @@ import ProgramarNotificacion from '#notify/actions/programar_notificacion'
 import EnviarNotificacion from '#notify/actions/enviar_notificacion'
 import { calcularChecks } from '#ledger/checks'
 import { contextoSistema } from '#shared/contexto'
+import { sqlEmpresaDemo } from '#shared/empresa_demo'
 import { generarMundo, type AislamientoDemo, type MundoDemo } from '#operacion/demo/plan'
 import { ahoraReal, fijarDia, hoyReal, restaurarReloj } from '#operacion/demo/reloj'
 import { EstadoDemo, ctxSistema, enParalelo, type Progreso } from '#operacion/demo/contexto'
-import { faseEmpresas, faseInventario, fasePlanes, faseRed, faseTesoreria } from '#operacion/demo/preparacion'
+import {
+    empresasDelMundo,
+    faseEmpresas,
+    faseInventario,
+    fasePlanes,
+    faseRed,
+    faseTesoreria,
+} from '#operacion/demo/preparacion'
+import {
+    ETIQUETA_EMPRESA_DEMO,
+    NOMBRE_EMPRESA_DEMO,
+    empresasDemoExistentes,
+    incluirEnAlcanceIris,
+    marcarCargaTerminada,
+    revisarIntegracionesEmpresaDemo,
+    type AlcanceIrisDemo,
+} from '#operacion/demo/empresa_demo'
 import { altaServicio, cargarIdsExistentes } from '#operacion/demo/altas'
 import { Historia, sellarTodo } from '#operacion/demo/historia'
 import { faseComprobantes } from '#operacion/demo/comprobantes'
 import { prepararConectorIris } from '#operacion/demo/conector_iris'
 import {
+    IntegracionesReales,
     exigirFelDeLaboratorio,
     exigirSinIntegracionesReales,
+    nombreInstalacion,
     type AceptacionIntegracionesReales,
+    type IntegracionReal,
 } from '#operacion/demo/integraciones_reales'
 
 /**
@@ -74,6 +94,16 @@ export interface OpcionesDemo {
     demoIris?: boolean
     /** recibe el token de Iris en claro (una vez); la consola lo imprime y no se guarda en ningún lado */
     alTokenIris?: (token: string) => void
+    /**
+     * Empresa demo dentro de una instalación real (`--empresa-demo`, `empresa_demo.ts`): agrega 1 o 2
+     * empresas nuevas con `es_demo` sin tocar las existentes; no usa `--conector-iris` ni `--demo-iris`.
+     */
+    empresaDemo?: boolean
+    /**
+     * Con `empresaDemo` y `NODE_ENV=production`: el nombre de la instalación escrito por la persona
+     * (`--confirmar-instalacion` o la pregunta de la consola). Sin él, o distinto, no corre.
+     */
+    confirmacionInstalacion?: string | null
     log?: Progreso
 }
 
@@ -98,6 +128,15 @@ export interface ResumenDemo {
         integraciones_revisadas: string[]
         datos_de_contacto: string
     }
+    /** con `--empresa-demo`: las empresas demo (sus ids), el alcance de Iris y el fin de la carga */
+    empresa_demo?: {
+        empresas: Array<{ clave: string; id: number; nombre: string; demo_cargada_en: string | null }>
+        /** la carga ya estaba terminada: esta corrida no creó nada */
+        ya_cargada: boolean
+        alcance_iris: AlcanceIrisDemo
+        /** recordatorio: lo escrito en `ledger.*` y `audit.*` es permanente */
+        permanente: string
+    }
 }
 
 /** La base ya tiene clientes o servicios y no se pidió `--forzar` ni `--reanudar`. */
@@ -116,9 +155,40 @@ interface Avance {
     aislar: AislamientoDemo | null
 }
 
+export function enProduccion(): boolean {
+    return process.env.NODE_ENV === 'production' || app.inProduction
+}
+
 export function exigirFueraDeProduccion() {
-    if (process.env.NODE_ENV === 'production' || app.inProduction) {
+    if (enProduccion()) {
         throw new EntornoProduccion('demo:operacion nunca corre con NODE_ENV=production')
+    }
+}
+
+/** La empresa demo se cargó antes y quedó a medias, sin archivo de avance para seguirla. */
+export class EmpresaDemoInterrumpida extends Error {}
+
+function normalizarNombre(texto: string): string {
+    return texto
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase()
+}
+
+/**
+ * `--empresa-demo` en producción: solo con el nombre de la instalación escrito (como `--router` con
+ * `argosisp demo`). Fuera de producción no pide nada.
+ */
+async function exigirConfirmacionEmpresaDemo(confirmacion: string | null | undefined) {
+    if (!enProduccion()) return
+    const nombre = await nombreInstalacion()
+    if (!confirmacion || normalizarNombre(confirmacion) !== normalizarNombre(nombre)) {
+        throw new EntornoProduccion(
+            `demo:operacion --empresa-demo en producción pide el nombre de la instalación («${nombre}»): ` +
+                'escríbalo cuando se le pregunte o use --confirmar-instalacion. No se cargó nada.',
+        )
     }
 }
 
@@ -139,41 +209,89 @@ async function guardarAvance(ruta: string, avance: Avance) {
  * Rangos libres para una corrida aislada: el primer 10.X.0.0/16 (X de 150 a 250) sin redes que se
  * traslapen ni routers con su NAS dentro, y el primer /32 de IPv6 2001:dc0…2001:dff sin bloques ni pools dentro.
  */
-async function rangosLibres(etiqueta: string): Promise<AislamientoDemo> {
+async function rangosLibres(etiqueta: string, ignorarDemo = false): Promise<AislamientoDemo> {
     if (!/^[a-z0-9]{1,20}$/.test(etiqueta)) {
         throw new Error('La etiqueta de aislamiento lleva de 1 a 20 minúsculas o dígitos')
     }
     let octeto: number | null = null
     for (let x = 150; x <= 250 && octeto === null; x++) {
         const red = `10.${x}.0.0/16`
-        const usada =
-            (await db.from('network.redes_ipv4').whereRaw('cidr && ?::cidr', [red]).first()) ??
-            (await db.from('network.routers').whereRaw('nas_ip << ?::cidr', [red]).first())
+        // empresa demo: lo que ya usan sus propios routers (corrida anterior) cuenta como libre, así la
+        // misma semilla vuelve a dar los mismos rangos
+        const noDemo = `NOT ${sqlEmpresaDemo('r.empresa_sugerida_id')}`
+        const usada = ignorarDemo
+            ? ((await db
+                  .from('network.redes_ipv4 as x')
+                  .join('network.routers as r', 'r.id', 'x.router_id')
+                  .whereRaw('x.cidr && ?::cidr', [red])
+                  .whereRaw(noDemo)
+                  .first()) ??
+              (await db
+                  .from('network.routers as r')
+                  .whereRaw('r.nas_ip << ?::cidr', [red])
+                  .whereRaw(noDemo)
+                  .first()))
+            : ((await db.from('network.redes_ipv4').whereRaw('cidr && ?::cidr', [red]).first()) ??
+              (await db.from('network.routers').whereRaw('nas_ip << ?::cidr', [red]).first()))
         if (!usada) octeto = x
     }
     let v6: string | null = null
     for (let h = 0xdc0; h <= 0xdff && v6 === null; h++) {
         const raiz = `2001:${h.toString(16)}`
         const red = `${raiz}::/32`
-        const usada =
-            (await db.from('network.ipv6_bloques').whereRaw('prefijo && ?::cidr', [red]).first()) ??
-            (await db.from('network.ipv6_pools').whereRaw('prefijo && ?::cidr', [red]).first())
+        const noDemo = `NOT ${sqlEmpresaDemo('r.empresa_sugerida_id')}`
+        const usada = ignorarDemo
+            ? ((await db
+                  .from('network.ipv6_bloques as b')
+                  .join('network.routers as r', 'r.id', 'b.router_id')
+                  .whereRaw('b.prefijo && ?::cidr', [red])
+                  .whereRaw(noDemo)
+                  .first()) ??
+              (await db
+                  .from('network.ipv6_pools as p')
+                  .join('network.ipv6_bloques as b', 'b.id', 'p.bloque_id')
+                  .join('network.routers as r', 'r.id', 'b.router_id')
+                  .whereRaw('p.prefijo && ?::cidr', [red])
+                  .whereRaw(noDemo)
+                  .first()))
+            : ((await db.from('network.ipv6_bloques').whereRaw('prefijo && ?::cidr', [red]).first()) ??
+              (await db.from('network.ipv6_pools').whereRaw('prefijo && ?::cidr', [red]).first()))
         if (!usada) v6 = raiz
     }
     if (octeto === null || v6 === null) throw new Error('No hay rangos libres para una corrida aislada')
     return { etiqueta, octeto, v6 }
 }
 
+/** Aislamiento de la empresa demo: etiqueta fija, nombre «Demo» y los rangos de una corrida anterior. */
+async function aislamientoEmpresaDemo(): Promise<AislamientoDemo> {
+    const rangos = await rangosLibres(ETIQUETA_EMPRESA_DEMO, true)
+    return { ...rangos, nombre: NOMBRE_EMPRESA_DEMO, empresaDemo: true }
+}
+
 export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo> {
-    exigirFueraDeProduccion()
+    if (op.empresaDemo) {
+        if (op.demoIris || op.conectorIris) {
+            throw new Error(
+                '--empresa-demo no usa --conector-iris ni --demo-iris: la empresa demo entra al alcance del conector de Iris que ya existe',
+            )
+        }
+        if (op.aislar) throw new Error('--empresa-demo ya es una corrida aislada (etiqueta «demo»)')
+        await exigirConfirmacionEmpresaDemo(op.confirmacionInstalacion)
+    } else {
+        exigirFueraDeProduccion()
+    }
     const log = op.log ?? (() => {})
     // antes de crear o tocar nada: integraciones reales (FEL, correo, Telegram, Iris, Horus, routers)
-    // `--demo-iris`: nada real, ni aceptándolo
-    const reales = await exigirSinIntegracionesReales({
-        modo: 'operacion',
-        aceptar: op.demoIris ? null : op.aceptarIntegracionesReales,
-        routers: !op.aislar,
-    })
+    // `--demo-iris`: nada real, ni aceptándolo. `--empresa-demo`: en una instalación real todo está
+    // encendido a propósito y las guardas de `#shared/empresa_demo` impiden que la demo salga; solo
+    // detiene lo configurado para las empresas demo (abajo, `revisarIntegracionesEmpresaDemo`)
+    const reales: IntegracionReal[] = op.empresaDemo
+        ? []
+        : await exigirSinIntegracionesReales({
+              modo: 'operacion',
+              aceptar: op.demoIris ? null : op.aceptarIntegracionesReales,
+              routers: !op.aislar,
+          })
     // aceptadas: con FEL real en alguna empresa, la demo factura solo en su propia empresa (con el
     // certificador falso) y, con canales reales, no manda las notificaciones de muestra
     const felReal = reales.some((h) => h.tipo === 'fel')
@@ -185,7 +303,7 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         }
         if (canalesReales && op.enviar) log('canales reales: las notificaciones de muestra solo se programan')
     }
-    const enviar = op.enviar && !canalesReales && !op.demoIris
+    const enviar = op.enviar && !canalesReales && !op.demoIris && !op.empresaDemo
     const inicioReal = ahoraReal()
     const ruta = op.archivoAvance ?? app.makePath('tmp', 'demo-operacion', `${env.get('DB_DATABASE')}.json`)
     let avance = op.reanudar ? await leerAvance(ruta) : null
@@ -203,7 +321,8 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
             `SELECT (SELECT count(*) FROM core.clientes)::int AS clientes, (SELECT count(*) FROM core.servicios)::int AS servicios`,
         )) as { rows: Array<{ clientes: number; servicios: number }> }
         const { clientes, servicios } = datos.rows[0]!
-        if ((clientes > 0 || servicios > 0) && !op.forzar) {
+        // `--empresa-demo`: la instalación tiene datos reales a propósito; no se tocan
+        if ((clientes > 0 || servicios > 0) && !op.forzar && !op.empresaDemo) {
             throw new BaseConDatos(
                 `La base ya tiene ${clientes} clientes y ${servicios} servicios. Usa una base vacía (migrada y con seed), --reanudar para seguir una corrida interrumpida o --forzar para cargar encima`,
             )
@@ -216,7 +335,11 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
             hoy: op.hoy ?? hoyReal(),
             fases: [],
             dia: null,
-            aislar: op.aislar ? await rangosLibres(op.aislar) : null,
+            aislar: op.empresaDemo
+                ? await aislamientoEmpresaDemo()
+                : op.aislar
+                  ? await rangosLibres(op.aislar)
+                  : null,
         }
         await guardarAvance(ruta, avance)
     }
@@ -243,6 +366,40 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         if (!a.fases.includes(nombre)) a.fases.push(nombre)
         await guardarAvance(ruta, a)
     }
+    // `--empresa-demo`: las empresas de una corrida anterior (por NIT). Terminada → no se crea nada;
+    // a medias sin archivo de avance → se detiene (repetir la historia duplicaría cobros)
+    let yaCargada = false
+    if (op.empresaDemo) {
+        const esperadas = empresasDelMundo(e, a.empresas === 2 ? 2 : 1)
+        const existentes = await empresasDemoExistentes(esperadas.map((x) => x.nit))
+        const ajena = existentes.find((x) => !x.es_demo)
+        if (ajena) {
+            throw new Error(
+                `La empresa ${ajena.id} tiene el NIT ${ajena.nit} de la empresa demo pero no es de demostración: no se toca`,
+            )
+        }
+        const hallazgos = await revisarIntegracionesEmpresaDemo(existentes.map((x) => x.id))
+        if (hallazgos.length > 0) {
+            const nombre = await nombreInstalacion()
+            throw new IntegracionesReales(
+                [
+                    'La empresa demo NO se cargó: tiene conexiones reales configuradas para ella.',
+                    ...hallazgos.map((h) => `  • ${h.titulo}: ${h.riesgo}`),
+                    'Quítelas en la pantalla de cada integración de la empresa demo y repita.',
+                ].join('\n'),
+                hallazgos,
+                nombre,
+                false,
+            )
+        }
+        yaCargada =
+            existentes.length === esperadas.length && existentes.every((x) => x.demo_cargada_en !== null)
+        if (!yaCargada && existentes.length > 0 && !op.reanudar) {
+            throw new EmpresaDemoInterrumpida(
+                `La empresa demo (${existentes.map((x) => x.id).join(', ')}) quedó a medias. Siga con --reanudar en el mismo servidor (archivo de avance ${ruta}); repetirla desde cero duplicaría la historia.`,
+            )
+        }
+    }
     log(
         `demo:operacion · semilla ${a.semilla} · ${mundo.clientes.length} clientes · ${mundo.clientes.flatMap((c) => c.servicios).length} servicios · historia ${mundo.inicio} → ${mundo.hoy}`,
     )
@@ -250,6 +407,11 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
     try {
         // catálogos: siempre (buscan o crean), para tener los ids a mano al reanudar
         fijarDia(mundo.preparacion, '08:00')
+        if (yaCargada) {
+            // empresa demo ya cargada: solo se buscan sus empresas (no se crea ni se marca nada)
+            await faseEmpresas(e, a.empresas === 2 ? 2 : 1, log, true)
+            throw new CargaYaHecha()
+        }
         await fase('empresas', () => faseEmpresas(e, a.empresas === 2 ? 2 : 1, log, nueva), true)
         // última barrera: ninguna empresa de la demo factura con un certificador FEL real
         await exigirFelDeLaboratorio(e.empresas.values())
@@ -303,6 +465,9 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         await sellarTodo(e)
         await fase('sesiones', () => sesionesDeHoy(e, op.concurrencia, log))
         await fase('notificaciones', () => notificacionesDeMuestra(e, enviar, log))
+    } catch (error) {
+        if (!(error instanceof CargaYaHecha)) throw error
+        log('empresa demo: la carga ya estaba terminada; no se crea nada')
     } finally {
         restaurarReloj()
     }
@@ -340,9 +505,42 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
                 'teléfonos en rangos de ficción de Ofcom (+44), correos @argos-demo.invalid, NIT de 12 caracteres con 99 y CUI con municipio 99 (app/operacion/demo/ficticios.ts)',
         }
     }
+    if (op.empresaDemo) {
+        const ids = [...e.empresas.values()]
+        // la empresa entra al alcance del conector de Iris que ya existe y la carga se da por
+        // terminada: desde aquí, lo que pase en ella sí sale a Iris (la historia no)
+        const alcance = await incluirEnAlcanceIris(ids)
+        const marcas = yaCargada ? null : await marcarCargaTerminada(ids)
+        const empresas = (await db
+            .from('core.empresas')
+            .whereIn('id', ids)
+            .select('id', 'nombre_comercial', 'demo_cargada_en')) as Array<{
+            id: number
+            nombre_comercial: string
+            demo_cargada_en: Date | null
+        }>
+        resumen.empresa_demo = {
+            empresas: [...e.empresas.entries()].map(([clave, id]) => {
+                const f = empresas.find((x) => Number(x.id) === id)
+                const marca =
+                    marcas?.[id] ?? (f?.demo_cargada_en ? new Date(f.demo_cargada_en).toISOString() : null)
+                return { clave, id, nombre: f?.nombre_comercial ?? '', demo_cargada_en: marca }
+            }),
+            ya_cargada: yaCargada,
+            alcance_iris: alcance,
+            permanente:
+                'lo que la demo escribió en ledger.* y audit.* es permanente (las reglas del libro prohíben borrarlo): la empresa demo se puede desactivar, no borrar',
+        }
+        log(
+            `empresa demo: ${resumen.empresa_demo.empresas.map((x) => `${x.nombre} (id ${x.id})`).join(', ')}`,
+        )
+    }
     resumen.duracion_s = Math.round((ahoraReal() - inicioReal) / 1000)
     return resumen
 }
+
+/** Señal interna: la empresa demo ya estaba cargada (se salta a resumir). */
+class CargaYaHecha extends Error {}
 
 /**
  * Sesiones PPPoE abiertas hoy (accounting `Start`, acción `sesiones.iniciar` de A2) para ~70 % de
@@ -456,6 +654,7 @@ async function resumir(e: EstadoDemo, mundo: MundoDemo): Promise<ResumenDemo> {
     const conPromesa = (await db
         .from('billing.promesas')
         .where('estado', 'activa')
+        .whereIn('empresa_id', empresas)
         .countDistinct('servicio_id as n')
         .first()) as { n: string } | null
     const periodos = (await db

@@ -83,6 +83,13 @@ export interface EmpresaCompleta extends DatosEmpresaCompleta {
     activa: boolean
     principal: boolean
     /**
+     * Empresa de demostración (`demo:operacion --empresa-demo`): solo se fija al crearla y nunca
+     * cambia (disparador en la base). Nada de ella sale a personas ni a equipos (`#shared/empresa_demo`).
+     */
+    es_demo: boolean
+    /** Fin de la carga de la demo (webhooks a Iris y Horus: la historia anterior no sale); null si no */
+    demo_cargada_en: string | null
+    /**
      * Derivado (no es columna): el NIT cuadra con el módulo 11. `false` = se guardó con advertencia
      * (NIT de pruebas del certificador); la SAT lo rechazaría en producción. null sin NIT.
      */
@@ -106,6 +113,8 @@ const COLUMNAS = [
     'logo_tipo',
     'logo_etag',
     'activa',
+    'es_demo',
+    'demo_cargada_en',
     'version',
     'created_at',
     'updated_at',

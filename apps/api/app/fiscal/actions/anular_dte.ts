@@ -4,7 +4,8 @@ import { DomainAction, type Transaccion } from '#shared/domain_action'
 import AnularFactura from '#billing/actions/anular_factura'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
 import { aplicarAnticipos, bloquearCliente } from '#billing/cobros'
-import { configuracionFel, credencialesFel, proveedorFel } from '#fiscal/fel/configuracion'
+import { configuracionFel } from '#fiscal/fel/configuracion'
+import { certificadorDelDte } from '#fiscal/fel/demo'
 import {
     TOPE_REINTENTOS,
     dteCertificado,
@@ -53,8 +54,8 @@ export default class AnularDte extends DomainAction<
         }
 
         const config = await configuracionFel(dte.empresa_id, t.trx)
-        const proveedor = proveedorFel(dte.proveedor)
-        const cred = await credencialesFel(dte.empresa_id, dte.proveedor, dte.ambiente, t.trx)
+        // empresa demo: siempre el certificador falso (`#fiscal/fel/demo`)
+        const { proveedor, cred } = await certificadorDelDte(t.trx, dte)
         if (!proveedor || !cred || config.contingencia_activa) {
             return this.reintentar(
                 t,

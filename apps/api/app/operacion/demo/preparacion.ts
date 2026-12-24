@@ -32,10 +32,11 @@ import { LOCALIDADES, LOCALIDADES_SEGUNDA } from '#operacion/demo/datos_gt'
 import { TELEFONOS_EMPRESAS_DEMO, correoDemo, nitDemo, telefonoDemo } from '#operacion/demo/ficticios'
 import { PLANES, PLANTILLAS, type RouterDemo } from '#operacion/demo/plan'
 import { ctxSistema, type ClaveEmpresa, type EstadoDemo, type Progreso } from '#operacion/demo/contexto'
+import { contrasenaAlAzar, secretoAlAzar } from '#operacion/demo/empresa_demo'
 
 /** `.etiqueta` en los correos de una corrida aislada (sufijo `· etiqueta`); '' si no. */
 function etiquetaCorreo(e: EstadoDemo): string {
-    return e.mundo.sufijo ? `.${e.mundo.sufijo.replace(' · ', '')}` : ''
+    return e.mundo.sufijo ? `.${e.mundo.sufijo.replace(' · ', '').toLowerCase()}` : ''
 }
 
 /** Id de lo que devuelve una acción de alta. */
@@ -78,6 +79,18 @@ const EMPRESAS = {
  * Datos de la empresa. En una corrida aislada el nombre lleva el sufijo y el NIT sale de la
  * etiqueta (con su dígito verificador), para no encontrar la empresa de otra corrida.
  */
+/** NIT y nombre de las empresas que crearía la demo (para buscar las de una corrida anterior). */
+export function empresasDelMundo(
+    e: EstadoDemo,
+    empresas: 1 | 2,
+): Array<{ clave: ClaveEmpresa; nit: string; nombre: string }> {
+    const claves: ClaveEmpresa[] = empresas === 2 ? ['principal', 'segunda'] : ['principal']
+    return claves.map((clave) => {
+        const d = datosEmpresa(e, clave)
+        return { clave, nit: d.nit, nombre: d.nombre_comercial }
+    })
+}
+
 function datosEmpresa(e: EstadoDemo, clave: ClaveEmpresa) {
     const base = EMPRESAS[clave]
     if (!e.mundo.sufijo) return { ...base }
@@ -91,6 +104,11 @@ function datosEmpresa(e: EstadoDemo, clave: ClaveEmpresa) {
     }
 }
 
+/** Datos del alta: en `--empresa-demo`, con la marca `es_demo` (solo por consola, nunca cambia). */
+function altaEmpresa<T extends object>(e: EstadoDemo, datos: T): T & { es_demo?: true } {
+    return e.mundo.empresaDemo ? { ...datos, es_demo: true as const } : datos
+}
+
 export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso, nueva = false) {
     const datos = (clave: ClaveEmpresa) => datosEmpresa(e, clave)
     if (nueva) {
@@ -100,7 +118,7 @@ export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso
         } | null
         const id = existente
             ? Number(existente.id)
-            : Number(await idDe(new CrearEmpresa().execute(datos('principal'), ctxSistema())))
+            : Number(await idDe(new CrearEmpresa().execute(altaEmpresa(e, datos('principal')), ctxSistema())))
         if (!existente) e.contar('empresas')
         e.empresas.set('principal', id)
     }
@@ -126,7 +144,7 @@ export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso
         } | null
         const id = existente
             ? Number(existente.id)
-            : await idDe(new CrearEmpresa().execute(datos('segunda'), ctxSistema()))
+            : await idDe(new CrearEmpresa().execute(altaEmpresa(e, datos('segunda')), ctxSistema()))
         if (!existente) e.contar('empresas')
         e.empresas.set('segunda', Number(id))
     }
@@ -222,6 +240,7 @@ async function usuario(
     email: string,
     rol: string,
     extras: number[] = [],
+    empresaId: number | null = null,
 ): Promise<number> {
     const existente = (await db
         .from('core.usuarios')
@@ -265,14 +284,17 @@ async function usuario(
         id: number
     }
     const roleId = rolFila.id
+    // empresa demo (instalación real): el usuario solo ve su empresa demo y su contraseña es al azar
+    // (no se imprime: quien quiera entrar como cajero de la demo la restablece desde Usuarios)
+    const demo = e.mundo.empresaDemo && empresaId !== null
     const creado = await new CrearUsuario().execute(
         {
             nombre,
             email,
-            password: 'demo-operacion-2026',
+            password: demo ? contrasenaAlAzar() : 'demo-operacion-2026',
             roles: [{ role_id: Number(roleId) }, ...extras.map((role_id) => ({ role_id }))],
         },
-        ctxSistema(),
+        demo ? { ...ctxSistema(empresaId), empresasPermitidas: [empresaId] } : ctxSistema(),
     )
     e.contar('usuarios')
     return Number(creado.id)
@@ -285,7 +307,10 @@ async function usuario(
  * lo que la caja deja sin certificar queda en «Por certificar». Con la FEL obligatoria o
  * desactivada la caja queda `automatica` (la única que esas empresas permiten).
  */
-async function certificacionDeCaja(empresaId: number) {
+async function certificacionDeCaja(e: EstadoDemo, empresaId: number) {
+    // empresa demo: sin el rol global `cajero_elige_factura` (no se crean catálogos globales); la caja
+    // queda `automatica` y la FEL opcional certifica como siempre
+    if (e.mundo.empresaDemo) return null
     const fel = await configuracionFel(empresaId)
     return fel.modo === 'opcional'
         ? { certificacion: 'elige_operador' as const, certificar_por_defecto: false }
@@ -293,9 +318,9 @@ async function certificacionDeCaja(empresaId: number) {
 }
 
 export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
-    const eligeFactura = await rolEligeFactura()
+    const eligeFactura = e.mundo.empresaDemo ? null : await rolEligeFactura()
     for (const [clave, empresaId] of e.empresas) {
-        const certificacion = await certificacionDeCaja(empresaId)
+        const certificacion = await certificacionDeCaja(e, empresaId)
         e.tesoreros.set(
             clave,
             await usuario(
@@ -303,6 +328,8 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                 `Tesorería ${clave === 'principal' ? 'Conecta' : 'Verapaz'}`,
                 correoDemo(`tesoreria.${clave}${etiquetaCorreo(e)}`),
                 'contabilidad',
+                [],
+                empresaId,
             ),
         )
         for (const c of CAJAS.filter((x) => x.empresa === clave)) {
@@ -311,9 +338,14 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                 .normalize('NFD')
                 .replace(/[^a-z ]/g, '')
                 .replace(/ /g, '.')
-            const cajeroId = await usuario(e, c.cajero, correoDemo(`${slug}${etiquetaCorreo(e)}`), 'cajero', [
-                eligeFactura,
-            ])
+            const cajeroId = await usuario(
+                e,
+                c.cajero,
+                correoDemo(`${slug}${etiquetaCorreo(e)}`),
+                'cajero',
+                eligeFactura === null ? [] : [eligeFactura],
+                empresaId,
+            )
             const existente = (await db
                 .from('ledger.cajas')
                 .where({ empresa_id: empresaId, nombre: `${c.nombre}${e.mundo.sufijo}` })
@@ -481,8 +513,9 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
                 host,
                 nas_ip: host,
                 api_usuario: 'argos',
-                api_password: `demo-api-${r.n}`,
-                radius_secret: `demo-radius-${r.n}`,
+                // empresa demo: secretos al azar (nunca los del repositorio); su router no se contacta
+                api_password: e.mundo.empresaDemo ? secretoAlAzar() : `demo-api-${r.n}`,
+                radius_secret: e.mundo.empresaDemo ? secretoAlAzar() : `demo-radius-${r.n}`,
                 modo_seguridad: 'radius',
                 tipo_conexion: r.tipo_conexion,
                 empresa_sugerida_id: empresaId,
@@ -683,7 +716,8 @@ export async function fasePlanes(e: EstadoDemo, log: Progreso) {
                                       dual_stack: p.dual_stack,
                                       tamano_prefijo_delegado: 56 as const,
                                   }),
-                            global: true,
+                            // empresa demo: solo en sus routers (no aparece para los routers reales)
+                            global: !e.mundo.empresaDemo,
                             externo,
                         },
                         ctx,

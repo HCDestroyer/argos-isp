@@ -150,6 +150,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 - Todo lo de un servicio y todo lo financiero lleva `empresa_id`; un asiento, un pago o una caja nunca mezclan empresas.
 - Las consultas se filtran por la empresa activa (`ctx.empresaId`, cabecera `X-Empresa-Id`) y el alcance del usuario; el consolidado solo con alcance global.
 - Con una sola empresa el sistema se comporta igual que antes: ninguna prueba ni pantalla cambia.
+- **Empresa demo** (decisión del PM, 23 dic 2026): `core.empresas.es_demo` (inmutable, solo por consola con `demo:operacion --empresa-demo`) y `demo_cargada_en` (lo fija la acción de consola `empresas.marcar_carga_demo`). Nada de una empresa demo sale a personas ni a equipos: toda salida nueva (aviso, certificador, pasarela, equipo, router, RADIUS, webhook) pasa por `app/shared/empresa_demo.ts` y deja `omitido` con motivo `empresa_demo`. Lo que escribe en `ledger.*` y `audit.*` es permanente: se desactiva, no se borra.
 
 ### 14. Crecimiento horizontal (regla principal del PM)
 

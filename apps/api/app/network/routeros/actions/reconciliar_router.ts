@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, MOTIVO_EMPRESA_DEMO } from '#shared/empresa_demo'
 import logger from '@adonisjs/core/services/logger'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { configCorteVigente, corteUrlVigente } from '#network/routeros/corte_vigente'
@@ -93,6 +94,8 @@ export interface ResultadoReconciliar {
     error: string | null
     /** El router no existe, está inactivo o sin servicios que reconciliar */
     omitido: boolean
+    /** `empresa_demo`: router de una empresa demo, nunca se contacta (`#shared/empresa_demo`) */
+    motivo_omitido?: typeof MOTIVO_EMPRESA_DEMO
     /** Colas simples del router en esta lectura (todas); null si no se pudo leer */
     colas_simples: number | null
     /** Reglas de oro incumplidas (no se escribió el padre o el árbol; `routeros.fallido`) */
@@ -145,7 +148,9 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
             salida.errores_velocidad.length > 0 ||
             salida.error_portal !== null ||
             salida.errores_secrets.length > 0 ||
-            salida.errores.length > 0
+            salida.errores.length > 0 ||
+            // el router de una demo omitido queda auditado, salvo la pasada periódica (cada pocos minutos)
+            (salida.motivo_omitido !== undefined && salida.motivo !== 'periodico')
         )
     }
 
@@ -257,8 +262,12 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
         }
         await t.trx.rawQuery('SELECT pg_advisory_xact_lock(?, ?)', [LOCK_ROUTEROS, input.router_id])
         const router = await routerDispatcher(input.router_id, t.trx, this.#red)
-        if (!router || !router.activo) {
+        if (!router || !router.activo || router.empresa_demo) {
             salida.omitido = true
+            if (router?.empresa_demo) {
+                salida.motivo_omitido = MOTIVO_EMPRESA_DEMO
+                salida.avisos.push(DETALLE_EMPRESA_DEMO)
+            }
             t.alConfirmar(() => quitarPendiente(input.router_id))
             return salida
         }

@@ -1478,6 +1478,19 @@ export const EmpresaGrupo = definirEsquema(
                 'advertencia (sirve para pruebas; la SAT lo rechazará en producción y PUT /fel/configuracion ' +
                 'a producción responde 422 `nit_emisor_invalido`). null sin NIT',
         },
+        es_demo: {
+            ...booleano,
+            description:
+                'Solo lectura: empresa de demostración (`demo:operacion --empresa-demo`). Se fija al crearla y ' +
+                'nunca cambia; nada de ella sale a personas ni a equipos reales (correo, WhatsApp, FEL real, ' +
+                'routers, RADIUS, OLT, pasarelas). El panel la muestra con la etiqueta «Demo»',
+        },
+        demo_cargada_en: {
+            ...nulable(instante),
+            description:
+                'Solo lectura: fin de la carga de la demo (null fuera de una empresa demo o con la carga en ' +
+                'curso). Los webhooks a Iris y Horus descartan los eventos de la empresa anteriores a esta hora',
+        },
         version: {
             type: 'integer',
             minimum: 0,

@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { randomUUID } from 'node:crypto'
 import { Problema } from '#shared/errores'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
@@ -52,6 +53,8 @@ export function leerRetryAfter(valor: string | null, ahora = new Date()): number
 }
 
 export async function llamarNodo(config: ConfigNodo, peticion: PeticionNodo): Promise<RespuestaNodo> {
+    // empresa de demostración (`#shared/empresa_demo`): ni lecturas ni escrituras a Nodo
+    if (await esEmpresaDemo(config.empresaId)) return { tipo: 'sin_conexion', error: DETALLE_EMPRESA_DEMO }
     if (!config.urlBase || !config.token || !config.secretoSalida) {
         return { tipo: 'sin_conexion', error: 'El conector con Nodo no tiene URL, token o secreto de firma' }
     }
