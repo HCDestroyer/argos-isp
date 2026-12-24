@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { randomUUID } from 'node:crypto'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
@@ -112,7 +113,10 @@ export default class EnviarMensajeDirecto extends DomainAction<
         let proveedorId: string | null = null
         const empresaId = input.empresa_id ?? null
         if (empresaId !== null) t.fijarEmpresa(empresaId)
-        const resuelto = await resolverCanal(input.canal, { empresaId })
+        // empresa de demostración (`#shared/empresa_demo`): no sale; queda `omitido` con el motivo
+        const resuelto = (await esEmpresaDemo(empresaId, t.trx))
+            ? { apagado: true as const, canal: null, motivo: DETALLE_EMPRESA_DEMO }
+            : await resolverCanal(input.canal, { empresaId })
         if (resuelto.apagado) {
             estado = 'fallido'
             error = resuelto.motivo

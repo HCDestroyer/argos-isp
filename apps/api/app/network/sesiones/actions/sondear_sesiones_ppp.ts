@@ -1,3 +1,4 @@
+import { MOTIVO_EMPRESA_DEMO } from '#shared/empresa_demo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { ErrorRouterOS } from '#network/routeros/errores'
@@ -35,6 +36,8 @@ export interface ResultadoSondearPpp {
     error: string | null
     /** Router inexistente, inactivo, sin credenciales o con RADIUS y sin sesiones de sondeo */
     omitido: boolean
+    /** `empresa_demo`: router de una empresa demo, no se lee nunca (`#shared/empresa_demo`) */
+    motivo_omitido?: typeof MOTIVO_EMPRESA_DEMO
 }
 
 /** Espacio de advisory locks del sondeo por router (dos sondeos del mismo router no se cruzan). */
@@ -99,6 +102,11 @@ export default class SondearSesionesPpp extends DomainAction<EntradaSondearPpp, 
         await t.trx.rawQuery('SELECT pg_advisory_xact_lock(?, ?)', [LOCK_SONDEO_PPP, input.router_id])
         const router = await routerDispatcher(input.router_id, t.trx, this.#opciones.red)
         const abiertas = await sesionesSondeoAbiertas(t, input.router_id)
+        if (router?.empresa_demo) {
+            salida.omitido = true
+            salida.motivo_omitido = MOTIVO_EMPRESA_DEMO
+            return salida
+        }
         if (
             !router ||
             !router.activo ||

@@ -83,7 +83,13 @@ export interface OpcionesDispatcher {
 export interface ResultadoSesion {
     sesion_id: number
     tipo: TipoPaquete
-    resultado: Respuesta['resultado'] | 'sin_secret' | 'sin_rate_limit' | 'ya_procesado' | 'nas_caido'
+    resultado:
+        | Respuesta['resultado']
+        | 'sin_secret'
+        | 'sin_rate_limit'
+        | 'ya_procesado'
+        | 'nas_caido'
+        | 'omitido'
     intentos: number
 }
 
@@ -334,6 +340,36 @@ export class Dispatcher {
             )
             this.#op.metricas?.envio(tipo, resultado)
             return { sesion_id: sesion.id, tipo, resultado, intentos: 0 }
+        }
+
+        // Empresa de demostración: a su NAS no se le manda nada nunca (ni CoA ni Disconnect). Queda la
+        // fila `omitido` (final: un evento repetido no vuelve a evaluarse) y no hay `coa.fallido`.
+        if (await almacen.empresaDemo?.(servicioId, sesion.router_id)) {
+            await almacen.registrar({
+                tipo,
+                router_id: sesion.router_id,
+                servicio_id: servicioId,
+                comando: { ...comando, intento: 0 },
+                respuesta: {
+                    resultado: 'omitido',
+                    motivo: 'empresa_demo',
+                    error: 'empresa de demostración: su NAS nunca se contacta',
+                    final: true,
+                },
+                ok: false,
+            })
+            log.info(
+                {
+                    evento_id: eventoId,
+                    request_id: entrada.requestId ?? null,
+                    servicio_id: servicioId,
+                    nas: sesion.nas_ip,
+                    tipo,
+                },
+                'coa: empresa demo, no se envía',
+            )
+            this.#op.metricas?.envio(tipo, 'omitido')
+            return { sesion_id: sesion.id, tipo, resultado: 'omitido', intentos: 0 }
         }
 
         // Sin la cadena de A1 no se manda un rate-limit inventado (`registro.ts`).

@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import vine from '@vinejs/vine'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
@@ -98,7 +99,18 @@ export default class EnviarFactura extends DomainAction<EntradaEnviarFactura, Re
             ...new Set(input.canales?.length ? input.canales : (['correo'] as CanalEnvioFactura[])),
         ]
         const resultado: ResultadoEnvioFactura['canales'] = []
+        // empresa de demostración (`#shared/empresa_demo`): la factura no sale por ningún canal
+        const demo = await esEmpresaDemo(empresaId, t.trx)
         for (const canal of canales) {
+            if (demo) {
+                resultado.push({
+                    canal,
+                    estado: 'no_disponible',
+                    destino: null,
+                    detalle: DETALLE_EMPRESA_DEMO,
+                })
+                continue
+            }
             if (canal === 'whatsapp') {
                 resultado.push({ canal, estado: 'no_disponible', destino: null, detalle: MOTIVO_WHATSAPP })
                 continue

@@ -24412,6 +24412,13 @@ export interface components {
             principal: boolean;
             /** @description Derivado: el NIT cuadra con el dígito verificador (módulo 11). false = guardado con advertencia (sirve para pruebas; la SAT lo rechazará en producción y PUT /fel/configuracion a producción responde 422 `nit_emisor_invalido`). null sin NIT */
             nit_valido: boolean | null;
+            /** @description Solo lectura: empresa de demostración (`demo:operacion --empresa-demo`). Se fija al crearla y nunca cambia; nada de ella sale a personas ni a equipos reales (correo, WhatsApp, FEL real, routers, RADIUS, OLT, pasarelas). El panel la muestra con la etiqueta «Demo» */
+            es_demo: boolean;
+            /**
+             * Format: date-time
+             * @description Solo lectura: fin de la carga de la demo (null fuera de una empresa demo o con la carga en curso). Los webhooks a Iris y Horus descartan los eventos de la empresa anteriores a esta hora
+             */
+            demo_cargada_en: string | null;
             /** @description Control optimista: envíala al editar (0 = la empresa 1 nunca se guardó) */
             version: number;
             /** Format: date-time */

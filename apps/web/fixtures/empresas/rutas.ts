@@ -149,6 +149,8 @@ export const rutasEmpresas: RutasFixture = {
             activa: true,
             principal: false,
             nit_valido: null,
+            es_demo: false,
+            demo_cargada_en: null,
             version: 1,
             created_at: momento,
             updated_at: momento,

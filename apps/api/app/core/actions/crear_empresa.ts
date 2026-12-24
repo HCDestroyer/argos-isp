@@ -1,5 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
-import { Conflicto, Problema } from '#shared/errores'
+import { Conflicto, Problema, Prohibido } from '#shared/errores'
 import { instaladorLocalizacion, paisesSoportados, paisSoportado } from '#core/localizacion'
 import {
     CAMPOS_DATOS_EMPRESA,
@@ -15,6 +15,11 @@ export type EntradaCrearEmpresa = Partial<DatosEmpresaCompleta> & {
     nombre_comercial: string
     /** país de la localización fiscal; por defecto GT */
     pais?: string
+    /**
+     * Empresa de demostración (`demo:operacion --empresa-demo`, `#shared/empresa_demo`). Solo por
+     * consola (403 desde el panel o la API: no está en el validador) y solo al crear: nunca cambia.
+     */
+    es_demo?: boolean
 }
 
 /** 422 `pais_no_soportado` si el país no tiene paquete de localización. */
@@ -78,6 +83,12 @@ export default class CrearEmpresa extends DomainAction<EntradaCrearEmpresa, Empr
 
     protected async handle(input: EntradaCrearEmpresa, t: Transaccion): Promise<EmpresaCompleta> {
         const datos = limpiarDatosEmpresa(input)
+        if (input.es_demo) {
+            if (t.ctx.canal !== 'consola') {
+                throw new Prohibido('Una empresa de demostración solo se crea por consola (demo:operacion)')
+            }
+            datos.es_demo = true
+        }
         const pais = (input.pais ?? 'GT').toUpperCase()
         exigirPaisSoportado(pais)
         datos.pais = pais

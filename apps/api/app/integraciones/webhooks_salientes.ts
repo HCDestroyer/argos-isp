@@ -2,6 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import { limpiarErroresEnValor, limpiarTextoError, mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import { cabecerasFirmadas } from '#integraciones/horus/firma'
+import { esHistoriaDemo } from '#shared/empresa_demo'
 
 /**
  * Motor de webhooks firmados Argos → otro sistema (A6). Lo comparten el conector Horus
@@ -15,6 +16,8 @@ import { cabecerasFirmadas } from '#integraciones/horus/firma'
  * - `entregarPendientesDe`: manda lo que toca, firmado en el momento del envío. 2xx → `enviado`.
  *   Cualquier otra cosa → reintento a 1 min, 5 min, 30 min, 2 h y 12 h; tras el último, `fallido`
  *   (con `ultimo_error`, visible en el panel, y un aviso en el log). Sin destino → `descartado`.
+ * - Empresa demo: los eventos de su carga (anteriores a `demo_cargada_en`) se registran ya
+ *   `descartado` con `MOTIVO_HISTORIA_DEMO`; lo que pasa después sale como cualquier otro.
  * - Es infraestructura del bus, como el relay: no escribe `audit.acciones` por envío (la tabla de
  *   envíos es su bitácora) ni cambia datos de Argos.
  */
@@ -94,6 +97,18 @@ export async function insertarEnvio(
         // filas del outbox anteriores al filtro: Iris y Horus nunca reciben SQL (`#shared/error_seguro`)
         payload: limpiarErroresEnValor(datos.payload),
     })
+    // Historia de la carga de una empresa demo (`#shared/empresa_demo`, `esHistoriaDemo`): no sale; el
+    // envío queda `descartado` con el motivo (constancia en la tabla de envíos y en el panel)
+    if (await esHistoriaDemo(datos.empresaId, datos.outboxId)) {
+        const descartado = (await db.rawQuery(
+            `INSERT INTO ${tabla} (evento_id, evento, empresa_id, cuerpo, estado, proximo_intento_en, ultimo_error)
+             VALUES (?, ?, ?, ?, 'descartado', NULL, ?)
+             ON CONFLICT (evento_id) DO NOTHING
+             RETURNING id`,
+            [id, datos.evento, datos.empresaId, cuerpo, MOTIVO_HISTORIA_DEMO],
+        )) as { rows: Array<{ id: number }> }
+        return descartado.rows[0]?.id ?? null
+    }
     const filas = (await db.rawQuery(
         `INSERT INTO ${tabla} (evento_id, evento, empresa_id, cuerpo, proximo_intento_en)
          VALUES (?, ?, ?, ?, now())
@@ -103,6 +118,10 @@ export async function insertarEnvio(
     )) as { rows: Array<{ id: number }> }
     return filas.rows[0]?.id ?? null
 }
+
+/** `ultimo_error` de un webhook descartado por ser de la historia de la carga de una empresa demo. */
+export const MOTIVO_HISTORIA_DEMO =
+    'empresa_demo: evento de la carga de la demostración (anterior a demo_cargada_en), no se envía'
 
 /**
  * Entrega los envíos pendientes cuyo `proximo_intento_en` ya llegó (o el de `soloId`). Cada uno

@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO } from '#shared/empresa_demo'
 import logger from '@adonisjs/core/services/logger'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
@@ -79,6 +80,11 @@ export default class DesconectarSesionLocal extends DomainAction<
         await t.trx.rawQuery('SELECT pg_advisory_xact_lock(?, ?)', [LOCK_ROUTEROS, routerId])
         const router = await routerDispatcher(routerId, t.trx, this.#opciones.red)
         if (!router) return salida
+        // empresa de demostración (`#shared/empresa_demo`): su router no se contacta
+        if (router.empresa_demo) {
+            salida.error = DETALLE_EMPRESA_DEMO
+            return salida
+        }
         const servicioId = sesion.servicio_id === null ? null : Number(sesion.servicio_id)
         const ctx = {
             servicio_id: servicioId,

@@ -79,6 +79,12 @@ export interface Almacen {
     nasCaido(routerId: number | null, nasIp: string, ventanaMs: number): Promise<string | null>
     /** Registra un envío; con `fallido`, además emite `coa.fallido` en la misma transacción. */
     registrar(fila: FilaRed, fallido?: { payload: CoaFallido; requestId: string | null }): Promise<void>
+    /**
+     * Empresa de demostración (`core.empresas.es_demo`, `apps/api/app/shared/empresa_demo.ts`): true si
+     * el servicio es de una empresa demo o el router lo es (su empresa sugerida). A su NAS no se le
+     * manda nada nunca. Opcional para los almacenes de prueba (sin el método: nunca es demo).
+     */
+    empresaDemo?(servicioId: number | null, routerId: number | null): Promise<boolean>
 }
 
 export class AlmacenPg implements Almacen {
@@ -254,6 +260,21 @@ export class AlmacenPg implements Almacen {
         } finally {
             cliente.release()
         }
+    }
+
+    async empresaDemo(servicioId: number | null, routerId: number | null): Promise<boolean> {
+        if (servicioId === null && routerId === null) return false
+        const { rows } = await this.pool.query<{ demo: boolean }>(
+            `SELECT EXISTS (
+                 SELECT 1 FROM core.servicios s JOIN core.empresas e ON e.id = s.empresa_id
+                  WHERE s.id = $1 AND e.es_demo
+                 UNION ALL
+                 SELECT 1 FROM network.routers r JOIN core.empresas e ON e.id = r.empresa_sugerida_id
+                  WHERE r.id = $2 AND e.es_demo
+             ) AS demo`,
+            [servicioId, routerId],
+        )
+        return rows[0]?.demo === true
     }
 
     async cerrar(): Promise<void> {

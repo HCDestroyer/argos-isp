@@ -72,6 +72,16 @@ export class AlmacenMemoria implements Almacen {
         return this.abiertas.get(id) ?? null
     }
 
+    /** servicios y routers de una empresa demo (`empresaDemo`) */
+    readonly demo = { servicios: new Set<number>(), routers: new Set<number>() }
+
+    async empresaDemo(servicioId: number | null, routerId: number | null) {
+        return (
+            (servicioId !== null && this.demo.servicios.has(servicioId)) ||
+            (routerId !== null && this.demo.routers.has(routerId))
+        )
+    }
+
     async yaProcesado(eventoId: string, servicioId: number | null, sesionId: number) {
         return this.red.some(
             (f) =>

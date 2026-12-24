@@ -16,6 +16,7 @@ import { esEnvioAuto, respaldoDeAuto, type AvisoIrisGuardado } from '#notify/ent
 import type { MotivoRelecturaIris } from '#integraciones/iris/capacidades_iris'
 import { EVENTO_DATOS_TV, cuerpoDatosTv } from '#notify/datos_tv'
 import { motivoDestinoDemo } from '#notify/destinos_demo'
+import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 
 export interface EntradaEnviar {
     envioId: number
@@ -111,6 +112,10 @@ export default class EnviarNotificacion extends DomainAction<EntradaEnviar, Resu
         // Auditoría: la empresa del envío (la del evento que lo originó; null en alertas al equipo)
         t.fijarEmpresa(envio.empresa_id === null ? null : Number(envio.empresa_id))
         if (envio.estado !== 'encolado') return { estado: 'omitido' }
+        // empresa de demostración (`#shared/empresa_demo`): nada sale, por ningún canal, ni a Iris
+        if (await esEmpresaDemo(envio.empresa_id, t.trx)) {
+            return this.omitir(t, envio.id, DETALLE_EMPRESA_DEMO)
+        }
 
         // Las alertas internas (sin cliente) usan el interruptor de alertas al equipo.
         const uso = envio.cliente_id === null && envio.origen.startsWith('alerta:') ? 'alertas' : 'clientes'

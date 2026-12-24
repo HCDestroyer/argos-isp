@@ -3,7 +3,8 @@ import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { reclasificarIva } from '#billing/fel_facturas'
 import ConfirmarEmision from '#billing/actions/confirmar_emision'
-import { configuracionFel, credencialesFel, proveedorFel } from '#fiscal/fel/configuracion'
+import { configuracionFel } from '#fiscal/fel/configuracion'
+import { certificadorDelDte } from '#fiscal/fel/demo'
 import {
     ERROR_AVISO_SIN_CUBRIR,
     ERROR_DOCUMENTO_ANULADO,
@@ -77,8 +78,8 @@ export default class CertificarDte extends DomainAction<EntradaCertificarDte, Re
         const local = await this.validarDocumento(t, dte)
         if (local) return this.rechazar(t, dte, local, true, false)
 
-        const proveedor = proveedorFel(dte.proveedor)
-        const cred = await credencialesFel(dte.empresa_id, dte.proveedor, dte.ambiente, t.trx)
+        // empresa demo: siempre el certificador falso (`#fiscal/fel/demo`)
+        const { proveedor, cred } = await certificadorDelDte(t.trx, dte)
         if (!proveedor || !cred) {
             await registrarIntento(t.trx, dte.id, 'validar', 'fel_no_configurada', {})
             return this.errorTemporal(t, dte, 'fel_no_configurada: faltan proveedor o credenciales')

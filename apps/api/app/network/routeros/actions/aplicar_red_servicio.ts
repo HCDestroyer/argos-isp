@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, MOTIVO_EMPRESA_DEMO, servicioEsDemo } from '#shared/empresa_demo'
 import logger from '@adonisjs/core/services/logger'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
@@ -107,6 +108,8 @@ export interface ResultadoRouter {
      * status HTTP, el comando que falló (`ip/proxy/access add`) y el texto de RouterOS. null si no hubo.
      */
     fallo: FalloRouterOS | null
+    /** `empresa_demo`: router o servicio de una empresa demo; no se contactó (`#shared/empresa_demo`) */
+    omitido?: typeof MOTIVO_EMPRESA_DEMO
 }
 
 export interface FalloRouterOS {
@@ -159,7 +162,8 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
                 r.cambios.length > 0 ||
                 r.error !== null ||
                 r.errores_velocidad.length > 0 ||
-                r.errores.length > 0,
+                r.errores.length > 0 ||
+                r.omitido !== undefined,
         )
     }
 
@@ -174,6 +178,7 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
         ])
         const servicio = await servicioRed(input.servicio_id, t.trx)
         const historial = await routersConHistorial(input.servicio_id, t.trx)
+        const servicioDemo = await servicioEsDemo(input.servicio_id, t.trx)
 
         const objetivos = new Map<number, 'deseado' | 'limpieza'>()
         if (servicio) objetivos.set(servicio.router_id, 'deseado')
@@ -255,6 +260,12 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
             }
             resultado.routers.push(fila)
             if (!router) continue
+            // empresa de demostración: ni su router ni el servicio de una demo se escriben en un equipo
+            if (router.empresa_demo || servicioDemo) {
+                fila.omitido = MOTIVO_EMPRESA_DEMO
+                fila.avisos = [...fila.avisos, DETALLE_EMPRESA_DEMO]
+                continue
+            }
 
             try {
                 const cliente = this.#fabrica(router.api)

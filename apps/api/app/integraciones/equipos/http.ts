@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, MOTIVO_EMPRESA_DEMO, servicioEsDemo } from '#shared/empresa_demo'
 import { limpiarErroresEnValor, mensajeErrorSeguro } from '#shared/error_seguro'
 import { request as solicitudHttp } from 'node:http'
 import { request as solicitudHttps } from 'node:https'
@@ -20,7 +21,7 @@ import logger from '@adonisjs/core/services/logger'
 
 export type SistemaEquipos = 'smartolt' | 'genieacs'
 
-export type TipoFallo = 'red' | 'timeout' | 'http' | 'tls'
+export type TipoFallo = 'red' | 'timeout' | 'http' | 'tls' | 'empresa_demo'
 
 export class ErrorEquipos extends Error {
     constructor(
@@ -35,7 +36,7 @@ export class ErrorEquipos extends Error {
 
     /** El sistema no respondió o respondió con un error suyo: tiene sentido reintentar. */
     get transitorio(): boolean {
-        if (this.tipo === 'tls') return false
+        if (this.tipo === 'tls' || this.tipo === 'empresa_demo') return false
         return this.tipo !== 'http' || (this.status !== null && (this.status >= 500 || this.status === 429))
     }
 }
@@ -202,6 +203,12 @@ function enviar(p: PeticionEquipos, timeoutMs: number): Promise<RespuestaCruda> 
  * negado por el proxy (403).
  */
 export async function llamar<T = unknown>(p: PeticionEquipos): Promise<RespuestaEquipos<T>> {
+    // empresa de demostración (`#shared/empresa_demo`): el equipo del servicio nunca se contacta; la
+    // omisión queda en `audit.red` y la acción recibe un error que no se reintenta
+    if (p.servicioId && (await servicioEsDemo(p.servicioId))) {
+        await auditarRed(p, { resultado: 'omitido', motivo: MOTIVO_EMPRESA_DEMO }, false, 0)
+        throw new ErrorEquipos(DETALLE_EMPRESA_DEMO, p.sistema, 'empresa_demo')
+    }
     const reintentos = Math.max(0, p.reintentos ?? 2)
     const timeoutMs = p.timeoutMs ?? 15_000
     let ultimo: ErrorEquipos | null = null

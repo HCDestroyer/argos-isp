@@ -1,3 +1,4 @@
+import { DETALLE_EMPRESA_DEMO, servicioEsDemo } from '#shared/empresa_demo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import * as smartolt from '#integraciones/equipos/smartolt'
 import * as genieacs from '#integraciones/equipos/genieacs'
@@ -142,12 +143,23 @@ export default class ProcesarOrdenesCatv extends DomainAction<
             )
             .whereIn('estado', ['pendiente', 'en_curso'])
             .select('id', 'servicio_id')) as Array<{ id: number; servicio_id: number }>
-        const listas = filas.filter(
+        const enOrden = filas.filter(
             (f) =>
                 !anteriores.some(
                     (a) => Number(a.servicio_id) === Number(f.servicio_id) && Number(a.id) < Number(f.id),
                 ),
         )
+        // empresa de demostración (`#shared/empresa_demo`): ni SmartOLT ni el ACS; la orden se cancela
+        // con el motivo, sin `catv.fallido` ni respaldo
+        const listas: FilaOrdenCatv[] = []
+        for (const f of enOrden) {
+            if (!(await servicioEsDemo(f.servicio_id, t.trx))) {
+                listas.push(f)
+                continue
+            }
+            await this.actualizar(t, f, { estado: 'cancelada', error: DETALLE_EMPRESA_DEMO })
+            salida.procesadas++
+        }
         const empresas = new Set(listas.map((f) => Number(f.empresa_id)))
         if (empresas.size === 1) t.fijarEmpresa([...empresas][0]!)
         if (listas.length === 1) t.fijarEntidad('catv_orden', Number(listas[0]!.id))

@@ -2894,3 +2894,15 @@ Todos son de negocio y no se reintentan, salvo `409 idempotencia_en_curso` y los
 - **Permiso:** `equipos_cliente.fijar_clave` está en los alcances de Iris (§1.1) desde esta versión; Argos lo suma a los tokens vigentes (migración `1796349773998_permisos_iris_0160`, idempotente y con su diff en `audit.cambios`). `equipos_cliente.ver_clave` **nunca** está en los alcances de Iris.
 - **Webhook:** ninguno nuevo para Iris. Argos emite internamente `servicio.equipos_cliente_cambiado` (`clave_cambiada`, `origen: iris | inventario | null`, nunca la clave) y no lo reenvía a Iris.
 - **Compatibilidad:** con Iris < 0.16.0, el técnico no anota claves desde Iris; se anotan en el panel de Argos.
+
+## 15. Pedido nuevo de Argos (sin versión): empresa demo (23 dic 2026)
+
+**Estado: propuesto por Argos, pendiente de Iris.** No cambia la versión del contrato: el líder lo pasa a Iris y la versión se fija al acordarlo. Decisión del PM: la demo de Argos + Iris vive como 1 o 2 **empresas de prueba dentro de los servidores reales** de los dos sistemas (`demo:operacion --empresa-demo`, `apps/api/app/operacion/README.md` «Empresa demo»).
+
+- **Recurso de empresas.** Cada empresa suma `es_demo: boolean` (solo lectura; se fija al crearla y nunca cambia) donde Argos se la da a Iris: `empresas[]` del canje (§1.3), la etapa `empresas` de la primera sincronización (§2.5) y la aprobación del enlace (§1.4). Iris la guarda en su instantánea y la muestra rotulada «Demo».
+- **Qué hace Argos con una empresa demo** (para que Iris sepa qué esperar): nada sale a personas ni a equipos reales (notify, FEL real, RouterOS, CoA, RADIUS, OLT, ACS, Nodo, pasarelas: todo queda `omitido` con motivo `empresa_demo`). Argos **no pide avisos** de WhatsApp a Iris para sus clientes (el envío queda `omitido` antes de llamar a Iris).
+- **Pedido a Iris:** con `es_demo: true`, Iris tampoco manda WhatsApp, llamadas ni correos a los clientes o contactos de esa empresa (sus datos de contacto ya son de ficción: §«Demo para Iris» del README de operación), ni le cuenta tiempos de SLA o avisos de campo a personas reales.
+- **Alcance.** La empresa demo entra al alcance del conector de Iris que ya existe (`usuarios.asignar_empresas` sobre el usuario técnico); no hay conector ni token nuevos. Con `alcance_global` Iris la ve sola. Pregunta abierta: hoy Argos no avisa a Iris cuando cambia el alcance del usuario técnico; ¿Iris relee las empresas (§2.5) o pide un webhook?
+- **Webhooks de la historia.** La carga escribe meses de historia inventada. Argos marca el fin de la carga (`core.empresas.demo_cargada_en`) y **no manda como webhook** ningún evento de la empresa anterior a esa marca (queda `descartado` en `integraciones.iris_envios` con el motivo); lo que pasa después sí sale. Iris obtiene la foto inicial con su primera sincronización (§2.5), como con cualquier empresa nueva.
+- **Para siempre.** Lo que la demo escribe en el libro y la auditoría de Argos no se borra; la empresa se puede desactivar. Pregunta para Iris: ¿cómo retira Iris una empresa demo desactivada?
+

@@ -1,3 +1,4 @@
+import { sqlEmpresaDemo } from '#shared/empresa_demo'
 import { sqlHostGatewayEfectivo, sqlLocalAddress } from '#network/red_acceso/local_address'
 import { perfilesPorServidor, type ServidorGateway } from '#network/routeros/red_acceso'
 import db from '@adonisjs/lucid/services/db'
@@ -162,6 +163,8 @@ interface FilaAaa {
     prefijo_delegado: string | null
     /** tramo abierto de una promoción de velocidad (`#core/promociones_velocidad`) */
     promocion: unknown
+    /** servicio de una empresa de demostración (`#shared/empresa_demo`): `aaa` lo rechaza */
+    empresa_demo: boolean
 }
 
 /**
@@ -226,6 +229,7 @@ function consultaBase(cliente: QueryClientContract) {
             ),
             // promoción de velocidad (decisión del PM 18): el tramo abierto sube la velocidad activa
             cliente.raw(`${sqlPromocionVigente('s')} AS promocion`),
+            cliente.raw(`${sqlEmpresaDemo('s.empresa_id')} AS empresa_demo`),
         )
 }
 
@@ -289,7 +293,9 @@ function aRegistro(f: FilaAaa, perfilPorServidor = false): RegistroAaa {
         version: Number(f.version),
         user_ppp: f.user_ppp,
         pass_ppp: f.pass_ppp,
-        estado: f.estado,
+        // Empresa de demostración: sale como retirado (lápida en Redis) y `/aaa/authorize` responde
+        // Access-Reject. Sus usuarios PPPoE son inventados: nunca dan internet en la red real.
+        estado: f.empresa_demo ? 'retirado' : f.estado,
         router_id: Number(f.router_id),
         control_velocidad: estrategia.aplicacion === 'arbol_pcq' ? 'arbol_pcq' : 'simple',
         velocidad: conPromocionAaa(

@@ -1,6 +1,8 @@
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import env from '#start/env'
+import { esEmpresaDemo } from '#shared/empresa_demo'
+import { PasarelaFalsa } from '#billing/pasarelas/falsa'
 import { descifrar, ErrorCifrado } from '#shared/cifrado'
 import { NoEncontrado } from '#shared/errores'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
@@ -206,6 +208,11 @@ export async function resolverFuente(
     empresaId: number,
     uso: UsoPasarela,
 ): Promise<FuentePasarela> {
+    // empresa de demostración (`#shared/empresa_demo`): siempre la pasarela de laboratorio, aunque la
+    // empresa (o el entorno) tenga una real: nadie cobra una tarjeta por una factura inventada
+    if (await esEmpresaDemo(empresaId, cliente)) {
+        return { cuenta: null, proveedor: 'falsa', adaptador: new PasarelaFalsa() }
+    }
     if (!(await hayCuentasPasarela(cliente))) return fuenteDeEntorno()
     const predeterminada = uso === 'pago_en_linea' ? 'predeterminada_pago_en_linea' : 'predeterminada_debito'
     const cuentas = (await cliente
