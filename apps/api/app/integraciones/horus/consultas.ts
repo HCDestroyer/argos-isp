@@ -3,6 +3,12 @@ import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import { configHorus } from '#integraciones/horus/configuracion'
 import { ErrorHorus, llamarHorus, reintentarEnDe } from '#integraciones/horus/cliente'
+import {
+    DETALLE_EMPRESA_DEMO,
+    MOTIVO_EMPRESA_DEMO,
+    serviciosDemo,
+    servicioEsDemo,
+} from '#shared/empresa_demo'
 import { anotarError, guardarDato, leerDato, leerDatos, type DatoGuardado } from '#integraciones/horus/datos'
 
 /**
@@ -15,6 +21,9 @@ import { anotarError, guardarDato, leerDato, leerDatos, type DatoGuardado } from
  * - Horus no respondió (caído, timeout, 5xx, en pausa por la espera exponencial) → el último dato
  *   conocido con `stale: true` y `error`; sin dato previo, `datos: null`.
  * - Conector apagado → `conector: 'apagado'` y nada más; no hay llamada.
+ * - Servicio de una empresa demo (`#shared/empresa_demo`) → no se le pregunta a Horus: la consulta 360
+ *   responde `error` con `DETALLE_EMPRESA_DEMO` y en las listas el ítem lleva `error: 'empresa_demo'`
+ *   (los demás servicios de la lista sí se consultan).
  */
 
 export const ZONA = 'America/Guatemala'
@@ -117,8 +126,22 @@ export async function servicio360(servicioId: number): Promise<Lectura360> {
         }
     }
 
+    if (await servicioEsDemo(servicioId)) {
+        return {
+            ...base,
+            conector: 'activo',
+            stale: false,
+            actualizado_en: null,
+            error: DETALLE_EMPRESA_DEMO,
+            reintentar_en: null,
+            datos: null,
+            consulta: null,
+        }
+    }
+
     const clave = `servicio:${servicioId}`
     const include = ['consumption', 'health', 'security']
+    const de = { servicioIds: [servicioId] }
     let consulta: Lectura360['consulta'] = 'external_service_id'
     try {
         let respuesta
@@ -131,6 +154,7 @@ export async function servicio360(servicioId: number): Promise<Lectura360> {
                     external_service_id: servicioId,
                     include,
                 },
+                { de },
             )
         } catch (error) {
             // Horus 1.1.0 no conoce `external_service_id` (422) o el servicio aún no tiene identidad (404):
@@ -145,6 +169,7 @@ export async function servicio360(servicioId: number): Promise<Lectura360> {
                     address: ip,
                     include,
                 },
+                { de },
             )
         }
         const actualizado = await guardarDato('servicio_360', clave, servicioId, respuesta.datos)
@@ -308,7 +333,27 @@ export async function consumoServicios(
             items: [],
         }
     }
-    const claves = ids.map((id) => claveConsumo(id, periodo))
+    // los servicios de una empresa demo no se le preguntan a Horus
+    const demo = await serviciosDemo(ids)
+    const omitido = (id: number): ConsumoServicio => ({
+        ...consumoDeItem(id, {}),
+        stale: false,
+        actualizado_en: null,
+        error: MOTIVO_EMPRESA_DEMO,
+    })
+    const aConsultar = ids.filter((id) => !demo.has(id))
+    if (aConsultar.length === 0) {
+        return {
+            conector: 'activo',
+            stale: false,
+            actualizado_en: null,
+            error: null,
+            reintentar_en: null,
+            ...meta,
+            items: ids.map(omitido),
+        }
+    }
+    const claves = aConsultar.map((id) => claveConsumo(id, periodo))
     try {
         const respuesta = await llamarHorus<{ items?: ItemConsumoHorus[] }>(
             config,
@@ -318,8 +363,9 @@ export async function consumoServicios(
                 from: periodo.desde,
                 to: periodo.hasta,
                 granularity: periodo.granularidad,
-                items: ids.map((id) => ({ external_service_id: id })),
+                items: aConsultar.map((id) => ({ external_service_id: id })),
             },
+            { de: { servicioIds: aConsultar } },
         )
         const porServicio = new Map<number, ItemConsumoHorus>()
         for (const item of respuesta.datos?.items ?? []) {
@@ -330,6 +376,10 @@ export async function consumoServicios(
         const items: ConsumoServicio[] = []
         let actualizado: Date | null = null
         for (const id of ids) {
+            if (demo.has(id)) {
+                items.push(omitido(id))
+                continue
+            }
             const item = porServicio.get(id)
             if (!item || item.error) {
                 items.push({
@@ -357,6 +407,7 @@ export async function consumoServicios(
         const mensaje = mensajeDe(error)
         const guardados = await leerDatos<ReturnType<typeof consumoDeItem>>('consumo', claves)
         const items = ids.map((id): ConsumoServicio => {
+            if (demo.has(id)) return omitido(id)
             const guardado = guardados.get(claveConsumo(id, periodo))
             if (!guardado) {
                 return { ...consumoDeItem(id, {}), stale: false, actualizado_en: null, error: mensaje }
@@ -499,12 +550,27 @@ export async function seguridadServicios(servicioIds: number[]): Promise<Lectura
             items: [],
         }
     }
+    // los servicios de una empresa demo no se le preguntan a Horus
+    const demo = await serviciosDemo(ids)
+    const aConsultar = ids.filter((id) => !demo.has(id))
+    if (aConsultar.length === 0) {
+        return {
+            conector: 'activo',
+            stale: false,
+            actualizado_en: null,
+            error: null,
+            reintentar_en: null,
+            modo: null,
+            items: ids.map((id) => vacio(id, false, null, MOTIVO_EMPRESA_DEMO)),
+        }
+    }
     try {
         const respuesta = await llamarHorus<{ items?: ItemSeguridadHorus[]; meta?: { at?: string } }>(
             config,
             'POST',
             '/api/v1/integrations/security-states',
-            { items: ids.map((id) => ({ external_service_id: id })) },
+            { items: aConsultar.map((id) => ({ external_service_id: id })) },
+            { de: { servicioIds: aConsultar } },
         )
         const porServicio = new Map<number, ItemSeguridadHorus>()
         for (const item of respuesta.datos?.items ?? []) {
@@ -515,6 +581,10 @@ export async function seguridadServicios(servicioIds: number[]): Promise<Lectura
         const ahora = new Date()
         const items: SeguridadServicio[] = []
         for (const id of ids) {
+            if (demo.has(id)) {
+                items.push(vacio(id, false, null, MOTIVO_EMPRESA_DEMO))
+                continue
+            }
             const item = porServicio.get(id)
             if (!item || item.error || !item.state) {
                 items.push(vacio(id, false, null, item?.error ?? 'not_found'))
@@ -542,8 +612,9 @@ export async function seguridadServicios(servicioIds: number[]): Promise<Lectura
     } catch (error) {
         const alternativa = sinLotes(error)
         const mensaje = alternativa ? null : mensajeDe(error)
-        const conocidos = await seguridadConocida(ids)
+        const conocidos = await seguridadConocida(aConsultar)
         const items = ids.map((id): SeguridadServicio => {
+            if (demo.has(id)) return vacio(id, false, null, MOTIVO_EMPRESA_DEMO)
             const conocido = conocidos.get(id)
             if (!conocido) return vacio(id, false, null, mensaje)
             return {

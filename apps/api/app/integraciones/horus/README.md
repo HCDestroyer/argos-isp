@@ -18,6 +18,13 @@ extremo con los dos sistemas corriendo: `tests/e2e-argos` del repositorio de Hor
   transitorio pausa las llamadas `15 s × 2^(n−1)`, máx. 15 min (`integraciones.horus_salud`).
 - **Secretos** (`hf_pat_`, secreto del receptor de Horus, secreto del receptor de Argos) cifrados
   con `app/shared/cifrado.ts`; salen como `***` en la API y en la auditoría.
+- **Empresa demo** (`#shared/empresa_demo`). Las llamadas a la API de Horus sobre un servicio, cliente o
+  router de una empresa demo no salen (`llamarHorus` con `opciones.de`, error `empresa_demo` que no abre
+  la pausa): la consulta 360 responde `error` con el motivo, en consumo y seguridad el ítem lleva
+  `error: 'empresa_demo'` (los demás servicios de la lista sí viajan) y «Ver en Horus» responde 422
+  `horus_apagado` con el motivo en `detail` (auditado). La prueba de conexión y el canje del enlace son
+  del conector, uno por instalación y sin empresa: no pasan por la guarda. Prueba:
+  `tests/operacion/empresa_demo_guardas.spec.ts` («Horus»).
 - **Configuración desde el panel.** Solo `HORUS_PERMITIR_HTTP` (laboratorio: permite `http://`) y
   `API_PUBLIC_URL` (URL pública de la API) son de entorno.
 - **Recarga sin TTL.** Cada proceso guarda la configuración en memoria; `horus.config_cambiada`

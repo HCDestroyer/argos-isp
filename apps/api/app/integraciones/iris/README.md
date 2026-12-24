@@ -572,10 +572,12 @@ bloquea la versión. Prueba: `tests/integraciones/iris_contrato_0150.spec.ts`.
   (`esTokenIris`); una sesión del panel, aunque sea admin, u otro token: `403 prohibido`. Sin cabeceras
   `X-Iris-*`. Responde `{ data: [{ id, nombre, nit, activa, es_demo }] }` sin paginar y en orden de id: las
   empresas del alcance (con `alcance_global`, todas), **inactivas incluidas** con `activa: false` para que
-  Iris las retire. Misma forma que `empresas[]` del canje (`EmpresaDelAlcance`) más `activa` y `es_demo`.
+  Iris las retire. Misma forma que `empresas[]` del canje (`EmpresaDelAlcance`, con `es_demo`) más `activa`.
   Solo lectura: no audita ni emite eventos.
 - `CONTRATO_IRIS` no cambia (sigue en `0.15.0`): anunciar `0.18.0` diría que Argos cumple la 0.15.1
   (`POST /servicios/:id/cambiar-tipo`, `aviso.bloqueado`, motivo `baja`, `contactos_registrados`), que
   todavía no está. Iris detecta la ruta por su respuesta (un `404` = Argos sin ella), no por la versión.
-- `es_demo` en `empresas[]` del canje (§1.3) sigue pendiente.
+- **`es_demo` en `empresas[]`** (§1.3, §15): el canje (las dos variantes) y la vista previa de la
+  autorización (§1.4) llevan `es_demo` en cada empresa (`EmpresaDelAlcance`). Campo aditivo: no cambia
+  `CONTRATO_IRIS`. Una respuesta del canje guardada antes (repetición dentro de los 15 min) sale sin él.
 - Pruebas: `tests/integraciones/iris_empresas_0180.spec.ts`.

@@ -93,6 +93,20 @@ export interface EmpresaDelAlcance {
     nombre: string
     /** NIT sin guiones; null si la empresa aún no lo tiene */
     nit: string | null
+    /** empresa de demostración (§15): se fija al crearla y nunca cambia */
+    es_demo: boolean
+}
+
+/** Fila de `core.empresas` con las columnas de `EmpresaDelAlcance`. */
+export interface FilaEmpresaDelAlcance {
+    id: number
+    nombre_comercial: string
+    nit: string | null
+    es_demo: boolean
+}
+
+export function empresaDelAlcance(f: FilaEmpresaDelAlcance): EmpresaDelAlcance {
+    return { id: Number(f.id), nombre: f.nombre_comercial, nit: f.nit, es_demo: Boolean(f.es_demo) }
 }
 
 /** Empresas activas que ve el usuario (por su alcance), con nombre comercial y NIT. */
@@ -106,15 +120,8 @@ export async function empresasDelAlcance(
         .from('core.empresas')
         .whereIn('id', alcance.empresas)
         .orderBy('id', 'asc')
-        .select('id', 'nombre_comercial', 'nit')) as Array<{
-        id: number
-        nombre_comercial: string
-        nit: string | null
-    }>
-    return {
-        alcance_global: alcance.alcanceGlobal,
-        empresas: filas.map((f) => ({ id: Number(f.id), nombre: f.nombre_comercial, nit: f.nit })),
-    }
+        .select('id', 'nombre_comercial', 'nit', 'es_demo')) as FilaEmpresaDelAlcance[]
+    return { alcance_global: alcance.alcanceGlobal, empresas: filas.map(empresaDelAlcance) }
 }
 
 /**

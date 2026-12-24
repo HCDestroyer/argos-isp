@@ -223,7 +223,7 @@ function empresasIris(): Pick<Schema<'VistaPreviaAutorizacionIris'>, 'alcance_gl
         empresas: bd.empresas
             .filter(e => e.activa && ids.includes(e.id))
             .sort((a, b) => a.id - b.id)
-            .map(e => ({ id: e.id, nombre: e.nombre_comercial, nit: e.nit })),
+            .map(e => ({ id: e.id, nombre: e.nombre_comercial, nit: e.nit, es_demo: e.es_demo })),
     }
 }
 

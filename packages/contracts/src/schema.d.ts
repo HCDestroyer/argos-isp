@@ -20319,6 +20319,8 @@ export interface components {
                 nombre: string;
                 /** @description NIT sin guiones; null si la empresa aún no lo tiene */
                 nit: string | null;
+                /** @description Empresa de demostración (§15): se fija al crearla y nunca cambia; nada de ella sale a personas ni a equipos */
+                es_demo: boolean;
             }[];
             /** @description URL pública del panel de Argos (`PANEL_URL_PUBLICA`): «Ver en Argos» y volver a autorizar (contrato Iris 0.4.0) */
             panel_url: string;
@@ -35770,6 +35772,8 @@ export interface components {
                 nombre: string;
                 /** @description NIT sin guiones; null si la empresa aún no lo tiene */
                 nit: string | null;
+                /** @description Empresa de demostración (§15): se fija al crearla y nunca cambia; nada de ella sale a personas ni a equipos */
+                es_demo: boolean;
             }[];
         };
         VistaPreviaBloqueIpv6: {

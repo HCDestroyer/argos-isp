@@ -14,8 +14,9 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * notify (todos los canales y el mensaje directo), envío de facturas y reportes por correo, FEL
  * (certificador falso siempre), Nodo, SmartOLT y GenieACS (también CATV), RouterOS (aplicar,
  * reconciliar, sondeos, desconexión local), `coa` (CoA y Disconnect), `aaa` (`/aaa/authorize`
- * rechaza: el registro sale como lápida), pasarelas de pago (la falsa siempre) y los webhooks a Iris y
- * Horus (la historia de la carga se descarta).
+ * rechaza: el registro sale como lápida), pasarelas de pago (la falsa siempre), los webhooks a Iris y
+ * Horus (la historia de la carga se descarta) y las llamadas a la API de Horus de un servicio, cliente o
+ * router demo (consulta 360, consumo, seguridad, «Ver en Horus»: `#integraciones/horus/cliente`).
  *
  * Sin caché en memoria: cada pregunta lee la fila (por clave primaria). La marca no cambia, pero una
  * caché por proceso sería estado entre peticiones (regla 14) y la lectura es barata.
@@ -65,6 +66,42 @@ export async function servicioEsDemo(
         .select('e.es_demo')
         .first()) as { es_demo: boolean } | null
     return fila?.es_demo === true
+}
+
+/** De estos servicios, los de una empresa demo (una sola consulta). */
+export async function serviciosDemo(
+    servicioIds: Array<number | string>,
+    cliente: QueryClientContract = db.connection(),
+): Promise<Set<number>> {
+    const ids = [...new Set(servicioIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
+    if (ids.length === 0) return new Set()
+    const filas = (await cliente
+        .from('core.servicios as s')
+        .join('core.empresas as e', 'e.id', 's.empresa_id')
+        .whereIn('s.id', ids)
+        .where('e.es_demo', true)
+        .select('s.id')) as Array<{ id: number }>
+    return new Set(filas.map((f) => Number(f.id)))
+}
+
+/**
+ * ¿El cliente es de una empresa demo? Los clientes no llevan `empresa_id`: es demo el que tiene algún
+ * servicio de una empresa demo (ante la duda gana no contactar).
+ */
+export async function clienteEsDemo(
+    clienteId: number | string | null | undefined,
+    cliente: QueryClientContract = db.connection(),
+): Promise<boolean> {
+    const id = Number(clienteId)
+    if (!Number.isInteger(id) || id <= 0) return false
+    const fila = await cliente
+        .from('core.servicios as s')
+        .join('core.empresas as e', 'e.id', 's.empresa_id')
+        .where('s.cliente_id', id)
+        .where('e.es_demo', true)
+        .select('s.id')
+        .first()
+    return fila !== null && fila !== undefined
 }
 
 /**

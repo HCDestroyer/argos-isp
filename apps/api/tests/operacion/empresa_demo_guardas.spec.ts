@@ -26,7 +26,13 @@ import { resolverFuente } from '#billing/pasarelas/cuentas'
 import { insertarEnvio, MOTIVO_HISTORIA_DEMO } from '#integraciones/webhooks_salientes'
 import { cargarOperacionDemo } from '#operacion/demo/operacion'
 import { DETALLE_EMPRESA_DEMO, MOTIVO_EMPRESA_DEMO } from '#shared/empresa_demo'
-import { contextoPrueba, soloEmpresaPrincipal } from '#tests/ayudas'
+import { ErrorHorus, llamarHorus } from '#integraciones/horus/cliente'
+import { consumoServicios, seguridadServicios, servicio360 } from '#integraciones/horus/consultas'
+import AbrirEnHorus from '#integraciones/horus/actions/abrir_en_horus'
+import { configHorus } from '#integraciones/horus/configuracion'
+import { fijarConector, limpiarHorus } from '#tests/integraciones/horus_simulado'
+import { crearCliente, crearServicio } from '#tests/notify/ayudas_notify'
+import { contextoPrueba, soloEmpresaPrincipal, usuarioConRoles } from '#tests/ayudas'
 import { CanalFalso } from '#tests/notify/ayudas_notify'
 import { sinIntegracionesReales } from '#tests/operacion/integraciones_demo'
 
@@ -414,6 +420,111 @@ test.group('operacion · guardas de la empresa demo', (group) => {
             assert.equal(fuente.proveedor, 'falsa')
             assert.isNull(fuente.cuenta)
             assert.equal(fuente.adaptador.nombre, 'falsa')
+        }
+    })
+
+    test('Horus: la API no se llama por un servicio, cliente o router demo; queda el motivo', async ({
+        assert,
+    }) => {
+        const d = await demo()
+        const servicio = d.servicios[0]!.id
+        const { cliente_id: clienteDemo } = (await db
+            .from('core.servicios')
+            .where('id', servicio)
+            .select('cliente_id')
+            .firstOrFail()) as { cliente_id: number }
+        const real = await crearServicio(await crearCliente(), undefined, 1)
+
+        // fetch falso que cuenta y guarda los cuerpos: la demo nunca llega a él
+        const fetchOriginal = globalThis.fetch
+        const cuerpos: string[] = []
+        globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+            cuerpos.push(String(init?.body ?? ''))
+            return new Response(JSON.stringify({ items: [], url: null }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+            })
+        }) as typeof fetch
+        await fijarConector({ url_base: 'https://horus.invalid' })
+        try {
+            const config = await configHorus()
+            // la puerta: llamarHorus con un servicio, cliente o router demo no sale ni abre pausa
+            for (const de of [
+                { servicioIds: [real, servicio] },
+                { clienteId: clienteDemo },
+                { routerId: d.routers[0]! },
+            ]) {
+                const error = await llamarHorus(
+                    config,
+                    'POST',
+                    '/api/v1/integrations/ip-lookup',
+                    {},
+                    { de },
+                ).then(
+                    () => null,
+                    (e: unknown) => e,
+                )
+                assert.instanceOf(error, ErrorHorus)
+                assert.equal((error as ErrorHorus).tipo, MOTIVO_EMPRESA_DEMO)
+                assert.equal((error as ErrorHorus).message, DETALLE_EMPRESA_DEMO)
+                assert.isFalse((error as ErrorHorus).transitorio)
+            }
+
+            // consulta 360: sin llamada, con el motivo en `error`
+            const l360 = await servicio360(servicio)
+            assert.containsSubset(l360, { conector: 'activo', datos: null, error: DETALLE_EMPRESA_DEMO })
+
+            // listas solo de la demo: sin llamada, cada ítem con `error: 'empresa_demo'`
+            const consumo = await consumoServicios([servicio], {
+                desde: '2026-11-01T06:00:00.000Z',
+                hasta: '2026-12-01T06:00:00.000Z',
+                granularidad: 'total',
+            })
+            assert.deepEqual(
+                consumo.items.map((i) => [i.servicio_id, i.error]),
+                [[servicio, MOTIVO_EMPRESA_DEMO]],
+            )
+            const seguridad = await seguridadServicios([servicio])
+            assert.deepEqual(
+                seguridad.items.map((i) => [i.servicio_id, i.error]),
+                [[servicio, MOTIVO_EMPRESA_DEMO]],
+            )
+
+            // «Ver en Horus»: 422 con el motivo (auditado como error)
+            const { usuario } = await usuarioConRoles(['admin'])
+            for (const destino of [
+                { tipo: 'servicio' as const, id_externo: String(servicio) },
+                { tipo: 'cliente' as const, id_externo: String(clienteDemo) },
+                { tipo: 'router' as const, id_externo: String(d.routers[0]!) },
+            ]) {
+                const ctx = contextoPrueba(usuario.id)
+                const error = await new AbrirEnHorus().execute({ destino }, ctx).then(
+                    () => null,
+                    (e: unknown) => e as { status: number; detail?: string; message: string },
+                )
+                assert.equal(error?.status, 422)
+                const auditada = (await db
+                    .from('audit.acciones')
+                    .where({ request_id: ctx.requestId, accion: 'horus.abrir' })
+                    .first()) as { error: string | null } | null
+                assert.include(auditada?.error ?? '', MOTIVO_EMPRESA_DEMO)
+            }
+            assert.lengthOf(cuerpos, 0, 'ninguna llamada de la demo llegó a Horus')
+
+            // lista mixta: solo el servicio real viaja; el demo queda omitido
+            const mixta = await seguridadServicios([servicio, real])
+            assert.lengthOf(cuerpos, 1)
+            assert.deepEqual(JSON.parse(cuerpos[0]!).items, [{ external_service_id: real }])
+            assert.equal(mixta.items.find((i) => i.servicio_id === servicio)!.error, MOTIVO_EMPRESA_DEMO)
+            assert.notEqual(mixta.items.find((i) => i.servicio_id === real)!.error, MOTIVO_EMPRESA_DEMO)
+            // la omisión no abrió la pausa de la espera exponencial
+            const salud = (await db.from('integraciones.horus_salud').where('id', 1).first()) as {
+                fallos_seguidos: number
+            } | null
+            assert.equal(salud?.fallos_seguidos ?? 0, 0)
+        } finally {
+            globalThis.fetch = fetchOriginal
+            await limpiarHorus()
         }
     })
 

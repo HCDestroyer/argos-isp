@@ -141386,7 +141386,8 @@
               "required": [
                 "id",
                 "nombre",
-                "nit"
+                "nit",
+                "es_demo"
               ],
               "properties": {
                 "id": {
@@ -141403,6 +141404,10 @@
                     "null"
                   ],
                   "description": "NIT sin guiones; null si la empresa aún no lo tiene"
+                },
+                "es_demo": {
+                  "type": "boolean",
+                  "description": "Empresa de demostración (§15): se fija al crearla y nunca cambia; nada de ella sale a personas ni a equipos"
                 }
               }
             },
@@ -204907,7 +204912,8 @@
               "required": [
                 "id",
                 "nombre",
-                "nit"
+                "nit",
+                "es_demo"
               ],
               "properties": {
                 "id": {
@@ -204924,6 +204930,10 @@
                     "null"
                   ],
                   "description": "NIT sin guiones; null si la empresa aún no lo tiene"
+                },
+                "es_demo": {
+                  "type": "boolean",
+                  "description": "Empresa de demostración (§15): se fija al crearla y nunca cambia; nada de ella sale a personas ni a equipos"
                 }
               }
             },
