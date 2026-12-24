@@ -7,7 +7,12 @@ import { usuarioDelActor } from '#shared/contexto'
 import { VIGENCIA_ENLACE_MIN, hashCodigo } from '#integraciones/horus/actions/generar_enlace_horus'
 import { leerFilaIris, permiteHttpIris } from '#integraciones/iris/configuracion'
 import { usuarioIris } from '#core/integraciones_iris'
-import { empresasDelAlcance, type EmpresaDelAlcance } from '#integraciones/iris/actions/canjear_enlace_iris'
+import {
+    empresaDelAlcance,
+    empresasDelAlcance,
+    type EmpresaDelAlcance,
+    type FilaEmpresaDelAlcance,
+} from '#integraciones/iris/actions/canjear_enlace_iris'
 
 /**
  * «Conectar con un botón» (contrato Iris 0.4.0, §1.4): reglas del origen de Iris, PKCE S256 y el
@@ -270,15 +275,8 @@ export async function empresasPrevistasIris(
         .from('core.empresas')
         .where('activa', true)
         .orderBy('id', 'asc')
-        .select('id', 'nombre_comercial', 'nit')) as Array<{
-        id: number
-        nombre_comercial: string
-        nit: string | null
-    }>
-    return {
-        alcance_global: true,
-        empresas: filas.map((f) => ({ id: Number(f.id), nombre: f.nombre_comercial, nit: f.nit })),
-    }
+        .select('id', 'nombre_comercial', 'nit', 'es_demo')) as FilaEmpresaDelAlcance[]
+    return { alcance_global: true, empresas: filas.map(empresaDelAlcance) }
 }
 
 /** `GET /integraciones/iris/autorizar/vista-previa?iris=`: 422 `iris_origen_invalido` si no sirve. */

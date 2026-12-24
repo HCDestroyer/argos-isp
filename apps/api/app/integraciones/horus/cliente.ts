@@ -3,6 +3,13 @@ import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { TABLA_SALUD, type ConfigHorus } from '#integraciones/horus/configuracion'
+import {
+    DETALLE_EMPRESA_DEMO,
+    MOTIVO_EMPRESA_DEMO,
+    clienteEsDemo,
+    routerEsDemo,
+    serviciosDemo,
+} from '#shared/empresa_demo'
 
 /**
  * Cliente HTTP de la API de Horus (`contratos/horus.md` §3): `Authorization: Bearer hf_pat_…`,
@@ -13,6 +20,10 @@ import { TABLA_SALUD, type ConfigHorus } from '#integraciones/horus/configuracio
  *   llama: quien consulta muestra el último dato conocido marcado `stale` sin esperar.
  * - Una respuesta (aunque sea 4xx) prueba que Horus está vivo: reinicia los fallos.
  * - Nada crítico de Argos (AAA, facturación, corte, portal) llama aquí.
+ * - **Empresa demo** (`#shared/empresa_demo`): una llamada sobre un servicio, cliente o router de una
+ *   empresa demo (`opciones.de`) no sale: lanza `ErrorHorus` de tipo `empresa_demo` (no transitorio,
+ *   no abre pausa). Las llamadas globales (prueba de conexión, canje del enlace) no son de ninguna
+ *   empresa y no pasan por la guarda.
  */
 
 /** Timeout de cada llamada a Horus. */
@@ -22,7 +33,7 @@ export const PAUSA_MAXIMA_S = 900
 /** Primera espera tras un fallo. */
 export const PAUSA_INICIAL_S = 15
 
-export type TipoErrorHorus = 'config' | 'pausa' | 'red' | 'timeout' | 'http'
+export type TipoErrorHorus = 'config' | 'pausa' | 'red' | 'timeout' | 'http' | typeof MOTIVO_EMPRESA_DEMO
 
 export class ErrorHorus extends Error {
     constructor(
@@ -132,6 +143,29 @@ export async function registrarExito(): Promise<void> {
     )
 }
 
+/** De quién es la llamada: los servicios, el cliente o el router que viajan a Horus. */
+export interface AlcanceLlamadaHorus {
+    servicioIds?: number[]
+    clienteId?: number | null
+    routerId?: number | null
+}
+
+/** ¿La llamada toca algo de una empresa demo? (`#shared/empresa_demo`) */
+export async function llamadaDeEmpresaDemo(de: AlcanceLlamadaHorus): Promise<boolean> {
+    if (de.servicioIds?.length) {
+        const demo = await serviciosDemo(de.servicioIds)
+        if (demo.size > 0) return true
+    }
+    if (de.clienteId && (await clienteEsDemo(de.clienteId))) return true
+    if (de.routerId && (await routerEsDemo(de.routerId))) return true
+    return false
+}
+
+/** ¿El error es la omisión por empresa demo? */
+export function esOmisionDemo(error: unknown): boolean {
+    return error instanceof ErrorHorus && error.tipo === MOTIVO_EMPRESA_DEMO
+}
+
 export interface RespuestaHorus<T> {
     status: number
     datos: T
@@ -141,16 +175,21 @@ export interface RespuestaHorus<T> {
  * Llama a `config.urlBase + ruta` con el token del conector. Lanza `ErrorHorus` si no hay
  * configuración, si está en pausa (salvo `ignorarPausa`), si no responde o si responde fuera de
  * 2xx. No mira `activo`: eso lo decide quien llama (la prueba de conexión funciona apagado).
+ * Toda llamada sobre datos de una empresa pasa `opciones.de` (guarda de la empresa demo).
  */
 export async function llamarHorus<T = unknown>(
     config: ConfigHorus,
     metodo: 'GET' | 'POST',
     ruta: string,
     cuerpo?: unknown,
-    opciones: { ignorarPausa?: boolean; timeoutMs?: number } = {},
+    opciones: { ignorarPausa?: boolean; timeoutMs?: number; de?: AlcanceLlamadaHorus } = {},
 ): Promise<RespuestaHorus<T>> {
     if (!config.urlBase || !config.token) {
         throw new ErrorHorus('El conector no tiene URL de Horus o código de conexión', 'config')
+    }
+    if (opciones.de && (await llamadaDeEmpresaDemo(opciones.de))) {
+        logger.info({ ruta, motivo: MOTIVO_EMPRESA_DEMO }, 'horus: llamada omitida (empresa demo)')
+        throw new ErrorHorus(DETALLE_EMPRESA_DEMO, MOTIVO_EMPRESA_DEMO)
     }
     if (!opciones.ignorarPausa) {
         const salud = await leerSalud()

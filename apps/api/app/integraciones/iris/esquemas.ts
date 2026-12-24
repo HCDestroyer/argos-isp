@@ -291,6 +291,11 @@ const alcanceEmpresas = {
                     ...nulable(texto),
                     description: 'NIT sin guiones; null si la empresa aún no lo tiene',
                 },
+                es_demo: {
+                    ...booleano,
+                    description:
+                        'Empresa de demostración (§15): se fija al crearla y nunca cambia; nada de ella sale a personas ni a equipos',
+                },
             }),
         ),
         description:

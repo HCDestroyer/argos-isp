@@ -10,8 +10,8 @@ import type { EmpresaDelAlcance } from '#integraciones/iris/actions/canjear_enla
  * su alcance (revisión periódica, al activar el conector, con un botón y al recibir un webhook de una
  * empresa que no conoce). Solo lectura: no audita ni emite eventos.
  *
- * - Misma forma que `empresas[]` del canje (`EmpresaDelAlcance`: `id`, `nombre`, `nit`) más `activa`
- *   y `es_demo`, para que Iris use un solo tipo.
+ * - Misma forma que `empresas[]` del canje (`EmpresaDelAlcance`: `id`, `nombre`, `nit`, `es_demo`)
+ *   más `activa`, para que Iris use un solo tipo.
  * - Alcance del usuario técnico Iris: con `alcance_global`, todas las empresas; si no, las asignadas
  *   (`core.usuarios_empresas`). **Inactivas incluidas** con `activa: false`: así Iris retira la que
  *   se desactivó (el canje solo trae las activas).
@@ -20,8 +20,6 @@ import type { EmpresaDelAlcance } from '#integraciones/iris/actions/canjear_enla
 export interface EmpresaIris extends EmpresaDelAlcance {
     /** false: Argos la desactivó; Iris la retira */
     activa: boolean
-    /** empresa de demostración (§15): se fija al crearla y nunca cambia */
-    es_demo: boolean
 }
 
 export async function empresasIris(

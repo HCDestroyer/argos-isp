@@ -1,9 +1,15 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { configHorus, errorUrl } from '#integraciones/horus/configuracion'
-import { llamarHorus, reintentarEnDe } from '#integraciones/horus/cliente'
+import {
+    esOmisionDemo,
+    llamarHorus,
+    reintentarEnDe,
+    type AlcanceLlamadaHorus,
+} from '#integraciones/horus/cliente'
 import { ConectorNoDisponible, HorusRespondioError } from '#integraciones/horus/errores'
 import { usuarioDelActor } from '#shared/contexto'
+import { DETALLE_EMPRESA_DEMO } from '#shared/empresa_demo'
 
 export const RUTA_TICKETS_HORUS = '/api/v1/integrations/argosisp/sso/tickets'
 export const TIPOS_DESTINO = ['cliente', 'servicio', 'router', 'hallazgo'] as const
@@ -44,6 +50,17 @@ export default class AbrirEnHorus extends DomainAction<EntradaAbrirEnHorus, Sali
         if (input.destino.tipo === 'servicio') t.fijarEntidad('servicio', Number(input.destino.id_externo))
         else if (input.destino.tipo === 'cliente') t.fijarEntidad('cliente', Number(input.destino.id_externo))
 
+        // empresa demo (`#shared/empresa_demo`): un servicio, cliente o router demo no se pide a Horus;
+        // un hallazgo es de Horus (sin empresa en Argos) y no pasa por la guarda
+        const id = Number(input.destino.id_externo)
+        const de: AlcanceLlamadaHorus =
+            input.destino.tipo === 'servicio'
+                ? { servicioIds: [id] }
+                : input.destino.tipo === 'cliente'
+                  ? { clienteId: id }
+                  : input.destino.tipo === 'router'
+                    ? { routerId: id }
+                    : {}
         let datos: { url?: string; expira_en?: string }
         try {
             const respuesta = await llamarHorus<{ url?: string; expira_en?: string }>(
@@ -58,9 +75,12 @@ export default class AbrirEnHorus extends DomainAction<EntradaAbrirEnHorus, Sali
                     },
                     destino: { tipo: input.destino.tipo, id_externo: String(input.destino.id_externo) },
                 },
+                { de },
             )
             datos = respuesta.datos ?? {}
         } catch (error) {
+            // 422 con el motivo `empresa_demo` en `detail` (queda en la auditoría del error)
+            if (esOmisionDemo(error)) throw new ConectorNoDisponible(DETALLE_EMPRESA_DEMO)
             throw new HorusRespondioError(mensajeErrorSeguro(error), reintentarEnDe(error))
         }
         if (!datos.url || !urlEntradaValida(datos.url)) {

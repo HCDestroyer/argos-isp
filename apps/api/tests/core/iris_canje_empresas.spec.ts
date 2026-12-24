@@ -7,7 +7,7 @@ import { usuarioIris } from '#core/integraciones_iris'
 
 /**
  * El canje del enlace de conexión de Iris informa las empresas del alcance del token: `id`,
- * `nombre` y `nit`, más `alcance_global` (contrato Iris 0.3.1, §1.3).
+ * `nombre`, `nit` y `es_demo` (§15), más `alcance_global` (contrato Iris 0.3.1, §1.3).
  */
 
 const BASE_IRIS = '/api/v1/integraciones/iris'
@@ -67,10 +67,10 @@ test.group('Iris 0.3.1 · empresas del alcance en el canje del enlace', (group) 
             .from('core.empresas')
             .where('activa', true)
             .orderBy('id')
-            .select('id', 'nombre_comercial as nombre', 'nit')
+            .select('id', 'nombre_comercial as nombre', 'nit', 'es_demo')
         assert.deepEqual(
             cuerpo.empresas,
-            esperadas.map((e) => ({ id: Number(e.id), nombre: e.nombre, nit: e.nit })),
+            esperadas.map((e) => ({ id: Number(e.id), nombre: e.nombre, nit: e.nit, es_demo: e.es_demo })),
         )
         const ids = (cuerpo.empresas as Array<{ id: number }>).map((e) => e.id)
         assert.include(ids, 1)
@@ -93,7 +93,7 @@ test.group('Iris 0.3.1 · empresas del alcance en el canje del enlace', (group) 
         assert.isFalse(acotado.body().alcance_global)
         const empresa = await db.from('core.empresas').where('id', segunda).firstOrFail()
         assert.deepEqual(acotado.body().empresas, [
-            { id: segunda, nombre: empresa.nombre_comercial, nit: null },
+            { id: segunda, nombre: empresa.nombre_comercial, nit: null, es_demo: false },
         ])
     })
 
