@@ -15,6 +15,7 @@ import { seguirBienvenida } from '#notify/bienvenida'
 import { esEnvioAuto, respaldoDeAuto, type AvisoIrisGuardado } from '#notify/entrega_iris'
 import type { MotivoRelecturaIris } from '#integraciones/iris/capacidades_iris'
 import { EVENTO_DATOS_TV, cuerpoDatosTv } from '#notify/datos_tv'
+import { motivoDestinoDemo } from '#notify/destinos_demo'
 
 export interface EntradaEnviar {
     envioId: number
@@ -126,6 +127,12 @@ export default class EnviarNotificacion extends DomainAction<EntradaEnviar, Resu
             return { estado: 'omitido', error: resuelto.motivo ?? undefined }
         }
         const canal = resuelto.canal
+        // destinos de demostración (`#notify/destinos_demo`): nunca a un servidor real ni a Iris
+        const demo = await motivoDestinoDemo(t.trx, envio, async () => {
+            const config = await configPara(envio.empresa_id)
+            return config.correo.host
+        })
+        if (demo) return this.omitir(t, envio.id, demo)
         if (envio.canal === 'whatsapp') {
             // Ya aceptado por Iris: espera su webhook; un job repetido no vuelve a pedirlo
             if (envio.proveedor_id) return { estado: 'en_cola' }

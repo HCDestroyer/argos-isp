@@ -7,6 +7,7 @@ import { BaseConDatos, EntornoProduccion, cargarOperacionDemo } from '#operacion
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import { soloEmpresaPrincipal } from '#tests/ayudas'
 import { sinIntegracionesReales } from '#tests/operacion/integraciones_demo'
+import { esCorreoDemo, esTelefonoDemo } from '#notify/destinos_demo'
 
 /**
  * `demo:operacion` en tamaño mínimo (30 clientes, 6 meses): todo por las acciones, con el libro
@@ -25,8 +26,13 @@ test.group('operacion · demo:operacion', (group) => {
         const antesAuditoria = Number(
             ((await db.from('audit.acciones').max('id as n').first()) as { n: string | null }).n ?? 0,
         )
+        let tokenIris: string | null = null
         try {
             const resumen = await cargarOperacionDemo({
+                demoIris: true,
+                alTokenIris: (token) => {
+                    tokenIris = token
+                },
                 clientes: 30,
                 empresas: 1,
                 semilla: 4242,
@@ -193,6 +199,67 @@ test.group('operacion · demo:operacion', (group) => {
                 .count('* as n')
                 .first()
             assert.isAbove(Number(eventos.n), 0)
+
+            // demo para Iris: conector listo, el token solo llegó a quien llama, nada se envió
+            assert.match(tokenIris ?? '', /^atk_/)
+            assert.isNotOk(JSON.stringify(resumen).includes(tokenIris!))
+            assert.isNumber(resumen.conector_iris?.token_id)
+            assert.equal(resumen.demo_iris?.envios_reales, 'apagados')
+            assert.equal(resumen.contadores.notificaciones_enviadas ?? 0, 0)
+
+            // datos de contacto de demostración: nunca de una persona real
+            const clientes = (await db
+                .from('core.ids_externos as x')
+                .join('core.clientes as c', 'c.id', 'x.entidad_id')
+                .where({ 'x.sistema': `demo_${etiqueta}`, 'x.entidad_tipo': 'cliente' })
+                .select('c.id', 'c.email', 'c.telefono', 'c.movil')) as Array<{
+                id: number
+                email: string
+                telefono: string | null
+                movil: string | null
+            }>
+            assert.isNotEmpty(clientes)
+            for (const c of clientes) {
+                assert.isTrue(esCorreoDemo(c.email), c.email)
+                assert.isTrue(esTelefonoDemo(c.telefono ?? c.movil), `${c.telefono ?? c.movil}`)
+            }
+
+            // combos con cable y cable solo, antenas con coordenadas en los inalámbricos
+            const planes = (await db
+                .from('core.ids_externos as x')
+                .join('network.planes as p', 'p.id', 'x.entidad_id')
+                .where({ 'x.sistema': `demo_${etiqueta}`, 'x.entidad_tipo': 'plan' })
+                .select('p.tipo_servicio')) as Array<{ tipo_servicio: string }>
+            assert.includeMembers(
+                planes.map((p) => p.tipo_servicio),
+                ['internet', 'mixto', 'cable'],
+            )
+            const antenas = await db
+                .from('network.puntos_acceso as a')
+                .join('core.ids_externos as x', 'x.entidad_id', 'a.router_id')
+                .where({ 'x.sistema': `demo_${etiqueta}`, 'x.entidad_tipo': 'router', 'a.tipo': 'antena' })
+                .count('* as n')
+                .first()
+            assert.isAtLeast(Number(antenas.n), 3)
+
+            // comprobantes de pago: la cola de caja con aprobados, rechazados y pendientes
+            assert.isAbove(resumen.contadores.comprobantes ?? 0, 0)
+            const estados = (await db
+                .from('billing.comprobantes')
+                .where('empresa_id', empresaId)
+                .groupBy('estado')
+                .select('estado')) as Array<{ estado: string }>
+            assert.includeMembers(
+                estados.map((x) => x.estado),
+                ['aprobado', 'rechazado', 'pendiente'],
+            )
+            for (const accion of Object.keys(resumen.errores.por_accion)) {
+                assert.notMatch(
+                    accion,
+                    /^comprobantes\./,
+                    `falló ${accion}: ${resumen.errores.ejemplos.join(' | ')}`,
+                )
+            }
 
             // sobre una base con datos se niega sin --forzar
             await assert.rejects(

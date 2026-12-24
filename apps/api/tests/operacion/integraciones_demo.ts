@@ -3,7 +3,7 @@ import { smtpDeLaboratorio } from '#operacion/demo/integraciones_reales'
 
 /**
  * Apaga por un rato lo que la revisión de integraciones reales de la demo encontraría y que dejaron
- * otras suites en la base compartida (FEL con INFILE, correo o Telegram, Iris, Horus, routers en 10.255.0.0/16), y devuelve cómo dejarlo como estaba. Ninguna de esas tablas es `ledger.*` ni
+ * otras suites en la base compartida (FEL con INFILE, correo o Telegram, Iris, Horus, Nodo, SmartOLT, ACS, routers en 10.255.0.0/16), y devuelve cómo dejarlo como estaba. Ninguna de esas tablas es `ledger.*` ni
  * `audit.*`. Las pruebas de la demo lo usan para partir de una instalación «de laboratorio».
  */
 export async function sinIntegracionesReales(): Promise<() => Promise<void>> {
@@ -61,6 +61,22 @@ export async function sinIntegracionesReales(): Promise<() => Promise<void>> {
             await db.from(tabla).where('id', 1).update({ activo: false })
         }
     }
+    // Nodo (IPTV), SmartOLT y ACS encendidos por otras suites
+    const apagados: Array<{ tabla: string; ids: number[] }> = []
+    for (const [tabla, clave] of [
+        ['integraciones.nodo_conectores', 'empresa_id'],
+        ['integraciones.smartolt_instancias', 'id'],
+        ['integraciones.acs_config', 'empresa_id'],
+    ] as const) {
+        const filas = (await db.from(tabla).where('activo', true).select(`${clave} as k`)) as Array<{
+            k: number
+        }>
+        const ids = filas.map((f) => Number(f.k))
+        if (ids.length > 0) {
+            await db.from(tabla).whereIn(clave, ids).update({ activo: false })
+            apagados.push({ tabla, ids })
+        }
+    }
     // routers de otras suites (tests/network/*) en la red de los routers inventados de la demo
     // (10.255.0.0/16): se apartan a la red de pruebas 198.18.0.0/15 (host y NAS, único) y vuelven
     const apartados = (await db
@@ -99,5 +115,9 @@ export async function sinIntegracionesReales(): Promise<() => Promise<void>> {
             else process.env[clave] = valor
         }
         for (const c of conectores) await db.from(c.tabla).where('id', 1).update({ activo: c.activo })
+        for (const a of apagados) {
+            const clave = a.tabla === 'integraciones.smartolt_instancias' ? 'id' : 'empresa_id'
+            await db.from(a.tabla).whereIn(clave, a.ids).update({ activo: true })
+        }
     }
 }

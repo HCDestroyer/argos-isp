@@ -14,6 +14,8 @@ import { EstadoDemo, ctxSistema, enParalelo, type Progreso } from '#operacion/de
 import { faseEmpresas, faseInventario, fasePlanes, faseRed, faseTesoreria } from '#operacion/demo/preparacion'
 import { altaServicio, cargarIdsExistentes } from '#operacion/demo/altas'
 import { Historia, sellarTodo } from '#operacion/demo/historia'
+import { faseComprobantes } from '#operacion/demo/comprobantes'
+import { prepararConectorIris } from '#operacion/demo/conector_iris'
 import {
     exigirFelDeLaboratorio,
     exigirSinIntegracionesReales,
@@ -60,6 +62,18 @@ export interface OpcionesDemo {
      * (`IntegracionesReales`). Con FEL real, la demo usa su propia empresa con el certificador falso.
      */
     aceptarIntegracionesReales?: AceptacionIntegracionesReales | null
+    /**
+     * Al terminar, preparar el lado de Argos para Iris (`--conector-iris`, `conector_iris.ts`):
+     * usuario técnico «Iris» y un token `atk_` que se entrega una sola vez a `alTokenIris`.
+     */
+    conectorIris?: boolean
+    /**
+     * Demo para Iris (`--demo-iris`): implica `conectorIris`, no envía las notificaciones de muestra
+     * (solo las programa) y se detiene ante cualquier integración real aunque se haya aceptado.
+     */
+    demoIris?: boolean
+    /** recibe el token de Iris en claro (una vez); la consola lo imprime y no se guarda en ningún lado */
+    alTokenIris?: (token: string) => void
     log?: Progreso
 }
 
@@ -75,6 +89,15 @@ export interface ResumenDemo {
     fases_s: Record<string, number>
     /** segundos reales por acción de la historia (llamadas y total) */
     tiempos_s: Record<string, { n: number; s: number }>
+    /** con `--conector-iris`: el usuario y el token creados (nunca el valor del token) */
+    conector_iris?: { usuario_id: number; token_id: number; tokens_demo_revocados: number }
+    /** con `--demo-iris`: qué garantiza la corrida sobre los envíos */
+    demo_iris?: {
+        envios_reales: 'apagados'
+        notificaciones: 'solo_programadas'
+        integraciones_revisadas: string[]
+        datos_de_contacto: string
+    }
 }
 
 /** La base ya tiene clientes o servicios y no se pidió `--forzar` ni `--reanudar`. */
@@ -145,9 +168,10 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
     exigirFueraDeProduccion()
     const log = op.log ?? (() => {})
     // antes de crear o tocar nada: integraciones reales (FEL, correo, Telegram, Iris, Horus, routers)
+    // `--demo-iris`: nada real, ni aceptándolo
     const reales = await exigirSinIntegracionesReales({
         modo: 'operacion',
-        aceptar: op.aceptarIntegracionesReales,
+        aceptar: op.demoIris ? null : op.aceptarIntegracionesReales,
         routers: !op.aislar,
     })
     // aceptadas: con FEL real en alguna empresa, la demo factura solo en su propia empresa (con el
@@ -161,7 +185,7 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         }
         if (canalesReales && op.enviar) log('canales reales: las notificaciones de muestra solo se programan')
     }
-    const enviar = op.enviar && !canalesReales
+    const enviar = op.enviar && !canalesReales && !op.demoIris
     const inicioReal = ahoraReal()
     const ruta = op.archivoAvance ?? app.makePath('tmp', 'demo-operacion', `${env.get('DB_DATABASE')}.json`)
     let avance = op.reanudar ? await leerAvance(ruta) : null
@@ -272,6 +296,9 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
             })
         })
 
+        // la cola de comprobantes de hoy (portal y panel): aprobados, rechazados y pendientes
+        fijarDia(mundo.hoy, '17:00')
+        await fase('comprobantes', () => faseComprobantes(e, a.semilla, log))
         fijarDia(mundo.hoy, '20:00')
         await sellarTodo(e)
         await fase('sesiones', () => sesionesDeHoy(e, op.concurrencia, log))
@@ -284,6 +311,35 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
     const resumen = await resumir(e, mundo)
     fases.verificacion = Math.round((ahoraReal() - t0) / 1000)
     resumen.fases_s = fases
+    if (op.conectorIris || op.demoIris) {
+        const conector = await prepararConectorIris()
+        op.alTokenIris?.(conector.token)
+        resumen.conector_iris = {
+            usuario_id: conector.usuario_id,
+            token_id: conector.token_id,
+            tokens_demo_revocados: conector.revocados,
+        }
+        log(`conector Iris: usuario técnico ${conector.usuario_id}, token ${conector.token_id}`)
+    }
+    if (op.demoIris) {
+        resumen.demo_iris = {
+            envios_reales: 'apagados',
+            notificaciones: 'solo_programadas',
+            integraciones_revisadas: [
+                'fel',
+                'correo',
+                'telegram',
+                'iris',
+                'horus',
+                'nodo',
+                'smartolt',
+                'acs',
+                ...(op.aislar ? [] : ['routers']),
+            ],
+            datos_de_contacto:
+                'teléfonos en rangos de ficción de Ofcom (+44), correos @argos-demo.invalid, NIT de 12 caracteres con 99 y CUI con municipio 99 (app/operacion/demo/ficticios.ts)',
+        }
+    }
     resumen.duracion_s = Math.round((ahoraReal() - inicioReal) / 1000)
     return resumen
 }
