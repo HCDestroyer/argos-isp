@@ -143,7 +143,7 @@ const OrdenCatv = definirEsquema(
                 '`en_curso`: SmartOLT la aceptó y falta confirmarla; `derivada`: no se pudo por esa vía y pasó a la ' +
                 'siguiente o al respaldo a Iris; `fallido`: intentos agotados (también pide el respaldo)',
         },
-        origen: enumerado(['estado_cambiado', 'reintento', 'cambio_via']),
+        origen: enumerado(['estado_cambiado', 'reintento', 'cambio_via', 'cambio_tipo']),
         intentos: entero,
         error: nulable(texto),
         proximo_intento_en: nulable(instante),

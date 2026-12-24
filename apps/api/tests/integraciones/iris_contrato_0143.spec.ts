@@ -53,12 +53,12 @@ test.group('Iris 0.14.3 · versión anunciada', (group) => {
         await soloEmpresaPrincipal()
     })
 
-    test('un Iris 0.14.3 sigue informando 0.14.3 con un Argos 0.15.0; una versión mayor que la de Argos es 422', async ({
+    test('un Iris 0.14.3 sigue informando 0.14.3 con un Argos 0.18.0; una versión mayor que la de Argos es 422', async ({
         client,
         assert,
     }) => {
-        assert.equal(CONTRATO_IRIS, '0.15.0')
-        assert.equal(contratoArgos(), '0.15.0')
+        assert.equal(CONTRATO_IRIS, '0.18.0')
+        assert.equal(contratoArgos(), '0.18.0')
         const token = await tokenIris()
         await conectorIris('0.14.2')
         const poner = (contrato: string) =>
@@ -66,10 +66,10 @@ test.group('Iris 0.14.3 · versión anunciada', (group) => {
                 .put('/api/v1/integraciones/iris/contrato')
                 .bearerToken(token)
                 .json({ contrato, vinculos_cargados: 0 })
-        const mayor = await estado(poner('0.15.1'), 422)
+        const mayor = await estado(poner('0.18.1'), 422)
         assert.match(mayor.body().type, /contrato_no_soportado$/)
         const r = await estado(poner('0.14.3'), 200)
-        assert.include(r.body(), { contrato_iris: '0.14.3', contrato: '0.15.0' })
+        assert.include(r.body(), { contrato_iris: '0.14.3', contrato: '0.18.0' })
         const fila = await db.from('integraciones.iris_conector').where('id', 1).firstOrFail()
         assert.equal(fila.contrato, '0.14.3')
     })

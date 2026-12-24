@@ -28068,7 +28068,7 @@ export interface components {
              */
             estado: "pendiente" | "en_curso" | "aplicado" | "fallido" | "cancelada" | "derivada";
             /** @enum {string} */
-            origen: "estado_cambiado" | "reintento" | "cambio_via";
+            origen: "estado_cambiado" | "reintento" | "cambio_via" | "cambio_tipo";
             intentos: number;
             error: string | null;
             /** Format: date-time */

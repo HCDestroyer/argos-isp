@@ -172853,7 +172853,8 @@
             "enum": [
               "estado_cambiado",
               "reintento",
-              "cambio_via"
+              "cambio_via",
+              "cambio_tipo"
             ]
           },
           "intentos": {

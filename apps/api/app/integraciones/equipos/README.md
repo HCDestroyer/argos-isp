@@ -340,3 +340,17 @@ Contrato: `contratos/tipos-servicio.md` §5 y §5 bis. Código: `catv.ts`, `cons
   con sus servicios de cable; `409 acs_no_operativo`, `502 acs_no_responde` (◆9).
 - **Variables:** `CATV_MAX_INTENTOS` (4), `CATV_CONFIRMAR_CADA_S` (30) y `GENIEACS_MUESTRA_CLASES` (5000).
 - **Pruebas:** `tests/integraciones/catv_corte.spec.ts` (SmartOLT y GenieACS simulados).
+
+## CATV al cambiar el tipo de servicio (Iris 0.15.1 §13.4)
+
+- `servicios.cambiar_tipo` llama anidada a `catv.seguir_cambio_tipo` cuando el plan nuevo agrega o quita el
+  componente `cable`: `reconectar` al agregarlo (aunque Argos no lo haya cortado) y `cortar` al quitarlo,
+  **aunque el servicio ya no tenga cable**. La orden lleva origen `cambio_tipo` (migración
+  `1798126060827_create_catv_ordenes_cambio_tipos_table`) y la ejecuta `catv.procesar_ordenes` como cualquier
+  otra (SmartOLT, o el ACS si el modelo tiene ruta).
+- La derivación y el respaldo usan `accionDeseadaDeServicio`: con cable, la del estado; sin cable, `cortar`.
+  Sin vía remota o con la orden fallida, `cortes_manuales.solicitar` pide el corte o la reconexión a Iris
+  (`servicio.corte_manual_solicitado`); con `cable_quitado` acepta el corte de un servicio sin cable.
+- Los consumidores de `servicio.estado_cambiado` siguen ignorando los servicios sin cable: después del
+  cambio, un servicio que perdió el cable no recibe más órdenes por su estado.
+- Prueba: `tests/integraciones/catv_cambio_tipo_0151.spec.ts`.

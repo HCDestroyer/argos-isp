@@ -48,10 +48,13 @@ export const FORMATO_TOKEN_IRIS = /^iris_pat_[A-Za-z0-9]{16,}$/
 // y `componentes[]` en los webhooks (`envios.ts`); B, corte manual de respaldo (`#integraciones/equipos/
 // cortes_manuales`); C, entrega por Iris con `auto` (`#notify/entrega_iris`). Con un Iris 0.14.3 todo sigue
 // como antes. No incluye la 0.15.1 (cambiar el tipo, `aviso.bloqueado`, `contactos_registrados`) ni A52.
-// 0.15.1 (A6, 24 dic): `aviso.bloqueado`, motivo `baja`, `contactos_registrados`, `cambiar-plan` entre tipos y
-// `cambiar-tipo` (red) están hechos, pero falta el CATV al cambiar el tipo, el prorrateo y el código de
-// confirmación de A57 (README, «Contrato 0.15.1»): sigue en 0.15.0, y por eso tampoco 0.16.0 a 0.18.0.
-export const CONTRATO_IRIS = '0.15.0'
+// 0.18.0 (A6, 24 dic): con la 0.15.1 completa (`aviso.bloqueado`, motivo `baja`, `contactos_registrados`,
+// `cambiar-plan` entre tipos y `cambiar-tipo` con red y CATV; sin prorrateo por decisión del contrato y con el
+// código de confirmación de A57 movido a otra versión) y lo que ya estaba en main de la 0.16.0 (claves de
+// los equipos), 0.16.1 (`ruta` y destino `plantilla_whatsapp`), 0.16.2 (causas del ACS), 0.17.0 (paso Nodo y
+// `capacidades.iptv`) y 0.18.0 (`es_demo` y `GET /integraciones/iris/empresas`). Iris puede informar
+// cualquier versión hasta 0.18.0; una mayor sigue en `422 contrato_no_soportado`.
+export const CONTRATO_IRIS = '0.18.0'
 
 /**
  * Contrato que habla este Argos ahora: `CONTRATO_IRIS`, salvo en las pruebas, que pueden hablar otro

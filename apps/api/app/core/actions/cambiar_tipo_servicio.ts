@@ -12,6 +12,8 @@ import {
     planDestino,
 } from '#core/instalacion_iris'
 import type { MOTIVOS_CAMBIO_TIPO } from '#core/validators_instalacion'
+import { capacidadesDe, type ComponenteServicio, type TipoServicio } from '#core/tipos_servicio'
+import SeguirCambioTipoCatv from '#integraciones/equipos/actions/seguir_cambio_tipo_catv'
 
 export interface EntradaCambiarTipoServicio {
     id: number
@@ -52,10 +54,12 @@ export class ServicioNoActivo extends ReglaNegocio {
  *   IP y `servicio.config_cambiada` hace que `coa` desconecte y `routeros` borre el `/ppp secret`. Emite
  *   `servicio.config_cambiada` con `plan`, `tipo_servicio`, `router` (si cambió) y la orden de Iris en
  *   `origen_tipo`/`origen_id`. No cambia el estado del servicio.
- * - **Fuera por ahora** (`.claude/integration/a6.md`): encender o cortar el CATV por SmartOLT al agregar
- *   o quitar `cable` (el motor de CATV decide por el estado del servicio, no por sus componentes) y el
- *   ajuste del periodo en curso (el cambio de plan del panel no prorratea hoy). Por eso Argos no anuncia
- *   todavía el contrato 0.15.1 (`CONTRATO_IRIS`).
+ * - **CATV** (`catv.seguir_cambio_tipo`, anidada): si el plan nuevo agrega `cable`, lo enciende; si lo
+ *   quita, lo apaga, con una orden explícita del motor de CATV (SmartOLT o el ACS) aunque el servicio ya
+ *   no tenga el componente. Sin vía remota, o si la orden falla, el respaldo de §13.2
+ *   (`servicio.corte_manual_solicitado`).
+ * - **Factura:** igual que el cambio de plan del panel: el precio nuevo se factura desde el siguiente
+ *   periodo, sin nota de crédito ni cobro proporcional.
  */
 export default class CambiarTipoServicio extends DomainAction<EntradaCambiarTipoServicio, ServicioVista> {
     readonly nombre = 'servicios.cambiar_tipo'
@@ -68,10 +72,20 @@ export default class CambiarTipoServicio extends DomainAction<EntradaCambiarTipo
             ])
         }
         const servicio = (await t.trx
-            .from('core.servicios')
-            .where('id', input.id)
-            .forUpdate()
-            .select('id', 'estado', 'router_id', 'plan_id', 'empresa_id', 'version')
+            .from('core.servicios as s')
+            .join('network.planes as p', 'p.id', 's.plan_id')
+            .where('s.id', input.id)
+            .forUpdate('s')
+            .select(
+                's.id',
+                's.estado',
+                's.router_id',
+                's.plan_id',
+                's.empresa_id',
+                's.version',
+                's.tipo_servicio',
+                'p.componentes',
+            )
             .first()) as {
             id: number
             estado: string
@@ -79,6 +93,8 @@ export default class CambiarTipoServicio extends DomainAction<EntradaCambiarTipo
             plan_id: number | string
             empresa_id: number | string
             version: number
+            tipo_servicio: TipoServicio
+            componentes: ComponenteServicio[] | null
         } | null
         if (!servicio) throw new NoEncontrado(`El servicio ${input.id} no existe`)
         t.fijarEmpresa(Number(servicio.empresa_id))
@@ -110,6 +126,16 @@ export default class CambiarTipoServicio extends DomainAction<EntradaCambiarTipo
             t.ctx,
             { trx: t.trx },
         )
+        // CATV: solo si cambió el componente `cable`
+        const teniaCable = capacidadesDe(servicio.tipo_servicio, servicio.componentes).corteSmartolt
+        const tieneCable = capacidadesDe(plan.tipo_servicio, plan.componentes).corteSmartolt
+        if (teniaCable !== tieneCable) {
+            await new SeguirCambioTipoCatv().execute(
+                { servicio_id: input.id, accion: tieneCable ? 'reconectar' : 'cortar' },
+                t.ctx,
+                { trx: t.trx },
+            )
+        }
         return Object.fromEntries(
             Object.entries(editado).filter(([clave]) => clave !== 'warnings'),
         ) as unknown as ServicioVista
