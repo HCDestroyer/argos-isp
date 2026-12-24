@@ -143515,6 +143515,7 @@
           "referido_por_id",
           "referido_empresa_id",
           "codigos_referido",
+          "contactos_registrados",
           "externo",
           "version",
           "created_at",

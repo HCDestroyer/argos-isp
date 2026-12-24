@@ -468,10 +468,8 @@ export const Cliente = definirEsquema(
         // `referencia` (Iris 0.5.0): la API siempre la envía; opcional en el esquema hasta que las
         // fixtures del panel la traigan (pedido a A4 en `a1.md`). `coincide_en` solo sale con `telefono`.
         // Lo de la búsqueda avanzada solo sale en la lista (no en `GET /clientes/:id`).
-        // `contactos_registrados` (Iris 0.15.1): la API siempre lo envía; opcional para las fixtures del panel
         [
             'referencia',
-            'contactos_registrados',
             'coincide_en',
             'duplicado',
             'coincidencias',

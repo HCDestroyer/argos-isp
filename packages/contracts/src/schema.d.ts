@@ -20899,7 +20899,7 @@ export interface components {
                 codigo: string;
             }[];
             /** @description Contrato Iris 0.15.1 (A57, §7.5): qué datos de contacto cuentan como registrados. `true` si el dato tiene valor y no llegó sin confirmar desde Iris (A43, A39); vacío, `false`. Nunca el valor */
-            contactos_registrados?: {
+            contactos_registrados: {
                 telefono: boolean;
                 movil: boolean;
                 email: boolean;

@@ -108,7 +108,8 @@ test.group('core · contactos registrados (Iris 0.15.1, A57)', (group) => {
             .from('audit.cambios')
             .where({ entidad_tipo: 'cliente', entidad_id: id, campo: 'contactos_registrados' })
             .first()
-        assert.isNotNull(cambio)
+        // valor derivado: el diff queda en `telefono`, no en una fila propia
+        assert.isNull(cambio)
     })
 
     test('webhook a Iris: contactos_registrados solo con contrato ≥ 0.15.1; si era lo único, no sale', async ({
