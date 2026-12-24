@@ -114,5 +114,5 @@ export const empresaDemo: Schema<'EmpresaGrupo'> = {
 
 /** `EmpresaResumen` de una empresa (lo que trae `GET /me`). */
 export function resumenEmpresa(empresa: Schema<'EmpresaGrupo'>): Schema<'EmpresaResumen'> {
-    return { id: empresa.id, nombre_comercial: empresa.nombre_comercial, nit: empresa.nit, logo_url: empresa.logo_url }
+    return { id: empresa.id, nombre_comercial: empresa.nombre_comercial, nit: empresa.nit, logo_url: empresa.logo_url, es_demo: empresa.es_demo }
 }

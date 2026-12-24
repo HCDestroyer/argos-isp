@@ -24465,6 +24465,8 @@ export interface components {
             nombre_comercial: string;
             nit: string | null;
             logo_url: string | null;
+            /** @description Empresa de demostración (`core.empresas.es_demo`): el selector la marca «Demo» */
+            es_demo: boolean;
         };
         EnlaceConexionHorus: {
             /** @description `https://<argos>/conectar#<codigo>`: se muestra una sola vez */

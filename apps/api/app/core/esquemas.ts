@@ -1513,7 +1513,16 @@ export const PaisLocalizacion = definirEsquema(
 /** Empresa en `GET /me` (selector de empresa). */
 export const EmpresaResumen = definirEsquema(
     'EmpresaResumen',
-    objeto({ id, nombre_comercial: texto, nit: nulable(texto), logo_url: nulable(texto) }),
+    objeto({
+        id,
+        nombre_comercial: texto,
+        nit: nulable(texto),
+        logo_url: nulable(texto),
+        es_demo: {
+            ...booleano,
+            description: 'Empresa de demostración (`core.empresas.es_demo`): el selector la marca «Demo»',
+        },
+    }),
 )
 
 /** Lo que impide eliminar un servicio o un router (`contratos/eliminar.md`). */

@@ -14,7 +14,8 @@ import { esperar } from '../ayudas/esperar'
 /**
  * Etiqueta «Demo» de la empresa de demostración (`EmpresaGrupo.es_demo`, PR #493 de A6): en la
  * lista de empresas (pastillas y selector del resumen), en su ficha y en el selector de la empresa
- * activa. La marca es de solo lectura y sale de `GET /empresas` (`/me` aún no la trae).
+ * activa. La marca es de solo lectura y sale de `GET /me` (`EmpresaResumen.es_demo`); las pantallas
+ * de Empresas suman la de `GET /empresas`.
  */
 const meConDemo = { ...meAdmin, empresas: [...meAdmin.empresas, resumenEmpresa(empresaDemo)] }
 const montadas: { unmount: () => void }[] = []
@@ -45,31 +46,34 @@ afterEach(() => {
 })
 
 describe('empresa demo', () => {
-    it('la marca sale de GET /empresas, solo para las que la API marca, y nunca sin empresas.ver', async () => {
-        const { cargar, esDemo, registrar } = useEmpresasDemo()
-        await cargar()
+    it('la marca sale de GET /me, solo para las que la API marca, también sin empresas.ver', async () => {
+        const { esDemo, registrar } = useEmpresasDemo()
         expect(esDemo(empresaDemo.id)).toBe(true)
         expect(esDemo(1)).toBe(false)
         expect(esDemo(2)).toBe(false)
         expect(esDemo(null)).toBe(false)
 
-        // Una lista que no trae la demo no le quita la marca; una que la trae sin marca, sí.
-        registrar([{ id: 1, es_demo: false }])
-        expect(esDemo(empresaDemo.id)).toBe(true)
+        // Lo de /me manda: una lista de Empresas no le cambia la marca a una empresa de /me.
         registrar([{ id: empresaDemo.id, es_demo: false }])
-        expect(esDemo(empresaDemo.id)).toBe(false)
+        expect(esDemo(empresaDemo.id)).toBe(true)
 
-        // El cajero no tiene `empresas.ver`: no se pide la lista ni se marca nada.
-        useEmpresasDemo().ids.value = []
+        // Una empresa fuera de /me (inactiva, solo en GET /empresas) toma la marca de la lista.
+        registrar([{ id: 99, es_demo: true }])
+        expect(esDemo(99)).toBe(true)
+        registrar([{ id: 99, es_demo: false }])
+        expect(esDemo(99)).toBe(false)
+
+        // El cajero no tiene `empresas.ver` y sin embargo ve la marca: viene en su /me.
         sesionFixture('fixture-cajero')
-        useUsuarioActual().value = meCajero
-        await cargar()
-        expect(esDemo(empresaDemo.id)).toBe(false)
+        useUsuarioActual().value = { ...meCajero, empresas: [...meCajero.empresas, resumenEmpresa(empresaDemo)] }
+        expect(esDemo(empresaDemo.id)).toBe(true)
+        expect(esDemo(1)).toBe(false)
     })
 
     it('el fixture de /me trae la demo a quien tiene alcance global, como la API', async () => {
         const me = await useApi().GET('/api/v1/me')
         expect(me.data?.empresas.map(e => e.id)).toEqual([1, 2, empresaDemo.id])
+        expect(me.data?.empresas.map(e => e.es_demo)).toEqual([false, false, true])
         const lista = await useEmpresas().listar()
         expect(lista.ok && lista.data.find(e => e.id === empresaDemo.id)?.es_demo).toBe(true)
         expect(lista.ok && lista.data.filter(e => e.es_demo)).toHaveLength(1)
@@ -103,7 +107,6 @@ describe('empresa demo', () => {
     })
 
     it('selector de la empresa activa (teléfono): «Demo» en la opción de la demo', async () => {
-        await useEmpresasDemo().cargar()
         const App = defineComponent({ render: () => h(UApp, null, { default: () => h(CuentaDrawer) }) })
         const vista = await mountSuspended(App, { route: '/', attachTo: document.body })
         montadas.push(vista)

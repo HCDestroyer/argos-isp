@@ -32,8 +32,6 @@ const {
  * (la última vista se recuerda por usuario en `localStorage`; sin almacenamiento, no pasa nada).
  */
 const { version, cargar: cargarVersion } = useVersion()
-/* La marca «Demo» de las empresas (`useEmpresasDemo`): se lee al entrar, una vez por usuario. */
-const { cargar: cargarEmpresasDemo } = useEmpresasDemo()
 
 async function revisarVersion() {
     const resultado = await cargarVersion()
@@ -57,7 +55,6 @@ async function revisarVersion() {
 watch(() => usuario.value?.id, (id) => {
     if (id) {
         void revisarVersion()
-        void cargarEmpresasDemo()
     }
 }, { immediate: true })
 

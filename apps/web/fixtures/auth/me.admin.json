@@ -11,13 +11,15 @@
       "id": 1,
       "nombre_comercial": "ArgosNet",
       "nit": "1234567-8",
-      "logo_url": null
+      "logo_url": null,
+      "es_demo": false
     },
     {
       "id": 2,
       "nombre_comercial": "Fibra del Sur",
       "nit": "7788990-1",
-      "logo_url": null
+      "logo_url": null,
+      "es_demo": false
     }
   ],
   "empresa_activa_id": null,

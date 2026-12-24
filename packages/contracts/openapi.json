@@ -157819,7 +157819,8 @@
           "id",
           "nombre_comercial",
           "nit",
-          "logo_url"
+          "logo_url",
+          "es_demo"
         ],
         "properties": {
           "id": {
@@ -157840,6 +157841,10 @@
               "string",
               "null"
             ]
+          },
+          "es_demo": {
+            "type": "boolean",
+            "description": "Empresa de demostración (`core.empresas.es_demo`): el selector la marca «Demo»"
           }
         }
       },
