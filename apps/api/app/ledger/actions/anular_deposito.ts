@@ -5,6 +5,7 @@ import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { bloquearCustodia } from '#ledger/custodia'
 import { verDeposito, type DepositoVista } from '#ledger/transitos'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
+import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 
 /**
  * `cajas.anular_deposito` (`POST /depositos/:id/anular`, con motivo). B5 del plan de contabilidad
@@ -131,12 +132,25 @@ export default class AnularDeposito extends DomainAction<EntradaAnularDeposito, 
             }
         }
 
+        // el asiento de salida (1.1.11 al debe / Caja o custodia al haber). El depósito puede tener
+        // además asientos de llegada (Banco / 1.1.11) con el mismo origen y sin `reversa_de`, ya
+        // revertidos al anular la conciliación o reatribuir la llegada: sin este filtro se tomaba el
+        // que Postgres devolviera primero en orden físico (falla intermitente de au_b5 en CI).
         const asiento = await t.trx
-            .from('ledger.asientos')
-            .where('origen_tipo', 'deposito')
-            .where('origen_id', deposito.id)
-            .whereNull('reversa_de')
-            .select('id')
+            .from('ledger.asientos as a')
+            .where('a.origen_tipo', 'deposito')
+            .where('a.origen_id', deposito.id)
+            .whereNull('a.reversa_de')
+            .whereExists((q) =>
+                q
+                    .from('ledger.movimientos as m')
+                    .join('ledger.cuentas as c', 'c.id', 'm.cuenta_id')
+                    .whereRaw('m.asiento_id = a.id')
+                    .where('c.codigo', CUENTAS_GT.FONDOS_EN_TRANSITO)
+                    .where('m.debe', '>', 0),
+            )
+            .orderBy('a.id')
+            .select('a.id')
             .firstOrFail()
         const motivo = input.motivo.trim()
         const reverso = await new RevertirAsiento().execute(

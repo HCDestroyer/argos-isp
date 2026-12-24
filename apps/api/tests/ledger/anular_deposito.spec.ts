@@ -7,6 +7,8 @@ import DepositarCaja from '#ledger/actions/depositar_caja'
 import AnularDeposito from '#ledger/actions/anular_deposito'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
 import ImportarExtracto from '#ledger/actions/importar_extracto'
+import ConciliarLinea from '#ledger/actions/conciliar_linea'
+import AnularConciliacion from '#ledger/actions/anular_conciliacion'
 import PedirAprobacionDiferencia from '#ledger/actions/pedir_aprobacion_diferencia'
 import RechazarDiferencia from '#ledger/actions/rechazar_diferencia'
 import { lineasDeExtracto } from '#ledger/conciliacion'
@@ -360,6 +362,82 @@ test.group('B5 · anular depósito', (group) => {
             diario.body().data.map((a: { id: number }) => a.id),
             [Number(asiento.id), Number(reverso.asiento_id)],
         )
+        await transitoCuadra(assert, e.B)
+    })
+
+    test('con la llegada revertida y guardada antes que la salida en la tabla: revierte la salida, no la llegada', async ({
+        assert,
+    }) => {
+        // Falla de CI (au_b5): el depósito tiene dos asientos sin `reversa_de` (salida y llegada) y la
+        // búsqueda tomaba el que Postgres devolviera primero. Aquí se fuerza que la llegada quede antes
+        // que la salida en el heap: filas abortadas + VACUUM dejan hueco en las páginas de antes.
+        const e = await prepararEmpresasGt()
+        const { cajaId, caja } = await cobrar(e, '150.00')
+        const banco = e.banco.get(e.B)!
+        const relleno = await db.transaction()
+        try {
+            await relleno.rawQuery(
+                `INSERT INTO ledger.asientos (fecha, descripcion, origen_tipo, empresa_id)
+                 SELECT current_date, repeat('x', 400), 'ajuste', ? FROM generate_series(1, 400)`,
+                [e.B],
+            )
+        } finally {
+            await relleno.rollback()
+        }
+        const deposito = await new DepositarCaja().execute(
+            {
+                caja_id: cajaId,
+                desde: 'turno',
+                monto: '40.00',
+                boleta: 'B5-HEAP',
+                cuenta_bancaria_id: banco.id,
+            },
+            e.ctx,
+        )
+        await db.rawQuery('VACUUM ledger.asientos')
+        const hoy = hoyGuatemala()
+        const ext = await new ImportarExtracto().execute(
+            {
+                cuenta_bancaria_id: banco.id,
+                desde: hoy,
+                hasta: hoy,
+                saldo_inicial: '0.00',
+                saldo_final: '40.00',
+                lineas: [{ fecha: hoy, descripcion: 'DEPOSITO', referencia: 'B5-HEAP', monto: '40.00' }],
+            },
+            e.ctx,
+        )
+        const [linea] = await lineasDeExtracto(ext.id)
+        const conciliacion = await new ConciliarLinea().execute(
+            { linea_id: Number(linea!.id), depositos: [deposito.id] },
+            e.ctx,
+        )
+        await new AnularConciliacion().execute({ conciliacion_id: conciliacion.id, motivo: 'heap' }, e.ctx)
+
+        // precondición: en orden físico la primera fila sin `reversa_de` es la llegada (ya revertida)
+        const fisico = await db.rawQuery(
+            `SELECT a.id, EXISTS (SELECT 1 FROM ledger.asientos r WHERE r.reversa_de = a.id) AS revertido
+               FROM ledger.asientos a
+              WHERE a.origen_tipo = 'deposito' AND a.origen_id = ? AND a.reversa_de IS NULL
+              ORDER BY a.ctid`,
+            [deposito.id],
+        )
+        assert.lengthOf(fisico.rows, 2)
+        assert.isTrue(fisico.rows[0].revertido)
+        const salida = Number(fisico.rows[1].id)
+
+        const anulado = await new AnularDeposito().execute(
+            { deposito_id: deposito.id, motivo: 'nunca llegó' },
+            e.ctx,
+        )
+        const reverso = await db
+            .from('ledger.asientos')
+            .where('id', anulado.asiento_reverso_id!)
+            .select('reversa_de')
+            .firstOrFail()
+        assert.equal(Number(reverso.reversa_de), salida)
+        assert.equal(await saldoCuenta(e.B, caja), '150.00')
+        assert.equal(Number(await saldoCuenta(e.B, TRANSITO)), 0)
         await transitoCuadra(assert, e.B)
     })
 })
