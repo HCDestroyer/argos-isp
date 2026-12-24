@@ -41,6 +41,11 @@ export const cambiarPlanPendienteValidator = vine.compile(
             description: 'Obligatorio con motivo otro; queda solo en la auditoría',
         }),
         version: versionOpcional(),
+        router_id: idEntidad().optional().meta({
+            description:
+                'Contrato Iris 0.15.1 §13.4: obligatorio si el plan nuevo agrega internet o IPTV a un servicio sin ' +
+                'router (`422 router_requerido`); si el servicio ya tiene router no se usa',
+        }),
         origen_tipo: origenTipo(),
         origen_id: origenId(),
     }),

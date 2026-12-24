@@ -6,6 +6,7 @@ import { obtenerImplementacionPlan, type PlanEfectivo } from '#network/actions/o
 import { leerServidorServicio } from '#network/red_acceso/servicio'
 import { reconciliarAsignaciones, type Asignaciones } from '#core/asignaciones_servicio'
 import type { ModoIpv6, TipoConexion } from '#core/consultas/servicios'
+import { capacidadesDe, type ComponenteServicio, type TipoServicio } from '#core/tipos_servicio'
 
 /**
  * Piezas comunes de «De la venta a la instalación» (contrato Iris 0.10.0 §3.4): alcance de Iris,
@@ -51,6 +52,62 @@ export class PlanNoPermitido extends ReglaNegocio {
     ) {
         super(detalle, 'plan_no_permitido')
     }
+}
+
+/**
+ * 422 `router_requerido` (contrato Iris 0.15.1 §13.4): el plan nuevo agrega `internet` o `iptv` a un
+ * servicio sin router y el cuerpo no trae `router_id`. De negocio; no cambia nada.
+ */
+export class RouterRequerido extends ReglaNegocio {
+    constructor() {
+        super('El plan nuevo usa router: indica router_id', 'router_requerido')
+    }
+}
+
+/** Plan de destino de un cambio de plan o de tipo, con lo que decide si usa router. */
+export interface PlanDestino {
+    id: number
+    tipo_servicio: TipoServicio
+    componentes: ComponenteServicio[]
+    /** tiene `internet` o `iptv` (`capacidadesDe`) */
+    usaRouter: boolean
+}
+
+export async function planDestino(trx: TransactionClientContract, planId: number): Promise<PlanDestino | null> {
+    const fila = (await trx
+        .from('network.planes')
+        .where('id', planId)
+        .select('id', 'tipo_servicio', 'componentes')
+        .first()) as { id: number; tipo_servicio: TipoServicio; componentes: ComponenteServicio[] | null } | null
+    if (!fila) return null
+    return {
+        id: Number(fila.id),
+        tipo_servicio: fila.tipo_servicio,
+        componentes: fila.componentes ?? [],
+        usaRouter: capacidadesDe(fila.tipo_servicio, fila.componentes).requiereRouter,
+    }
+}
+
+/**
+ * ¿El plan aplica a un servicio de ese `modo` (0.15.1 §13.4)? Activo y del mismo modo; si usa router,
+ * además asignado a todos los routers o a `routerId` (`planAplicable`). Un plan sin router (cable) no
+ * se asigna a routers.
+ */
+export async function planAplicableDeTipo(
+    trx: TransactionClientContract,
+    plan: PlanDestino,
+    routerId: number | null,
+    modo: ModoPlan,
+): Promise<boolean> {
+    if (plan.usaRouter) return routerId !== null && planAplicable(trx, plan.id, routerId, modo)
+    const fila = await trx
+        .from('network.planes as p')
+        .where('p.id', plan.id)
+        .where('p.activo', true)
+        .whereRaw(`${sqlModoPlan('p')} = ?`, [modo])
+        .select('p.id')
+        .first()
+    return Boolean(fila)
 }
 
 const CODIGOS_SIN_IP = new Set(['sin_ipv4_libres', 'sin_prefijos_libres', 'sin_ipv4', 'sin_pool_ipv6'])

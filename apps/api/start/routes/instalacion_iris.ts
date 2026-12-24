@@ -244,7 +244,9 @@ const instalacion: Ruta[] = [
         descripcion:
             'Solo en `pendiente_instalacion` (`422 servicio_no_pendiente`), a un plan de `GET /planes?router_id=&modo=` ' +
             '(activo, del mismo modo y asignado a todos los routers o al del servicio; si no, `422 plan_no_permitido`). ' +
-            'Sin factura ni prorrateo. `version` opcional (`409 conflicto_version`). Emite `servicio.config_cambiada` con ' +
+            'Sin factura ni prorrateo. Desde 0.15.1 (§13.4) el plan puede ser de otro tipo de servicio: si agrega ' +
+            'internet o IPTV a un servicio sin router, `router_id` es obligatorio (`422 router_requerido`); si quita ' +
+            'internet, se libera la IP reservada. `version` opcional (`409 conflicto_version`). Emite `servicio.config_cambiada` con ' +
             '`plan` y `precio` y la orden en `origen_tipo`/`origen_id`. Iris: `Idempotency-Key = iris:plan:<orden_id>:<cambio_id>`, ' +
             '`X-Iris-Actor` y solo servicios de Iris.',
         etiqueta: 'servicios',
