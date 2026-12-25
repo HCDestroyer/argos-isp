@@ -145,8 +145,7 @@ export const Router = definirEsquema(
                 description:
                     'RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting ' +
                     'por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject ' +
-                    '(nas_distinto). Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta ' +
-                    'que las fixtures del panel lo traigan',
+                    '(nas_distinto). Se cambia con PUT /routers/:id',
             },
             control_velocidad: {
                 ...enumerado(['simple', 'arbol_pcq']),
@@ -267,15 +266,7 @@ export const Router = definirEsquema(
             },
             ...auditable,
         },
-        [
-            'serial',
-            'unido_a_id',
-            'zona_id',
-            'coordenadas',
-            'qos_perfil_id',
-            'ipv6_desactivado',
-            'permitir_otros_nas',
-        ],
+        ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id', 'ipv6_desactivado'],
     ),
 )
 

@@ -1,7 +1,7 @@
 import type { Schema } from '@argosisp/contracts'
 import type { RutasFixture } from '~/utils/fetchFixtures'
 import { bd } from '../bd'
-import { cuerpoObjeto, datosInvalidos, problemaTipado } from '../comun'
+import { ahora, cuerpoObjeto, datosInvalidos, problemaTipado } from '../comun'
 import { texto } from './comun'
 import { FABRICA_AJUSTES } from './datos'
 
@@ -71,7 +71,12 @@ export const rutasRecuperacion: RutasFixture = {
             return problemaTipado(422, 'enlace_invalido', 'Enlace inválido', 'El enlace para cambiar la contraseña no existe, ya se usó o venció: pide otro')
         }
         Reflect.deleteProperty(bd.operacionPm.enlaces, token)
-        const respuesta: Schema<'ContrasenaRestablecida'> = { usuario_id: usuarioId, sesiones_cerradas: 2 }
+        // NUC-3 (A1): revoca sus tokens `atk_` vigentes (en las fixtures no hay usuario técnico que conserve)
+        const vigentes = bd.tokensApi.filter(t => t.usuario_id === usuarioId && !t.revocado_en)
+        for (const t of vigentes) {
+            t.revocado_en = ahora()
+        }
+        const respuesta: Schema<'ContrasenaRestablecida'> = { usuario_id: usuarioId, sesiones_cerradas: 2, tokens_revocados: vigentes.length, tokens_conservados: 0 }
         return { status: 200, cuerpo: respuesta }
     },
 }

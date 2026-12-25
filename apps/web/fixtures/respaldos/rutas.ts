@@ -34,13 +34,47 @@ function avanzar(): void {
                 descargable: true,
                 borrable: true,
             } satisfies Partial<Respaldo>)
+            // INF-7: sin clave age no se cifra ni sale del servidor
+            if (bd.servicioRespaldos.remoto_sin_cifrar) {
+                Object.assign(r, { archivo: `${clave}.dump`, cifrado: false, descargable: false, ubicacion: 'solo_local', ubicacion_motivo: 'sin_cifrar', comprobantes: null } satisfies Partial<Respaldo>)
+            }
         }
+    }
+}
+
+/**
+ * Escenario INF-7 (A6): con `localStorage.argos_fixtures_respaldos = 'sin_clave'` hay copia remota
+ * configurada y no hay clave age, como respondería la API: el servicio trae `remoto_sin_cifrar` y los
+ * respaldos recientes quedaron `solo_local` por `sin_cifrar` (una sola vez por carga de los fixtures).
+ */
+export const CLAVE_RESPALDOS_ESCENARIO = 'argos_fixtures_respaldos'
+let escenarioAplicado = false
+
+function aplicarEscenario(): void {
+    if (escenarioAplicado) {
+        return
+    }
+    escenarioAplicado = true
+    let valor: string | null
+    try {
+        valor = globalThis.localStorage?.getItem(CLAVE_RESPALDOS_ESCENARIO) ?? null
+    }
+    catch {
+        valor = null
+    }
+    if (valor !== 'sin_clave') {
+        return
+    }
+    Object.assign(bd.servicioRespaldos, { cifrado: false, remoto: true, remoto_sin_cifrar: true } satisfies Partial<Schema<'ServicioRespaldos'>>)
+    for (const r of bd.respaldos.filter(x => x.estado === 'listo' && x.id >= 6)) {
+        Object.assign(r, { cifrado: false, descargable: false, ubicacion: 'solo_local', ubicacion_motivo: 'sin_cifrar', aviso: 'Sin clave de cifrado (age): el respaldo no se copió al almacenamiento remoto' } satisfies Partial<Respaldo>)
     }
 }
 
 export const rutasRespaldos: RutasFixture = {
     /** Como `respaldosListar`: sin filtro, los vigentes; del más nuevo al más viejo, con el servicio. */
     'GET /api/v1/respaldos': conPermiso('respaldos.ver', (solicitud) => {
+        aplicarEscenario()
         avanzar()
         const estado = solicitud.query.get('estado')
         const filas = bd.respaldos

@@ -199,7 +199,7 @@ describe('iris · pantalla', () => {
 
     it('sin iris.configurar: ni enlace, ni interruptor activo, ni guardar', async () => {
         useUsuarioActual().value = { ...meAdmin, permisos: meAdmin.permisos.filter(p => !['iris.configurar', 'iris.generar_token', 'iris.revocar_token'].includes(p)) }
-        bd.iris.tokens = [{ id: 1, usuario_id: 901, nombre: 'Iris', alcances: { permisos: ['clientes.ver'] }, ultimo_uso: null, revocado_en: null, created_at: '2026-10-30T15:00:00.000Z' }]
+        bd.iris.tokens = [{ id: 1, usuario_id: 901, nombre: 'Iris', alcances: { permisos: ['clientes.ver'] }, ultimo_uso: null, vence_en: null, revocado_en: null, created_at: '2026-10-30T15:00:00.000Z' }]
         const vista = await mountSuspended(conApp(PaginaIris), { route: '/configuracion/integraciones/iris' })
         await esperar(() => expect(vista.find('[data-prueba="estado-conector-iris"]').exists()).toBe(true))
         await esperar(() => expect(vista.get('[data-prueba="tabla-tokens-iris"]').text()).toContain('Vigente'))

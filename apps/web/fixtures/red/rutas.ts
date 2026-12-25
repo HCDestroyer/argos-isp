@@ -5,7 +5,7 @@ import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe,
 
 type Migracion = Schema<'MigracionAaaRouter'>
 
-const TIPOS = ['coa', 'disconnect', 'routeros']
+const TIPOS = ['coa', 'disconnect', 'routeros', 'radius']
 
 /** Lo que guarda `network.routers` sobre la migración; sin marcar, `version: 0`. */
 function migracionDe(routerId: number): Migracion {
@@ -60,6 +60,50 @@ export const rutasRed: RutasFixture = {
             .filter(e => !hasta || e.created_at < new Date(hasta).toISOString())
             .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
         return { status: 200, cuerpo: paginar(filas, solicitud) }
+    }),
+
+    /**
+     * Como `redNasDistintos` (A2, RADIUS-9): servicios distintos con `nas_distinto` en los últimos `dias`
+     * (1 a 90, 7 por defecto), por el router actual del servicio, con los NAS por los que entraron.
+     */
+    'GET /api/v1/red/nas-distintos': conPermiso('routers.ver', (solicitud) => {
+        const dias = numeroQuery(solicitud, 'dias') ?? 7
+        if (!Number.isInteger(dias) || dias < 1 || dias > 90) {
+            return datosInvalidos([{ field: 'dias', message: 'El campo dias debe estar entre 1 y 90', rule: 'range' }])
+        }
+        const desde = new Date(Date.now() - dias * 86_400_000).toISOString()
+        const porRouter = new Map<number, { servicios: Set<number>, eventos: number, nas: Map<number, string | null>, ultimo: string }>()
+        for (const e of bd.eventosRed) {
+            if (e.tipo !== 'radius' || e.respuesta?.motivo !== 'nas_distinto' || e.created_at < desde || e.servicio_id === null) {
+                continue
+            }
+            const servicio = bd.servicios.find(s => s.id === e.servicio_id)
+            if (!servicio?.router_id) {
+                continue
+            }
+            const grupo = porRouter.get(servicio.router_id) ?? { servicios: new Set<number>(), eventos: 0, nas: new Map<number, string | null>(), ultimo: e.created_at }
+            grupo.servicios.add(servicio.id)
+            grupo.eventos++
+            if (e.router_id !== null) {
+                grupo.nas.set(e.router_id, e.router_nombre)
+            }
+            grupo.ultimo = e.created_at > grupo.ultimo ? e.created_at : grupo.ultimo
+            porRouter.set(servicio.router_id, grupo)
+        }
+        const data: Schema<'NasDistintos'>['data'] = [...porRouter.entries()].map(([routerId, g]) => {
+            const router = bd.routers.find(r => r.id === routerId)
+            return {
+                router_id: routerId,
+                router_nombre: router?.nombre ?? `Router ${routerId}`,
+                permitir_otros_nas: router?.permitir_otros_nas ?? false,
+                servicios: g.servicios.size,
+                eventos: g.eventos,
+                nas: [...g.nas.entries()].map(([id, nombre]) => ({ router_id: id, router_nombre: nombre })),
+                ultimo: g.ultimo,
+            }
+        }).sort((a, b) => b.servicios - a.servicios || a.router_id - b.router_id)
+        const cuerpo: Schema<'NasDistintos'> = { modo: bd.radiusNasModo, dias, desde, servicios: data.reduce((t, r) => t + r.servicios, 0), data }
+        return { status: 200, cuerpo }
     }),
 
     'GET /api/v1/routers/:id/migracion-aaa': conPermiso('routers.ver', (solicitud) => {

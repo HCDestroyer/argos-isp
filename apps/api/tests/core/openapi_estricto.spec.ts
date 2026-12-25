@@ -118,16 +118,7 @@ const OPCIONALES: Record<string, string[]> = {
     // cuando las fixtures del panel (`apps/web/fixtures/routers`, A4) los traigan (fila en `a1.md`)
     // y `qos_perfil_id` (30 oct, QoS por clases, `contratos/qos.md`; fila en `a2.md`)
     // y `ipv6_desactivado` (17 dic, rediseño de Redes ◆4): igual, hasta las fixtures (fila en `a1.md`)
-    // y `permitir_otros_nas` (25 dic, RADIUS-9 de la auditoría de seguridad): igual (fila en `a2.md`)
-    Router: [
-        'serial',
-        'unido_a_id',
-        'zona_id',
-        'coordenadas',
-        'qos_perfil_id',
-        'ipv6_desactivado',
-        'permitir_otros_nas',
-    ],
+    Router: ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id', 'ipv6_desactivado'],
 }
 
 test.group('OpenAPI estricto · núcleo', () => {

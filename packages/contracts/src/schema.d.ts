@@ -22546,9 +22546,9 @@ export interface components {
             usuario_id: number;
             sesiones_cerradas: number;
             /** @description Tokens de API `atk_` revocados (NUC-3) */
-            tokens_revocados?: number;
+            tokens_revocados: number;
             /** @description Tokens que se conservaron: solo los del usuario técnico de una integración */
-            tokens_conservados?: number;
+            tokens_conservados: number;
         };
         ContratoConectorIris: {
             /** @description Versión del contrato que habla Iris, tal como quedó guardada en el conector */
@@ -33647,8 +33647,8 @@ export interface components {
             corte_identificacion: "ip" | "codigo";
             /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
             ipv6_desactivado?: boolean;
-            /** @description RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject (nas_distinto). Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
-            permitir_otros_nas?: boolean;
+            /** @description RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject (nas_distinto). Se cambia con PUT /routers/:id */
+            permitir_otros_nas: boolean;
             /**
              * @description Obsoleto, derivado de estrategia_velocidad: arbol_pcq si PPPoE va por árbol, si no simple
              * @enum {string}
@@ -35058,7 +35058,7 @@ export interface components {
              * Format: date-time
              * @description Vencimiento fijado al crearlo; null = no vence
              */
-            vence_en?: string | null;
+            vence_en: string | null;
             /** Format: date-time */
             revocado_en: string | null;
             /** Format: date-time */

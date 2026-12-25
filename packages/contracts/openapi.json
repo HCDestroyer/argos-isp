@@ -150033,7 +150033,9 @@
         "type": "object",
         "required": [
           "usuario_id",
-          "sesiones_cerradas"
+          "sesiones_cerradas",
+          "tokens_revocados",
+          "tokens_conservados"
         ],
         "properties": {
           "usuario_id": {
@@ -196105,6 +196107,7 @@
           "modo_seguridad",
           "tipo_conexion",
           "corte_identificacion",
+          "permitir_otros_nas",
           "control_velocidad",
           "estrategia_velocidad",
           "routeros_version",
@@ -196187,7 +196190,7 @@
           },
           "permitir_otros_nas": {
             "type": "boolean",
-            "description": "RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject (nas_distinto). Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+            "description": "RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject (nas_distinto). Se cambia con PUT /routers/:id"
           },
           "control_velocidad": {
             "type": "string",
@@ -201717,6 +201720,7 @@
           "nombre",
           "alcances",
           "ultimo_uso",
+          "vence_en",
           "revocado_en",
           "created_at"
         ],

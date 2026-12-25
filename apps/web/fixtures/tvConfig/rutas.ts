@@ -276,7 +276,7 @@ export const rutasTvConfig: RutasFixture = {
 
     'POST /api/v1/integraciones/nodo/tokens': conPermiso('nodo.generar_token', (solicitud) => {
         const nombre = texto(cuerpoObjeto(solicitud).nombre) ?? 'Nodo IPTV'
-        const datos: Schema<'TokenApi'> = { id: siguienteId(bd.tv.tokens), usuario_id: bd.tv.usuarioNodoId, nombre, alcances: { permisos: ['iptv.ver', 'iptv.reportar', 'iptv.solicitar'] }, ultimo_uso: null, revocado_en: null, created_at: ahora() }
+        const datos: Schema<'TokenApi'> = { id: siguienteId(bd.tv.tokens), usuario_id: bd.tv.usuarioNodoId, nombre, alcances: { permisos: ['iptv.ver', 'iptv.reportar', 'iptv.solicitar'] }, ultimo_uso: null, vence_en: null, revocado_en: null, created_at: ahora() }
         bd.tv.tokens.push(datos)
         registrarAccion(solicitud, 'nodo.generar_token', { tipo: 'token', id: datos.id }, { nombre })
         const creado: Schema<'TokenHorusCreado'> = { token: `atk_${Math.random().toString(36).slice(2, 18)}`, datos, usuario_id: bd.tv.usuarioNodoId }

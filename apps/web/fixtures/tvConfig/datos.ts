@@ -206,8 +206,8 @@ export function tvInicial(): TvFixtures {
             conciliacion({ id: 1, estado: 'interrumpida', iniciada_en: '2026-12-16T08:50:00.000Z', terminada_en: '2026-12-16T08:51:00.000Z', revisados: 180, iguales: 180, lotes: 2, error: 'Nodo dejó de responder' }),
         ],
         tokens: [
-            { id: 501, usuario_id: 90, nombre: 'Nodo IPTV', alcances: { permisos: ['iptv.ver', 'iptv.reportar', 'iptv.solicitar'] }, ultimo_uso: '2026-12-18T16:02:00.000Z', revocado_en: null, created_at: '2026-12-12T15:00:00.000Z' },
-            { id: 500, usuario_id: 90, nombre: 'Nodo IPTV (prueba)', alcances: { permisos: ['iptv.ver', 'iptv.reportar', 'iptv.solicitar'] }, ultimo_uso: '2026-12-09T15:00:00.000Z', revocado_en: '2026-12-12T15:00:00.000Z', created_at: '2026-12-02T15:00:00.000Z' },
+            { id: 501, usuario_id: 90, nombre: 'Nodo IPTV', alcances: { permisos: ['iptv.ver', 'iptv.reportar', 'iptv.solicitar'] }, ultimo_uso: '2026-12-18T16:02:00.000Z', vence_en: null, revocado_en: null, created_at: '2026-12-12T15:00:00.000Z' },
+            { id: 500, usuario_id: 90, nombre: 'Nodo IPTV (prueba)', alcances: { permisos: ['iptv.ver', 'iptv.reportar', 'iptv.solicitar'] }, ultimo_uso: '2026-12-09T15:00:00.000Z', vence_en: null, revocado_en: '2026-12-12T15:00:00.000Z', created_at: '2026-12-02T15:00:00.000Z' },
         ],
         usuarioNodoId: 90,
         grupos: [

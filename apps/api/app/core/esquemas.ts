@@ -238,9 +238,7 @@ export const TokenApi = definirEsquema(
             revocado_en: nulable(instante),
             created_at: instante,
         },
-        // la API siempre lo devuelve; opcional en el contrato para que los clientes de antes de NUC-3 sigan
-        // validando (fixtures del panel: pedido a A4)
-        ['vence_en'],
+        // `vence_en` (NUC-3): la API siempre lo devuelve; obligatorio desde que las fixtures del panel lo traen
     ),
 )
 

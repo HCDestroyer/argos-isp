@@ -163,8 +163,8 @@ export const ContrasenaRestablecida = definirEsquema(
                 description: 'Tokens que se conservaron: solo los del usuario técnico de una integración',
             },
         },
-        // la API siempre los devuelve; opcionales en el contrato por compatibilidad (pedido a A4)
-        ['tokens_revocados', 'tokens_conservados'],
+        // `tokens_revocados` y `tokens_conservados` (NUC-3): la API siempre los devuelve; obligatorios
+        // desde que las fixtures del panel los traen
     ),
 )
 
