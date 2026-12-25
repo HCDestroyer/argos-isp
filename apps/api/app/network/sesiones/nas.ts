@@ -20,6 +20,28 @@ import { limpiarErroresEnValor } from '#shared/error_seguro'
 
 export type MotivoNasAjeno = 'nas_distinto' | 'nas_ip_ajena'
 
+/**
+ * `RADIUS_NAS_MODO` (la misma variable en `aaa`): `rechazar` aplica RADIUS-9; `registrar` solo deja la fila
+ * en `audit.red` (`modo: registrar`) para ver quién quedaría afuera, sin rechazar ni ignorar nada. Sin la
+ * variable (o con otro valor): `registrar`, que nunca corta a nadie. `instalar.sh` pone `rechazar` en las
+ * instalaciones nuevas y `argosisp actualizar` `registrar` en las que ya existían. `nas_ip_ajena` se ignora
+ * en los dos modos (`ignorarSiempre`).
+ */
+export type ModoNas = 'registrar' | 'rechazar'
+
+export function modoNas(): ModoNas {
+    return process.env.RADIUS_NAS_MODO === 'rechazar' ? 'rechazar' : 'registrar'
+}
+
+/**
+ * ¿Se ignora el paquete? `nas_ip_ajena` siempre: la sesión se identifica por `(nas_ip, acct_session_id)`,
+ * así que un Stop o un Accounting-On con la `nas_ip` de otro router cierra sesiones ajenas, y ningún NAS
+ * legítimo manda la IP de otro router registrado. `nas_distinto` solo en modo `rechazar`.
+ */
+export function ignorarPaquete(ajeno: NasAjeno, modo: ModoNas = modoNas()): boolean {
+    return ajeno.motivo === 'nas_ip_ajena' || modo === 'rechazar'
+}
+
 export interface NasAjeno {
     motivo: MotivoNasAjeno
     /** Router del NAS que mandó el paquete (el que quedó, si estaba unido) */
@@ -113,8 +135,12 @@ export async function registrarNasAjeno(
         user_ppp: string
         nas_ip: string | null
         request_id?: string | null
+        /** Modo con el que se decidió (por defecto el vigente) */
+        modo?: ModoNas
     },
 ): Promise<void> {
+    const modo = datos.modo ?? modoNas()
+    const ignorado = ignorarPaquete(ajeno, modo)
     await cliente
         .insertQuery()
         .table('audit.red')
@@ -136,8 +162,14 @@ export async function registrarNasAjeno(
             ),
             respuesta: JSON.stringify(
                 limpiarErroresEnValor({
-                    resultado: datos.operacion === 'access-request' ? 'Access-Reject' : 'ignorado',
+                    // registrar: el paquete siguió su curso normal (aaa decidió como siempre; el worker lo procesó)
+                    resultado: !ignorado
+                        ? 'registrado'
+                        : datos.operacion === 'access-request'
+                          ? 'Access-Reject'
+                          : 'ignorado',
                     motivo: ajeno.motivo,
+                    modo,
                 }),
             ),
             ok: false,

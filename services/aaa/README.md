@@ -34,8 +34,14 @@ paquete (`router-<id>` de `clients.d`, elegido por la IP de origen y verificado 
 tiene `permitir_otros_nas`, `/aaa/authorize` responde 401 (Access-Reject) con `motivo: nas_distinto` en el
 log y encola el job `nas_distinto` (una fila de `audit.red` tipo `radius` por NAS, usuario y 10 min). En
 accounting, `aaa` pasa `nas_router_id` al job y el worker decide (`contratos/accounting.md`). Los clientes
-fijos de `clients.conf` (`localhost`, `mikrotik-lab`) no se comparan. Encendido por defecto; se abre por
-router con `permitir_otros_nas` (`PUT /routers/:id`) en redes con varios NAS que comparten clientes.
+fijos de `clients.conf` (`localhost`, `mikrotik-lab`) no se comparan. Se abre por router con
+`permitir_otros_nas` (`PUT /routers/:id`) en redes con varios NAS que comparten clientes.
+
+`RADIUS_NAS_MODO`: `rechazar` hace lo de arriba; `registrar` (por defecto, sin la variable) no rechaza y
+solo encola el job `nas_distinto` con `modo: registrar`. `instalar.sh` pone `rechazar` en las instalaciones
+nuevas y `argosisp actualizar` deja `registrar` en las anteriores, para no cortar a clientes cuyo router en
+Argos no coincide con el NAS por el que entran (datos migrados, routers unidos, concentradores redundantes).
+Se pasa a `rechazar` cuando `GET /api/v1/red/nas-distintos?dias=7` queda vacío.
 
 ## Redis con contraseña (`REDIS_PASSWORD`, INF-9)
 

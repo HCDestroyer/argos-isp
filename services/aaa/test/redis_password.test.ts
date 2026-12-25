@@ -89,6 +89,7 @@ describe('INF-9: aaa contra un Redis con requirepass', { skip: sinRedisServer ? 
             servicio_id: 1,
             router_id: 1,
             evento_en: new Date().toISOString(),
+            modo: 'rechazar',
         })
         assert.equal(await conClave.cola.count(), 1)
         await conClave.cerrar()

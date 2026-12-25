@@ -62,6 +62,8 @@ x-api-env: &api-env
   REDIS_PORT: '6379'
   # requirepass de Redis (INF-9): lo generan instalar.sh y `argosisp actualizar`. Vacía = sin contraseña
   REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  # RADIUS-9: registrar (solo audit.red) o rechazar; la misma en aaa. Sin la variable: registrar
+  RADIUS_NAS_MODO: ${RADIUS_NAS_MODO:-registrar}
   # Correo y Telegram se configuran en el panel (Configuración → Notificaciones). Estas variables
   # solo siembran la configuración global la primera vez (infra/.env.example, "Notificaciones").
   SMTP_HOST: ${SMTP_HOST:-}
@@ -562,6 +564,9 @@ services:
       # Bearer que FreeRADIUS manda a /aaa/* (A2, services/aaa/src/autenticacion.ts); la misma variable en
       # freeradius. Vacío = aaa sin credencial (lo generan instalar.sh y `argosisp actualizar`)
       AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
+      # RADIUS-9 (services/aaa/src/nas.ts): registrar = otro NAS solo queda en audit.red; rechazar = Access-Reject.
+      # instalar.sh pone rechazar; `argosisp actualizar` deja registrar en las instalaciones que ya existían
+      RADIUS_NAS_MODO: ${RADIUS_NAS_MODO:-registrar}
       AAA_PPP_KEY: ${AAA_PPP_KEY}
       AAA_SUSPENDIDO_RATE_LIMIT: ${AAA_SUSPENDIDO_RATE_LIMIT:-2M/2M}
       AAA_SUSPENDIDO_GRUPO: ${AAA_SUSPENDIDO_GRUPO:-suspendido}

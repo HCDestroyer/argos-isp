@@ -1071,6 +1071,36 @@ export const ResumenSesionesRouter = definirEsquema(
     }),
 )
 
+/** `GET /red/nas-distintos` (RADIUS-9): quién quedaría afuera con `RADIUS_NAS_MODO=rechazar`. */
+export const NasDistintos = definirEsquema(
+    'NasDistintos',
+    objeto({
+        modo: {
+            ...enumerado(['registrar', 'rechazar']),
+            description:
+                'RADIUS_NAS_MODO vigente: registrar (solo deja constancia, no rechaza) o rechazar (Access-Reject y ' +
+                'accounting ignorado)',
+        },
+        dias: entero,
+        desde: instante,
+        servicios: { ...entero, description: 'Servicios distintos con nas_distinto en la ventana' },
+        data: lista(
+            objeto({
+                router_id: { ...id, description: 'Router actual del servicio (el que habría que revisar)' },
+                router_nombre: texto,
+                permitir_otros_nas: booleano,
+                servicios: {
+                    ...entero,
+                    description: 'Servicios distintos de este router pedidos por otro NAS',
+                },
+                eventos: { ...entero, description: 'Filas de audit.red (Access-Request y Start)' },
+                nas: lista(objeto({ router_id: id, router_nombre: nulable(texto) })),
+                ultimo: instante,
+            }),
+        ),
+    }),
+)
+
 /**
  * Fila de `audit.red` (`GET /red/eventos`): un CoA, un Disconnect-Request o una escritura en
  * RouterOS, con la respuesta del equipo. Las credenciales salen como `***`.

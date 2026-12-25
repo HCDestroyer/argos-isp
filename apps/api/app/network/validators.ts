@@ -924,6 +924,15 @@ export const listarEventosRedValidator = vine.compile(
     }),
 )
 
+/** `GET /red/nas-distintos` (RADIUS-9): ventana en días (1 a 90, por defecto 7). */
+export const nasDistintosValidator = vine.compile(
+    vine.object({
+        dias: vine.number().withoutDecimals().min(1).max(90).optional().meta({
+            description: 'Días hacia atrás desde ahora (1 a 90; por defecto 7)',
+        }),
+    }),
+)
+
 export const desconectarSesionValidator = conMensajes(
     vine.compile(vine.object({ motivo: vine.string().trim().minLength(3).maxLength(500) })),
     {

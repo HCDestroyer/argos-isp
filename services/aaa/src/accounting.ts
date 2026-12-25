@@ -83,6 +83,8 @@ export interface RechazoNas {
     router_id: number
     evento_en: string
     request_id?: string
+    /** `RADIUS_NAS_MODO` al decidir: `rechazar` (hubo Access-Reject) o `registrar` (solo constancia) */
+    modo: 'registrar' | 'rechazar'
 }
 
 export const NOMBRE_JOB_NAS_DISTINTO = 'nas_distinto'

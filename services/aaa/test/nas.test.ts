@@ -9,7 +9,8 @@ import {
 } from '../src/accounting.ts'
 import { crearApp } from '../src/app.ts'
 import type { ResolutorServicios } from '../src/fuentes.ts'
-import { nasPermitido, routerDelNas } from '../src/nas.ts'
+import { leerModoNas, nasPermitido, routerDelNas } from '../src/nas.ts'
+import { leerConfig } from '../src/config.ts'
 import type { ServicioAaa } from '../src/servicio.ts'
 import { parsearRegistro } from '../src/servicio.ts'
 import { CLAVE, cuerpoRest, PERFIL, servicio } from './ayudas.ts'
@@ -20,7 +21,7 @@ import { CLAVE, cuerpoRest, PERFIL, servicio } from './ayudas.ts'
  * (`X-Argos-Nas: router-<id>`), no el `NAS-IP-Address` del paquete.
  */
 
-function app(parcial: Partial<ServicioAaa> = {}) {
+function app(parcial: Partial<ServicioAaa> = {}, nasModo: 'registrar' | 'rechazar' = 'rechazar') {
     const rechazos: RechazoNas[] = []
     const encolados: RegistroAccounting[] = []
     const cola: ColaAccounting = {
@@ -37,7 +38,14 @@ function app(parcial: Partial<ServicioAaa> = {}) {
             origen: 'redis' as const,
         }),
     } as unknown as ResolutorServicios
-    const instancia = crearApp({ resolutor, claveSecretos: CLAVE, perfil: PERFIL, logLevel: 'silent', cola })
+    const instancia = crearApp({
+        resolutor,
+        claveSecretos: CLAVE,
+        perfil: PERFIL,
+        logLevel: 'silent',
+        cola,
+        nasModo,
+    })
     return { app: instancia, rechazos, encolados }
 }
 
@@ -64,6 +72,39 @@ describe('RADIUS-9: authorize solo desde el router del servicio', () => {
         assert.equal(rechazos[0]!.servicio_id, 7)
         assert.equal(rechazos[0]!.user_ppp, 'cliente7')
         assert.equal(rechazos[0]!.nas_ip, '192.0.2.3')
+        assert.equal(rechazos[0]!.modo, 'rechazar')
+        await a.close()
+    })
+
+    it('modo registrar: otro router sigue autorizando (200) y solo queda constancia con modo registrar', async () => {
+        const { app: a, rechazos } = app({}, 'registrar')
+        const res = await autorizar(a, 'router-9')
+        assert.equal(res.statusCode, 200)
+        assert.equal(res.json()['control:Cleartext-Password'], 'clave-ppp')
+        await new Promise((r) => setImmediate(r))
+        assert.equal(rechazos.length, 1)
+        assert.equal(rechazos[0]!.modo, 'registrar')
+        await a.close()
+    })
+
+    it('modo registrar con permitir_otros_nas o desde su router: ni constancia', async () => {
+        for (const [parcial, nas] of [
+            [{ permitir_otros_nas: true }, 'router-9'],
+            [{}, 'router-3'],
+        ] as const) {
+            const { app: a, rechazos } = app(parcial, 'registrar')
+            assert.equal((await autorizar(a, nas)).statusCode, 200)
+            assert.equal(rechazos.length, 0)
+            await a.close()
+        }
+    })
+
+    it('sin nasModo en las dependencias, el valor por defecto es registrar (nunca corta)', async () => {
+        const resolutor = {
+            resolver: async (u: string) => ({ registro: servicio({ user_ppp: u, router_id: 3 }), origen: 'redis' as const }),
+        } as unknown as ResolutorServicios
+        const a = crearApp({ resolutor, claveSecretos: CLAVE, perfil: PERFIL, logLevel: 'silent' })
+        assert.equal((await autorizar(a, 'router-9')).statusCode, 200)
         await a.close()
     })
 
@@ -106,7 +147,14 @@ describe('RADIUS-9: authorize solo desde el router del servicio', () => {
                 origen: 'redis' as const,
             }),
         } as unknown as ResolutorServicios
-        const a = crearApp({ resolutor, claveSecretos: CLAVE, perfil: PERFIL, logLevel: 'silent', cola })
+        const a = crearApp({
+            resolutor,
+            claveSecretos: CLAVE,
+            perfil: PERFIL,
+            logLevel: 'silent',
+            cola,
+            nasModo: 'rechazar',
+        })
         const res = await autorizar(a, 'router-4')
         assert.equal(res.statusCode, 401)
         await a.close()
@@ -146,6 +194,15 @@ describe('RADIUS-9: piezas', () => {
         }
     })
 
+    it('RADIUS_NAS_MODO: vacío o ausente = registrar; otro valor no arranca', () => {
+        assert.equal(leerModoNas(undefined), 'registrar')
+        assert.equal(leerModoNas(''), 'registrar')
+        assert.equal(leerModoNas('rechazar'), 'rechazar')
+        assert.throws(() => leerModoNas('si'))
+        assert.equal(leerConfig({}).nasModo, 'registrar')
+        assert.equal(leerConfig({ RADIUS_NAS_MODO: 'rechazar' }).nasModo, 'rechazar')
+    })
+
     it('nasPermitido', () => {
         assert.equal(nasPermitido(null, { router_id: 1, permitir_otros_nas: false }), true)
         assert.equal(nasPermitido(1, { router_id: 1, permitir_otros_nas: false }), true)
@@ -159,6 +216,11 @@ describe('RADIUS-9: piezas', () => {
         const r = parsearRegistro(viejo) as ServicioAaa
         assert.equal(r.permitir_otros_nas, false)
         assert.equal((parsearRegistro({ ...viejo, permitir_otros_nas: true }) as ServicioAaa).permitir_otros_nas, true)
+    })
+
+    it('index.ts pasa RADIUS_NAS_MODO a la app', async () => {
+        const fuente = await readFile(new URL('../src/index.ts', import.meta.url), 'utf8')
+        assert.match(fuente, /nasModo: config\.nasModo/)
     })
 
     it('el jobId deduplica por NAS, usuario y ventana de 10 min, sin «:»', () => {

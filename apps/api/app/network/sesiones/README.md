@@ -24,9 +24,12 @@ Payload de ambos eventos: `servicio_id` (null si el `user_ppp` no existe), `nas_
 
 El job trae `nas_router_id` (el cliente RADIUS que FreeRADIUS aceptó, `contratos/accounting.md`). Antes de
 tocar nada, Start, Interim, Stop y Accounting-On/Off comprueban con `nasAjeno` que la `nas_ip` del paquete
-no sea la de otro router (`nas_ip_ajena`) y que el servicio del `user_ppp` sea de ese router o tenga
-`permitir_otros_nas` (`nas_distinto`); si no, el paquete se ignora (`efecto: ignorada`, sin sesión, sin
-eventos, sin contacto del router). El Start y el Accounting-On/Off ignorados dejan una fila `tipo = radius`
+no sea la de otro router (`nas_ip_ajena`: se ignora siempre) y que el servicio del `user_ppp` sea de ese
+router o tenga `permitir_otros_nas` (`nas_distinto`: se ignora solo con `RADIUS_NAS_MODO=rechazar`; con
+`registrar`, el valor por defecto, se procesa igual y solo queda la fila). Ignorar = `efecto: ignorada`,
+sin sesión, sin eventos, sin contacto del router. Diagnóstico para decidir el paso a `rechazar`:
+`GET /red/nas-distintos?dias=7` (`nas_distintos.ts`, permiso `routers.ver`), servicios distintos con
+`nas_distinto` por router actual del servicio. El Start y el Accounting-On/Off ignorados dejan una fila `tipo = radius`
 en `audit.red` (`router_id` = el NAS, `servicio_id` = el servicio ajeno, `empresa_id`). El job
 `nas_distinto` (Access-Reject de `aaa`) lo registra `sesiones.registrar_nas_distinto`, que audita solo los
 errores. Sin `nas_router_id` (clientes fijos de `clients.conf`, jobs viejos) todo sigue como antes.

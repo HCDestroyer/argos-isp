@@ -197,37 +197,62 @@ de RADIUS-2). Además, poniendo en `NAS-IP-Address` la IP de otro router, podía
 con un `Accounting-On`. `aaa` no comparaba el NAS con el router del servicio y el worker ligaba la sesión
 por `user_ppp` y el router por `NAS-IP-Address`.
 
-**Decisión** (pedido del PM del 25 dic, «sigue las recomendaciones»): encendido por defecto; se abre por
-router con `network.routers.permitir_otros_nas` (bool, false) para redes con varios NAS que comparten
-clientes. La bandera va en el router **del servicio** («sus clientes pueden entrar por otros NAS»).
+**Decisión** (pedido del PM del 25 dic, «sigue las recomendaciones», con la salvaguarda pedida por el
+líder): se controla por router con `network.routers.permitir_otros_nas` (bool, false) para redes con varios
+NAS que comparten clientes; la bandera va en el router **del servicio** («sus clientes pueden entrar por
+otros NAS»). Y un modo global `RADIUS_NAS_MODO` (variable de entorno, la misma en `aaa` y en la API):
+
+- `registrar`: no rechaza ni ignora; deja la fila en `audit.red` con `modo: registrar` para ver quién
+  quedaría afuera. Es lo que deja `argosisp levantar`/`actualizar` en una instalación anterior que no tiene la
+  variable, y el valor si falta: encender el rechazo de golpe cortaría a clientes reales cuyo router en
+  Argos no coincide con el NAS por el que entran (datos migrados, routers unidos, concentradores
+  redundantes).
+- `rechazar`: Access-Reject y accounting ignorado. Lo escribe `instalar.sh` en las instalaciones nuevas.
+- Diagnóstico para decidir el paso: `GET /api/v1/red/nas-distintos?dias=7` (permiso `routers.ver`,
+  filtrado por empresa y alcance): servicios distintos con `nas_distinto` por router actual del servicio,
+  con los NAS por los que entraron. Se pasa a `rechazar` cuando queda vacío, o tras corregir el router de
+  esos servicios o encender `permitir_otros_nas`.
+- `nas_ip_ajena` (el paquete trae la `nas_ip` de otro router registrado) se ignora **en los dos modos**,
+  y no solo en Accounting-On/Off sino también en Start, Interim y Stop: la sesión se identifica por
+  `(nas_ip, acct_session_id)`, así que un Stop con la `nas_ip` de otro cierra o pisa sesiones ajenas igual
+  que un Accounting-On. Ignorar accounting no corta a ningún cliente (la autorización no depende de él), y
+  un NAS que reportara la `nas_ip` de otro router ya dejaba las sesiones mal ligadas (el CoA iba al router
+  equivocado), así que no se pierde nada que funcionara.
 
 **Arreglo.**
 
 - Identidad del NAS: FreeRADIUS manda `X-Argos-Nas: %{client:shortname}` en las tres llamadas
   (`sites-enabled/default`). Es el bloque `client router-<id>` de `clients.d` que aceptó el paquete por la
   IP de origen y el secret; no se usa `NAS-IP-Address`, que el NAS escribe y puede falsificar.
-- `aaa` (`src/nas.ts`, `app.ts`): si el registro es de otro router y no trae `permitir_otros_nas`,
-  Access-Reject (401) con `motivo: nas_distinto` en el log y job `nas_distinto` a la cola de accounting
-  (deduplicado por NAS, usuario y 10 min). El registro de Redis lleva `permitir_otros_nas`
+- `aaa` (`src/nas.ts`, `app.ts`): si el registro es de otro router y no trae `permitir_otros_nas`, job
+  `nas_distinto` a la cola de accounting (deduplicado por NAS, usuario y 10 min) y, con
+  `RADIUS_NAS_MODO=rechazar`, Access-Reject (401) con `motivo: nas_distinto` en el log. El registro de Redis lleva `permitir_otros_nas`
   (`app/core/aaa.ts`); `EditarRouter` reescribe los registros del router al cambiarlo (sin TTL).
-- Worker (`app/network/sesiones/nas.ts`): con `nas_router_id` en el job, ignora el paquete si el servicio
-  es de otro router sin la bandera (`nas_distinto`) o si la `nas_ip` es de otro router (`nas_ip_ajena`,
-  también Accounting-On/Off). Ni sesión, ni eventos, ni contacto del router.
+- Worker (`app/network/sesiones/nas.ts`): con `nas_router_id` en el job, ignora el paquete si la `nas_ip`
+  es de otro router (`nas_ip_ajena`, siempre) o, en modo `rechazar`, si el servicio es de otro router sin la
+  bandera (`nas_distinto`). Ni sesión, ni eventos, ni contacto del router. En modo `registrar` lo procesa.
 - `audit.red` tipo `radius` (nuevo): el Access-Reject (por el job, `sesiones.registrar_nas_distinto`,
   vuelto a comprobar en Postgres), el Start ignorado y el Accounting-On/Off ignorado, con `router_id` = el
   NAS, `servicio_id`, `empresa_id` y el motivo. `GET /red/eventos?tipo=radius`.
 - Clientes fijos de `clients.conf` (`localhost`, `mikrotik-lab`) y jobs sin `nas_router_id`: sin cambios.
 
-**Pruebas.** `services/aaa/test/nas.test.ts` (Reject y job desde otro router, Accept desde el suyo o con
+**Pruebas.** `services/aaa/test/nas.test.ts` (modo `rechazar`: Reject y job desde otro router; modo
+`registrar`: 200 y job con `modo: registrar`; sin modo = `registrar`; `RADIUS_NAS_MODO` inválido no arranca; Accept desde el suyo o con
 la bandera, clientes fijos, fallo al encolar, `nas_router_id` en el accounting, registro viejo = false,
 jobId, la cabecera antes de cada `rest`); `freeradius.test.ts` (la cabecera llega expandida con FreeRADIUS
 real, en CI con Docker); `apps/api/tests/network/seguridad_red_2.spec.ts` (Start/Interim/Stop ignorados
 con su fila, propio y sin cabecera abren, la bandera abre, Accounting-On con `nas_ip` ajena no cierra,
-job `nas_distinto` comprobado en Postgres, `PUT /routers/:id` reescribe Redis, alta con la bandera).
+job `nas_distinto` comprobado en Postgres, `PUT /routers/:id` reescribe Redis, alta con la bandera; en
+modo `registrar` Start/Interim/Stop se procesan con su fila, `nas_ip_ajena` se sigue ignorando, sin la
+variable = `registrar`; diagnóstico `GET /red/nas-distintos` con ventana, empresa, permiso y validación);
+`infra/produccion/tokens.test.mjs` (`actualizar` deja `registrar` si falta y no toca una fijada,
+`instalar.sh` escribe `rechazar`, los compose pasan la variable a `aaa` y a la API).
 
-**Visible para el usuario.** Un cliente que hoy se conecta por un router distinto al de su servicio queda
-rechazado hasta que se le cambia el router en el servicio o se enciende «Permitir clientes de otros NAS»
-en el router de su servicio. El rechazo se ve en «Eventos de red» del router que preguntó.
+**Visible para el usuario.** Al actualizar, nada (modo `registrar`): los casos solo aparecen en «Eventos
+de red» del router que preguntó y en `GET /red/nas-distintos`. En una instalación nueva, o al pasar a
+`rechazar`, un cliente que se conecta por un router distinto al de su servicio queda rechazado hasta que se
+le cambia el router en el servicio o se enciende «Permitir clientes de otros NAS» en el router de su
+servicio.
 
 ### INF-9 · Redis con contraseña (baja, corregido en la segunda ronda; coordinado con infra)
 

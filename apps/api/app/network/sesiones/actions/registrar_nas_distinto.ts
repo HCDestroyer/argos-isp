@@ -7,8 +7,8 @@ export interface ResultadoNasDistinto {
 }
 
 /**
- * RADIUS-9 (auditoría de seguridad dic-2026): `aaa` respondió Access-Reject porque el NAS no es el router
- * del servicio (`nas_distinto`). Lo vuelve a comprobar contra Postgres (el registro de Redis pudo quedar
+ * RADIUS-9 (auditoría de seguridad dic-2026): el NAS no es el router del servicio (`nas_distinto`) y
+ * `aaa` respondió Access-Reject (modo `rechazar`) o siguió como siempre y solo avisa (modo `registrar`). Lo vuelve a comprobar contra Postgres (el registro de Redis pudo quedar
  * atrás) y deja la fila en `audit.red` (tipo `radius`), que se ve en `GET /red/eventos`.
  *
  * Sin fila en `audit.acciones` en el éxito (`auditarExito`): la fila de `audit.red` es el registro, y un
@@ -35,6 +35,7 @@ export default class RegistrarNasDistinto extends DomainAction<RechazoNas, Resul
             user_ppp: r.user_ppp,
             nas_ip: r.nas_ip,
             request_id: t.ctx.requestId,
+            modo: r.modo,
         })
         return { registrado: true }
     }

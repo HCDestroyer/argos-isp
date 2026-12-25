@@ -43,6 +43,8 @@ export interface RechazoNas {
     user_ppp: string
     nas_ip: string | null
     nas_router_id: number
+    /** `RADIUS_NAS_MODO` de `aaa` al decidir: `rechazar` (Access-Reject) o `registrar`; jobs viejos = rechazar */
+    modo: 'registrar' | 'rechazar'
 }
 
 export class RegistroInvalido extends Error {}
@@ -139,5 +141,10 @@ export function parsearRechazoNas(dato: unknown): RechazoNas {
     const nasIp = opcional(o, 'nas_ip', (v) => isIP(v) !== 0)
     const nasRouterId = idRouter(o.nas_router_id)
     if (nasRouterId === null) throw new RegistroInvalido('nas_router_id inválido')
-    return { user_ppp: texto(o, 'user_ppp'), nas_ip: nasIp, nas_router_id: nasRouterId }
+    return {
+        user_ppp: texto(o, 'user_ppp'),
+        nas_ip: nasIp,
+        nas_router_id: nasRouterId,
+        modo: o.modo === 'registrar' ? 'registrar' : 'rechazar',
+    }
 }

@@ -15,6 +15,18 @@ import { procesarAccounting, procesarJob } from '#network/sesiones/cola'
 import { conexionDeRouter, RouterDestinoProhibido, RouterSinCredenciales } from '#network/routeros/router'
 import { fijarEsperaReintentos, llamar } from '#integraciones/equipos/http'
 import { cifrar } from '#shared/cifrado'
+import { nasDistintos } from '#network/sesiones/nas_distintos'
+
+/** `RADIUS_NAS_MODO` del grupo; se restaura al terminar cada prueba. */
+function conModoNas(modo: 'registrar' | 'rechazar' | undefined) {
+    const previo = process.env.RADIUS_NAS_MODO
+    if (modo === undefined) delete process.env.RADIUS_NAS_MODO
+    else process.env.RADIUS_NAS_MODO = modo
+    return () => {
+        if (previo === undefined) delete process.env.RADIUS_NAS_MODO
+        else process.env.RADIUS_NAS_MODO = previo
+    }
+}
 
 /**
  * Auditoría de seguridad dic-2026, segunda ronda (`docs/seguridad/auditoria-2026-12/radius.md`):
@@ -78,7 +90,8 @@ async function filasRadius(servicioOUsuario: { servicioId?: number; userPpp: str
     }>
 }
 
-test.group('network · seguridad · RADIUS-9 accounting solo del NAS del servicio', (group) => {
+test.group('network · seguridad · RADIUS-9 accounting solo del NAS del servicio (modo rechazar)', (group) => {
+    group.each.setup(() => conModoNas('rechazar'))
     group.each.teardown(() => soloEmpresaPrincipal())
 
     test('Start desde otro NAS registrado: se ignora (sin sesión) y queda en audit.red', async ({
@@ -199,6 +212,170 @@ test.group('network · seguridad · RADIUS-9 accounting solo del NAS del servici
         await assert.rejects(() =>
             procesarJob({ id: 'x', name: 'nas_distinto', attemptsMade: 0, data: { user_ppp: 'u' } }),
         )
+    })
+})
+
+test.group('network · seguridad · RADIUS-9 modo registrar (instalaciones existentes)', (group) => {
+    group.each.setup(() => conModoNas('registrar'))
+    group.each.teardown(() => soloEmpresaPrincipal())
+
+    test('Start, Interim y Stop de otro NAS se procesan igual; el Start deja la fila con modo registrar', async ({
+        assert,
+    }) => {
+        const e = await escenarioNas()
+        const r = acct({ nas_ip: e.nasB, user_ppp: e.userPpp, nas_router_id: e.routerB })
+        const inicio = (await procesarAccounting(r, unico('req'))) as { efecto: string }
+        assert.equal(inicio.efecto, 'abierta')
+        const filas = await filasRadius(e)
+        assert.lengthOf(filas, 1)
+        assert.equal(filas[0]!.respuesta.motivo, 'nas_distinto')
+        assert.equal(filas[0]!.respuesta.modo, 'registrar')
+        assert.equal(filas[0]!.respuesta.resultado, 'registrado')
+        const interim = (await procesarAccounting(
+            { ...r, tipo: 'Interim-Update', bytes_in: '10' },
+            unico('req'),
+        )) as { efecto: string }
+        assert.notEqual(interim.efecto, 'ignorada')
+        const fin = (await procesarAccounting({ ...r, tipo: 'Stop' }, unico('req'))) as { efecto: string }
+        assert.equal(fin.efecto, 'cerrada')
+        assert.lengthOf(await filasRadius(e), 1)
+    })
+
+    test('nas_ip ajena se ignora también en modo registrar (Accounting-On y Stop falsificados)', async ({
+        assert,
+    }) => {
+        const e = await escenarioNas()
+        const propio = acct({ nas_ip: e.nasA, user_ppp: e.userPpp, nas_router_id: e.routerA })
+        await procesarAccounting(propio, unico('req'))
+        const on = (await procesarAccounting(
+            acct({
+                tipo: 'Accounting-On',
+                nas_ip: e.nasA,
+                user_ppp: '',
+                acct_session_id: '',
+                nas_router_id: e.routerB,
+            }),
+            unico('req'),
+        )) as { cerradas: number[]; ignorado?: string }
+        assert.deepEqual(on.cerradas, [])
+        const stop = (await procesarAccounting(
+            { ...propio, tipo: 'Stop', nas_router_id: e.routerB },
+            unico('req'),
+        )) as { efecto: string }
+        assert.equal(stop.efecto, 'ignorada')
+        assert.lengthOf(await db.from('network.sesiones').where('user_ppp', e.userPpp).whereNull('fin'), 1)
+        const fila = await db
+            .from('audit.red')
+            .where({ tipo: 'radius', router_id: e.routerB })
+            .whereRaw(`respuesta->>'motivo' = 'nas_ip_ajena'`)
+            .first()
+        assert.equal(fila.respuesta.resultado, 'ignorado')
+        assert.equal(fila.respuesta.modo, 'registrar')
+    })
+
+    test('sin RADIUS_NAS_MODO el modo es registrar (nunca corta al actualizar)', async ({ assert }) => {
+        const restaurar = conModoNas(undefined)
+        try {
+            const e = await escenarioNas()
+            const r = (await procesarAccounting(
+                acct({ nas_ip: e.nasB, user_ppp: e.userPpp, nas_router_id: e.routerB }),
+                unico('req'),
+            )) as { efecto: string }
+            assert.equal(r.efecto, 'abierta')
+        } finally {
+            restaurar()
+        }
+    })
+
+    test('job nas_distinto de un aaa en modo registrar: la fila dice registrado y modo registrar', async ({
+        assert,
+    }) => {
+        const e = await escenarioNas()
+        await procesarJob({
+            id: 'nas_distinto-registrar',
+            name: 'nas_distinto',
+            attemptsMade: 0,
+            data: {
+                tipo: 'nas_distinto',
+                user_ppp: e.userPpp,
+                nas_ip: e.nasB,
+                nas_router_id: e.routerB,
+                servicio_id: e.servicioId,
+                router_id: e.routerA,
+                evento_en: new Date().toISOString(),
+                modo: 'registrar',
+            },
+        })
+        const [fila] = await filasRadius(e)
+        assert.equal(fila!.respuesta.resultado, 'registrado')
+        assert.equal(fila!.respuesta.modo, 'registrar')
+        assert.equal(fila!.comando.operacion, 'access-request')
+    })
+})
+
+test.group('network · seguridad · RADIUS-9 diagnóstico GET /red/nas-distintos', (group) => {
+    group.each.setup(() => conModoNas('registrar'))
+    group.each.teardown(() => soloEmpresaPrincipal())
+
+    test('servicios distintos por router en la ventana, con los NAS; empresa y permiso', async ({
+        client,
+        assert,
+    }) => {
+        const e = await escenarioNas()
+        const otroUsuario = unico('ppp')
+        const otroServicio = await crearServicioFila({
+            cliente_id: await crearClienteFila(),
+            router_id: e.routerA,
+            user_ppp: otroUsuario,
+            empresa_id: 1,
+        })
+        // dos Start del mismo servicio y uno de otro, todos por el NAS B
+        for (const usuario of [e.userPpp, e.userPpp, otroUsuario]) {
+            await procesarAccounting(
+                acct({ nas_ip: e.nasB, user_ppp: usuario, nas_router_id: e.routerB }),
+                unico('r'),
+            )
+        }
+        // un servicio de otra empresa en el mismo router: el usuario de la empresa 1 no lo ve
+        const otra = await crearEmpresaFila()
+        const ajenoUsuario = unico('ppp')
+        await crearServicioFila({
+            cliente_id: await crearClienteFila(),
+            router_id: e.routerA,
+            user_ppp: ajenoUsuario,
+            empresa_id: otra,
+        })
+        await procesarAccounting(
+            acct({ nas_ip: e.nasB, user_ppp: ajenoUsuario, nas_router_id: e.routerB }),
+            unico('r'),
+        )
+
+        const { token } = await usuarioDeEmpresa1(['admin'])
+        const r = await estado(client.get('/api/v1/red/nas-distintos?dias=7').bearerToken(token), 200)
+        assert.equal(r.body().modo, 'registrar')
+        assert.equal(r.body().dias, 7)
+        const fila = (r.body().data as Array<Record<string, unknown>>).find((f) => f.router_id === e.routerA)!
+        assert.equal(fila.servicios, 2)
+        assert.equal(fila.eventos, 3)
+        assert.isFalse(fila.permitir_otros_nas)
+        assert.deepEqual(
+            (fila.nas as Array<{ router_id: number }>).map((n) => n.router_id),
+            [e.routerB],
+        )
+        void otroServicio
+
+        // con alcance global se cuenta también el de la otra empresa
+        const global = await nasDistintos(7, undefined, null)
+        assert.equal(global.data.find((f) => f.router_id === e.routerA)!.servicios, 3)
+        // fuera de la ventana no cuenta
+        const futuro = await nasDistintos(1, undefined, null, new Date(Date.now() + 3 * 24 * 3600 * 1000))
+        assert.isUndefined(futuro.data.find((f) => f.router_id === e.routerA))
+
+        // permiso routers.ver y validación de dias
+        const sinPermiso = await usuarioConRoles([])
+        await estado(client.get('/api/v1/red/nas-distintos').bearerToken(sinPermiso.token), 403)
+        await estado(client.get('/api/v1/red/nas-distintos?dias=0').bearerToken(token), 422)
+        await estado(client.get('/api/v1/red/nas-distintos?dias=91').bearerToken(token), 422)
     })
 })
 

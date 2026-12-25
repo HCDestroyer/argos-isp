@@ -22,7 +22,8 @@ export default class CerrarSesionesNas extends DomainAction<RegistroAccounting, 
     readonly nombre = 'sesiones.cerrar_nas'
 
     protected async handle(r: RegistroAccounting, t: Transaccion): Promise<ResultadoCerrarNas> {
-        // RADIUS-9: un NAS registrado que mande Accounting-On con la nas_ip de otro cerraría sus sesiones.
+        // RADIUS-9: un NAS registrado que mande Accounting-On con la nas_ip de otro cerraría sus sesiones. Se
+        // ignora en los dos modos de `RADIUS_NAS_MODO` (`nasAjeno` aquí solo puede dar `nas_ip_ajena`).
         const ajeno = await nasAjeno(t.trx, r)
         if (ajeno) {
             await registrarNasAjeno(t.trx, ajeno, {

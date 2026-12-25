@@ -467,6 +467,8 @@ AAA_REST_TOKEN=$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | 
 RADIUS_LOCAL_SECRET=$(aleatorio 32)
 # requirepass de Redis (api, workers, aaa, coa y el agente WireGuard la usan)
 REDIS_PASSWORD=$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+# RADIUS-9: un NAS solo autoriza a los clientes de sus propios servicios (instalación nueva: rechazar)
+RADIUS_NAS_MODO=rechazar
 METRICS_TOKEN=$(aleatorio 40)
 TELEGRAM_WEBHOOK_SECRET=$(aleatorio 48)
 

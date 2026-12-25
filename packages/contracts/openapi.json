@@ -103409,6 +103409,81 @@
         "x-implementado": true
       }
     },
+    "/api/v1/red/nas-distintos": {
+      "get": {
+        "operationId": "redNasDistintos",
+        "summary": "RADIUS-9: servicios pedidos por un NAS que no es su router, por router",
+        "description": "Cuántos servicios distintos tuvieron `nas_distinto` (`audit.red`, tipo `radius`) en los últimos `dias`, agrupados por el router actual del servicio, con los NAS por los que entraron. Con `modo: registrar` es la lista de quién quedaría afuera al pasar `RADIUS_NAS_MODO` a `rechazar`: se corrige el router de esos servicios o se enciende `permitir_otros_nas`. Filtrado por empresa y alcance.",
+        "tags": [
+          "red"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dias",
+            "in": "query",
+            "required": false,
+            "description": "Días hacia atrás desde ahora (1 a 90; por defecto 7)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen por router",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NasDistintos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso routers.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "routers.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/redes-ipv4/{id}": {
       "get": {
         "operationId": "redesIpv4Ver",
@@ -171099,6 +171174,99 @@
           "monto": {
             "$ref": "#/components/schemas/Dinero",
             "description": "debe − haber en la cuenta"
+          }
+        }
+      },
+      "NasDistintos": {
+        "type": "object",
+        "required": [
+          "modo",
+          "dias",
+          "desde",
+          "servicios",
+          "data"
+        ],
+        "properties": {
+          "modo": {
+            "type": "string",
+            "enum": [
+              "registrar",
+              "rechazar"
+            ],
+            "description": "RADIUS_NAS_MODO vigente: registrar (solo deja constancia, no rechaza) o rechazar (Access-Reject y accounting ignorado)"
+          },
+          "dias": {
+            "type": "integer"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "servicios": {
+            "type": "integer",
+            "description": "Servicios distintos con nas_distinto en la ventana"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "router_id",
+                "router_nombre",
+                "permitir_otros_nas",
+                "servicios",
+                "eventos",
+                "nas",
+                "ultimo"
+              ],
+              "properties": {
+                "router_id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Router actual del servicio (el que habría que revisar)"
+                },
+                "router_nombre": {
+                  "type": "string"
+                },
+                "permitir_otros_nas": {
+                  "type": "boolean"
+                },
+                "servicios": {
+                  "type": "integer",
+                  "description": "Servicios distintos de este router pedidos por otro NAS"
+                },
+                "eventos": {
+                  "type": "integer",
+                  "description": "Filas de audit.red (Access-Request y Start)"
+                },
+                "nas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "router_id",
+                      "router_nombre"
+                    ],
+                    "properties": {
+                      "router_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "router_nombre": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "ultimo": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },

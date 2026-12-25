@@ -14238,6 +14238,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/red/nas-distintos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RADIUS-9: servicios pedidos por un NAS que no es su router, por router
+         * @description Cuántos servicios distintos tuvieron `nas_distinto` (`audit.red`, tipo `radius`) en los últimos `dias`, agrupados por el router actual del servicio, con los NAS por los que entraron. Con `modo: registrar` es la lista de quién quedaría afuera al pasar `RADIUS_NAS_MODO` a `rechazar`: se corrige el router de esos servicios o se enciende `permitir_otros_nas`. Filtrado por empresa y alcance.
+         */
+        get: operations["redNasDistintos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/redes-ipv4/{id}": {
         parameters: {
             query?: never;
@@ -27843,6 +27863,34 @@ export interface components {
             descripcion: string;
             /** @description debe − haber en la cuenta */
             monto: components["schemas"]["Dinero"];
+        };
+        NasDistintos: {
+            /**
+             * @description RADIUS_NAS_MODO vigente: registrar (solo deja constancia, no rechaza) o rechazar (Access-Reject y accounting ignorado)
+             * @enum {string}
+             */
+            modo: "registrar" | "rechazar";
+            dias: number;
+            /** Format: date-time */
+            desde: string;
+            /** @description Servicios distintos con nas_distinto en la ventana */
+            servicios: number;
+            data: {
+                /** @description Router actual del servicio (el que habría que revisar) */
+                router_id: number;
+                router_nombre: string;
+                permitir_otros_nas: boolean;
+                /** @description Servicios distintos de este router pedidos por otro NAS */
+                servicios: number;
+                /** @description Filas de audit.red (Access-Request y Start) */
+                eventos: number;
+                nas: {
+                    router_id: number;
+                    router_nombre: string | null;
+                }[];
+                /** Format: date-time */
+                ultimo: string;
+            }[];
         };
         NitVerificado: {
             cliente_id: number;
@@ -92294,6 +92342,56 @@ export interface operations {
                 };
             };
             /** @description Sin el permiso red.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    redNasDistintos: {
+        parameters: {
+            query?: {
+                /** @description Días hacia atrás desde ahora (1 a 90; por defecto 7) */
+                dias?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumen por router */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NasDistintos"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso routers.ver */
             403: {
                 headers: {
                     [name: string]: unknown;

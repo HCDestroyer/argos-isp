@@ -49,6 +49,7 @@ test('levantar y actualizar llaman a las tres funciones', () => {
         assert.match(cuerpo, /\n\s+fijar_token_aaa\n/, `${cmd} sin fijar_token_aaa`)
         assert.match(cuerpo, /\n\s+fijar_token_interno\n/, `${cmd} sin fijar_token_interno`)
         assert.match(cuerpo, /\n\s+fijar_redis_password\n/, `${cmd} sin fijar_redis_password`)
+        assert.match(cuerpo, /\n\s+fijar_radius_nas_modo\n/, `${cmd} sin fijar_radius_nas_modo`)
     }
 })
 
@@ -84,4 +85,23 @@ test('el agente WireGuard pasa la contraseña a redis-cli por REDISCLI_AUTH', ()
 test('instalar.sh genera AAA_REST_TOKEN y AAA_INTERNAL_TOKEN en el .env', () => {
     assert.match(instalar, /\nAAA_REST_TOKEN=\$\(openssl rand -hex 32/)
     assert.match(instalar, /\nAAA_INTERNAL_TOKEN=\$\(aleatorio 48\)/)
+})
+
+test('RADIUS_NAS_MODO (RADIUS-9): una instalación anterior sin la variable queda en registrar; una fijada no se toca', () => {
+    assert.equal(correr('fijar_radius_nas_modo', ''), 'RADIUS_NAS_MODO=registrar')
+    assert.equal(correr('fijar_radius_nas_modo', 'rechazar'), null)
+    assert.equal(correr('fijar_radius_nas_modo', 'registrar'), null)
+})
+
+test('instalar.sh: las instalaciones nuevas nacen con RADIUS_NAS_MODO=rechazar', () => {
+    assert.match(instalar, /\nRADIUS_NAS_MODO=rechazar\n/)
+})
+
+test('compose: aaa y la API reciben RADIUS_NAS_MODO, registrar si falta', () => {
+    for (const archivo of ['./docker-compose.produccion.yml', '../docker-compose.yml']) {
+        const compose = readFileSync(fileURLToPath(new URL(archivo, import.meta.url)), 'utf8')
+        const usos = compose.match(/^\s+RADIUS_NAS_MODO: \$\{RADIUS_NAS_MODO:-registrar\}$/gm) ?? []
+        // el ancla de la API (api, workers, sesiones-worker) y aaa
+        assert.equal(usos.length, 2, archivo)
+    }
 })

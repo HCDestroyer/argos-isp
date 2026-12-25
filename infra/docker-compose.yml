@@ -63,6 +63,8 @@ x-api-env: &api-env
   REDIS_PORT: '6379'
   # requirepass de Redis (INF-9); vacía en desarrollo (las pruebas del host usan 127.0.0.1:6379 sin clave)
   REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  # RADIUS-9: registrar (solo audit.red) o rechazar; la misma en aaa. Sin la variable: registrar
+  RADIUS_NAS_MODO: ${RADIUS_NAS_MODO:-registrar}
   SMTP_HOST: mailpit
   SMTP_PORT: '1025'
   MAIL_FROM: ${MAIL_FROM:-ArgosIsp <no-responder@argosisp.example>}
@@ -747,6 +749,9 @@ services:
       # Bearer que FreeRADIUS manda a /aaa/* (A2, services/aaa/src/autenticacion.ts); la misma variable en
       # freeradius. Vacío = aaa sin credencial (lo generan instalar.sh y `argosisp actualizar`)
       AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
+      # RADIUS-9 (services/aaa/src/nas.ts): registrar = otro NAS solo queda en audit.red; rechazar = Access-Reject.
+      # instalar.sh pone rechazar; `argosisp actualizar` deja registrar en las instalaciones que ya existían
+      RADIUS_NAS_MODO: ${RADIUS_NAS_MODO:-registrar}
       # Misma clave que el servicio api (cifra pass_ppp y radius_secret, formato v1).
       AAA_PPP_KEY: ${AAA_PPP_KEY:-}
       # Perfil de suspendido (verificado en RouterOS 7.24.5, ver infra/mikrotik/README.md)

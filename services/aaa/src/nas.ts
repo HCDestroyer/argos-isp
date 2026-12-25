@@ -41,3 +41,17 @@ export function nasPermitido(
     if (nasRouterId === null) return true
     return nasRouterId === registro.router_id || registro.permitir_otros_nas
 }
+
+/**
+ * `RADIUS_NAS_MODO` (la misma variable en la API): `rechazar` aplica RADIUS-9 (Access-Reject); `registrar`
+ * no rechaza y solo encola el job `nas_distinto` para `audit.red` (`modo: registrar`). Sin la variable:
+ * `registrar`, que nunca corta a nadie. `instalar.sh` pone `rechazar` en las instalaciones nuevas y
+ * `argosisp actualizar` deja `registrar` en las que ya existían.
+ */
+export type ModoNas = 'registrar' | 'rechazar'
+
+export function leerModoNas(valor: string | undefined): ModoNas {
+    if (valor === undefined || valor === '') return 'registrar'
+    if (valor !== 'registrar' && valor !== 'rechazar') throw new Error('RADIUS_NAS_MODO debe ser registrar o rechazar')
+    return valor
+}

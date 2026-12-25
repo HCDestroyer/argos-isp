@@ -62,6 +62,7 @@ try {
 const app = crearApp({
     metricasToken: process.env.METRICS_TOKEN || undefined,
     restToken: config.restToken,
+    nasModo: config.nasModo,
     resolutor: new ResolutorServicios({
         redis,
         prefijo: config.redis.prefijo,
@@ -91,6 +92,7 @@ app.log.info(
         respaldo: respaldo.nombre,
         redis: `${config.redis.host}:${config.redis.port}/${config.redis.db}`,
         degradado: config.degradado.modo,
+        radius_nas_modo: config.nasModo,
         ultimo_conocido_archivo: config.degradado.ruta ?? null,
         ultimo_conocido_cargados: cargados,
     },

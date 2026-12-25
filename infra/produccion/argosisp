@@ -238,6 +238,17 @@ fijar_redis_password() {
     log "contraseña de Redis generada (REDIS_PASSWORD en el .env); se aplica al levantar"
 }
 
+# RADIUS_NAS_MODO (auditoría de seguridad 2026-12, RADIUS-9): si falta, es una instalación anterior que se
+# actualiza: queda en `registrar`, que solo deja constancia en audit.red de los clientes que entran por un NAS
+# que no es su router, sin cortar a nadie. `instalar.sh` pone `rechazar` en las nuevas. Para pasar a
+# `rechazar`: cuando GET /api/v1/red/nas-distintos quede vacío, editar el .env y `argosisp levantar`.
+fijar_radius_nas_modo() {
+    es_nodo_portal && return 0
+    [ -z "$(leer_env RADIUS_NAS_MODO)" ] || return 0
+    fijar_env RADIUS_NAS_MODO registrar
+    log "RADIUS_NAS_MODO=registrar en el .env: los clientes que entran por otro NAS solo quedan registrados (ver GET /red/nas-distintos antes de pasar a rechazar)"
+}
+
 # AAA_INTERNAL_TOKEN (= INTERNAL_TOKEN de la API; Bearer de /api/v1/internal/* para aaa, coa y el agente
 # WireGuard): si falta, es el de ejemplo o tiene menos de 32 caracteres, se genera uno de 48 (auditoría de
 # seguridad 2026-12, NUC-5). `argosisp levantar` recrea api, aaa, coa y el agente con el valor nuevo.
@@ -1012,6 +1023,7 @@ cmd_levantar() {
     fijar_token_aaa
     fijar_token_interno
     fijar_redis_password
+    fijar_radius_nas_modo
     if ! es_nodo_portal; then
         local dns velocidad
         dns="$(avisos_dns)"
@@ -1074,6 +1086,7 @@ cmd_actualizar() {
     fijar_token_aaa
     fijar_token_interno
     fijar_redis_password
+    fijar_radius_nas_modo
 
     local instalada tipo respaldo
     instalada="$(version_instalada)"
