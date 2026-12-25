@@ -184,6 +184,71 @@ test('copia remota: si falla queda solo local con aviso y la siguiente corrida l
     assert.ok(lista.every((x) => x.ubicacion === 'local_y_remoto'))
 })
 
+test('INF-7: con destino remoto y sin clave age no se sube nada; queda solo local con aviso y motivo', async () => {
+    const dir = carpeta()
+    const bin = sustitutos()
+    const log = join(dir, '..', 'rclone.log')
+    const remoto = { BACKUP_RCLONE_DESTINO: 'prueba:respaldos', BACKUP_AGE_RECIPIENTS: '' }
+    const r = respaldar(dir, bin, { ...remoto, BACKUP_TRABAJO: 'p-claro' })
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.match(r.stdout, /NO se copia a prueba:respaldos/)
+    assert.ok(!existsSync(log), 'rclone no debe correr (ni copia ni retención remota)')
+    // el respaldo local sigue completo
+    assert.ok(readdirSync(dir).some((n) => /^argosisp-\d{8}T\d{6}Z\.dump$/.test(n)))
+    const t = JSON.parse(readFileSync(join(dir, '.trabajos', 'p-claro.json'), 'utf8'))
+    assert.equal(t.estado, 'listo')
+    assert.match(t.aviso, /Sin clave de cifrado/)
+    const cfg = configuracion({ BACKUP_DIR: dir, ...remoto })
+    const [uno] = await listarRespaldos(cfg)
+    assert.equal(uno.ubicacion, 'solo_local')
+    assert.equal(uno.ubicacion_motivo, 'sin_cifrar')
+
+    // Ya con clave: el viejo sin cifrar nunca sale; el nuevo (cifrado) sí, y sin archivos en claro
+    await new Promise((res) => setTimeout(res, 1100))
+    const r2 = respaldar(dir, bin, { BACKUP_RCLONE_DESTINO: 'prueba:respaldos' })
+    assert.equal(r2.status, 0, r2.stdout + r2.stderr)
+    assert.match(r2.stdout, /1 respaldo\(s\) anteriores sin cifrar/)
+    const copias = readFileSync(log, 'utf8')
+        .split('\n')
+        .filter((l) => l.startsWith('copy '))
+    assert.ok(copias.length > 0)
+    for (const l of copias) {
+        const archivo = l.split(' ')[1]
+        assert.ok(!/\.dump$|\.dump\.sha256$|\.tar\.gz$/.test(archivo), `subió en claro: ${archivo}`)
+        assert.ok(!archivo.includes(uno.clave), `subió el respaldo viejo sin cifrar: ${archivo}`)
+    }
+    const lista = await listarRespaldos(configuracion({ BACKUP_DIR: dir, BACKUP_RCLONE_DESTINO: 'prueba:respaldos' }))
+    assert.deepEqual(
+        lista.map((x) => [x.ubicacion, x.ubicacion_motivo]),
+        [
+            ['local_y_remoto', null],
+            ['solo_local', 'sin_cifrar'],
+        ],
+    )
+})
+
+test('INF-7: copia remota fallida de un respaldo cifrado queda con motivo copia_pendiente', async () => {
+    const dir = carpeta()
+    const bin = sustitutos()
+    const remoto = { BACKUP_RCLONE_DESTINO: 'prueba:respaldos' }
+    const r = respaldar(dir, bin, { ...remoto, RCLONE_FALLA: '1' })
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    const [uno] = await listarRespaldos(configuracion({ BACKUP_DIR: dir, ...remoto }))
+    assert.equal(uno.ubicacion_motivo, 'copia_pendiente')
+    const [local] = await listarRespaldos(configuracion({ BACKUP_DIR: dir }))
+    assert.deepEqual([local.ubicacion, local.ubicacion_motivo], ['local', null])
+})
+
+test('INF-7: la salud del agente avisa remoto sin cifrar', async () => {
+    await conAgente({ cifrado: false, remoto: 'prueba:respaldos' }, async ({ pedir }) => {
+        const salud = await (await pedir('/salud')).json()
+        assert.equal(salud.remoto_sin_cifrar, true)
+    })
+    await conAgente({ remoto: 'prueba:respaldos' }, async ({ pedir }) => {
+        assert.equal((await (await pedir('/salud')).json()).remoto_sin_cifrar, false)
+    })
+})
+
 async function conAgente(cfgExtra, fn) {
     const dir = carpeta()
     const bin = sustitutos()

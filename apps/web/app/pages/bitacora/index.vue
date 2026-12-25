@@ -222,7 +222,7 @@ const metaAcciones = metaFilaElegida<AccionAuditoria>(fila => fila.id === elegid
 /** CSV de lo que está en pantalla, con el nombre técnico en su columna (decisión 11). */
 function descargarFiltrado() {
     const filas = listaAcciones.filas.value
-    const celdas = (valores: (string | number | null)[]) => valores.map(v => `"${String(v ?? '').replaceAll('"', '""')}"`).join(',')
+    const celdas = (valores: (string | number | null)[]) => valores.map(v => celdaCsv(v, true)).join(',')
     const lineas = [
         celdas(['Fecha y hora (Guatemala)', 'Quién', 'Desde', 'Qué hizo', 'Acción (nombre técnico)', 'Sobre qué', 'Resultado', 'Error', 'Petición']),
         ...filas.map(a => celdas([formatearFechaHora(a.created_at), etiquetaActor(a), etiquetaCanal(a.canal), tituloAccion(a), a.accion, etiquetaEntidad(a), a.resultado === 'ok' ? 'Correcto' : 'Error', a.error, a.request_id])),
@@ -779,13 +779,21 @@ onMounted(async () => {
                                 </div>
                             </template>
                             <template #respuesta-cell="{ row }">
-                                <span class="line-clamp-2 max-w-72 font-mono text-xs whitespace-normal text-muted">{{ row.original.respuesta ?? '—' }}</span>
+                                <span
+                                    v-if="row.original.tipo === 'radius'"
+                                    class="line-clamp-2 max-w-72 text-xs whitespace-normal text-muted"
+                                >{{ resumenRespuesta(row.original) }}</span>
+                                <span
+                                    v-else
+                                    class="line-clamp-2 max-w-72 font-mono text-xs whitespace-normal text-muted"
+                                >{{ row.original.respuesta ?? '—' }}</span>
                             </template>
                             <template #ok-cell="{ row }">
                                 <UBadge
-                                    :label="row.original.ok ? 'Correcto' : 'Falló'"
-                                    :icon="row.original.ok ? 'i-lucide-circle-check' : 'i-lucide-circle-x'"
-                                    :color="row.original.ok ? 'success' : 'error'"
+                                    :label="resultadoEventoRed(row.original).etiqueta"
+                                    :icon="resultadoEventoRed(row.original).icono"
+                                    :color="resultadoEventoRed(row.original).color"
+                                    :title="row.original.tipo === 'radius' ? resumenRespuesta(row.original) : undefined"
                                     variant="subtle"
                                     size="sm"
                                 />

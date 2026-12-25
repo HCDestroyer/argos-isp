@@ -54,6 +54,11 @@ export interface PeticionEquipos {
     /** cuerpo para la auditoría (se limpia de secretos) */
     cuerpoAuditado?: unknown
     servicioId?: number | null
+    /**
+     * Empresa de la instancia de SmartOLT o del ACS (null = compartida): `audit.red.empresa_id`, para que
+     * `GET /red/eventos` no muestre a una empresa las llamadas sin servicio de otra (INF-12)
+     */
+    empresaId?: number | null
     /** autoridad propia en PEM para validar el certificado (además de las del sistema) */
     ca?: string | null
     timeoutMs?: number
@@ -109,6 +114,7 @@ async function auditarRed(p: PeticionEquipos, respuesta: unknown, ok: boolean, i
             tipo: p.sistema,
             router_id: null,
             servicio_id: p.servicioId ?? null,
+            empresa_id: p.empresaId ?? null,
             comando: JSON.stringify({
                 sistema: p.sistema,
                 metodo: p.metodo,

@@ -20,6 +20,20 @@ Payload de ambos eventos: `servicio_id` (null si el `user_ppp` no existe), `nas_
 - Un job inválido (contrato roto) falla sin reintentos; un error de Postgres se reintenta con el backoff que fija `aaa` (8 intentos desde 1 s).
 - Cada paquete pasa por una `DomainAction`. Se audita en `audit.acciones` todo salvo el Interim-Update que solo actualiza contadores (`auditarExito()` en `ActualizarSesion`, excepción de la regla 9); si el Interim abre la sesión, o falla, sí se audita.
 
+## Solo el NAS del servicio (RADIUS-9, `nas.ts`)
+
+El job trae `nas_router_id` (el cliente RADIUS que FreeRADIUS aceptó, `contratos/accounting.md`). Antes de
+tocar nada, Start, Interim, Stop y Accounting-On/Off comprueban con `nasAjeno` que la `nas_ip` del paquete
+no sea la de otro router (`nas_ip_ajena`: se ignora siempre) y que el servicio del `user_ppp` sea de ese
+router o tenga `permitir_otros_nas` (`nas_distinto`: se ignora solo con `RADIUS_NAS_MODO=rechazar`; con
+`registrar`, el valor por defecto, se procesa igual y solo queda la fila). Ignorar = `efecto: ignorada`,
+sin sesión, sin eventos, sin contacto del router. Diagnóstico para decidir el paso a `rechazar`:
+`GET /red/nas-distintos?dias=7` (`nas_distintos.ts`, permiso `routers.ver`), servicios distintos con
+`nas_distinto` por router actual del servicio. El Start y el Accounting-On/Off ignorados dejan una fila `tipo = radius`
+en `audit.red` (`router_id` = el NAS, `servicio_id` = el servicio ajeno, `empresa_id`). El job
+`nas_distinto` (Access-Reject de `aaa`) lo registra `sesiones.registrar_nas_distinto`, que audita solo los
+errores. Sin `nas_router_id` (clientes fijos de `clients.conf`, jobs viejos) todo sigue como antes.
+
 ## Servicio eliminado (`contratos/eliminar.md`)
 
 `node ace sesiones:worker` consume además el grupo **`sesiones`** del bus (`consumidor.ts`; `--sin-eventos` lo apaga en una réplica). Con `servicio.eliminado`:
@@ -103,6 +117,11 @@ Desconectar no habla con el NAS: emite `sesion.desconexion_solicitada` (`sesion_
 
 ## Eventos de red para el panel (semana 3)
 
+Multiempresa (RADIUS-5 e INF-12): una fila es de la empresa de su servicio; sin servicio, de su
+`empresa_id` (SmartOLT y ACS de una instancia, rechazos de RADIUS-9) o, sin ella, de la regla de los
+routers. Una llamada a SmartOLT o al ACS sin servicio ni `empresa_id` (anterior a la columna o de una
+instancia compartida) solo la ve quien tiene alcance global. `?tipo=radius` filtra los rechazos de RADIUS-9.
+
 `GET /red/eventos` (`eventos_red.ts`, contrato `EventoRed`, permiso `red.ver`): lectura de `audit.red`, la más reciente primero (`id` descendente), cursor.
 
 - Filtros: `router_id`, `servicio_id`, `tipo` (`coa`, `disconnect`, `routeros`), `resultado` (`ok` = `audit.red.ok`; `error` = NAK, timeout, `sin_secret`, `sin_rate_limit` o fallo de RouterOS), `desde` (inclusive) y `hasta` (exclusive).
@@ -164,3 +183,4 @@ Uso en la migración del piloto: `services/aaa/RUNBOOK.md`.
 - `tests/network/vigia_aaa.spec.ts`: caída a los 60 s, una sola alerta, recuperación, fallo corto sin alerta, dos vigías con lock y racha compartida, racha perdida sin duplicar, `sondeoHttp` contra un servidor real.
 - `tests/network/sesiones.spec.ts`: acciones de accounting (Postgres real) y worker (BullMQ real con prefijo propio).
 - `tests/network/coa.spec.ts` (tarea 6, de punta a punta): `CambiarEstadoServicio` → `audit.outbox` → XADD a un stream propio (lo que hará el relay de A1) → `services/coa` como proceso → NAS simulado por UDP (`services/coa/test/nas_simulado.ts`, también proceso) → `audit.red` y `coa.fallido`. La sesión la abre `IniciarSesion`. Cubre suspender (CoA, ACK en < 5 s, evento duplicado sin reenvío), reactivar (Disconnect), limitar y volver (CoA de velocidad), cambio de prefijo (Disconnect), desconexión manual (Disconnect), NAK y NAS que no responde.
+- `tests/network/seguridad_sesiones.spec.ts` (auditoría dic-2026): `GET /sesiones`, `GET /routers/:id/resumen-sesiones` y `GET /red/eventos` filtran por la empresa del usuario (`empresa.ts`: la del servicio o, sin servicio, la sugerida del router); `POST /sesiones/:id/desconectar` responde 403 `empresa_no_permitida` con la sesión de otra empresa; el job de accounting rechaza identificadores de más de 253 bytes o con caracteres de control y duraciones de más de 2^32 − 1 s.

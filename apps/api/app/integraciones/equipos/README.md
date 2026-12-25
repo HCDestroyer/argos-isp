@@ -33,7 +33,7 @@ SmartOLT y el ACS son **independientes**: una empresa puede tener uno, otro, los
   `fallido`, causa `otro`). La autorización usa la OLT que dice SmartOLT; si no es la esperada queda
   `olt_distinta` en la auditoría.
 - Wi-Fi y PPPoE de la ONU **solo con el ACS** (decisión del PM, P3). `pppoe_por_acs` se decide al aceptar.
-- Solo `https://`; `http://` con `EQUIPOS_PERMITIR_HTTP=true` (laboratorio).
+- Solo `https://`; `http://` con `EQUIPOS_PERMITIR_HTTP=true` (laboratorio). Fuera del laboratorio la URL no puede apuntar al propio servidor ni a enlace local (`127.0.0.0/8`, `::1`, `localhost`, `169.254.0.0/16`, metadatos de la nube): `#integraciones/destino_seguro`, igual en Nodo, Horus e Iris (auditoría de seguridad 2026-12, INF-4).
 - **GenieACS va en otro servidor** (decisión del PM): su NBI detrás de un proxy con HTTPS, autenticación
   básica y lista de IP (`infra/genieacs/`). Si el certificado del proxy es de una autoridad propia, Argos
   confía en el certificado raíz guardado (PEM, solo para ese ACS). Errores claros en «Probar conexión».

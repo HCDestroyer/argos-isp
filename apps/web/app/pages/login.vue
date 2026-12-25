@@ -31,10 +31,11 @@ onMounted(async () => {
     opciones.value = r.ok ? r.data : null
 })
 const recuperarApagada = computed(() => opciones.value?.recuperar_contrasena === false)
+/** «Entrar desde Iris / Horus»: solo con un origen `http(s)://` (`urlExternaSegura`, PANEL-4). */
 const conectores = computed(() => [
-    ...(opciones.value?.iris_url ? [{ id: 'iris', nombre: 'Iris', url: opciones.value.iris_url }] : []),
-    ...(opciones.value?.horus_url ? [{ id: 'horus', nombre: 'Horus', url: opciones.value.horus_url }] : []),
-])
+    { id: 'iris', nombre: 'Iris', url: urlExternaSegura(opciones.value?.iris_url) },
+    { id: 'horus', nombre: 'Horus', url: urlExternaSegura(opciones.value?.horus_url) },
+].flatMap(c => (c.url ? [{ ...c, url: c.url }] : [])))
 
 /* Entrar */
 const estado = reactive<Partial<DatosLogin>>({ email: '', password: '' })
@@ -74,9 +75,9 @@ onBeforeUnmount(() => {
     }
 })
 
+/** A dónde volver tras entrar: solo rutas del panel (`rutaInternaSegura`, PANEL-3). */
 function destino(): string {
-    const redirect = route.query.redirect
-    return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/'
+    return rutaInternaSegura(route.query.redirect)
 }
 
 async function alEnviar(evento: FormSubmitEvent<DatosLogin>) {

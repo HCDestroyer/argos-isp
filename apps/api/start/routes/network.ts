@@ -36,6 +36,7 @@ import {
     RouterListado,
     Sesion,
     EventoRed,
+    NasDistintos,
     ResumenSesionesRouter,
     MigracionAaaRouter,
     VistaPreviaControl,
@@ -87,6 +88,7 @@ import {
 } from '#network/sesiones/consultas'
 import DesconectarSesion from '#network/sesiones/actions/desconectar_sesion'
 import { listarEventosRed } from '#network/sesiones/eventos_red'
+import { nasDistintos } from '#network/sesiones/nas_distintos'
 import { verMigracionAaa } from '#network/sesiones/migracion_aaa'
 import MarcarRouterMigrado from '#network/sesiones/actions/marcar_router_migrado'
 import { registrarSeccionMetricas } from '#monitoreo/metricas'
@@ -969,7 +971,7 @@ const sesiones: Ruta[] = [
         permiso: 'sesiones.ver',
         query: v.listarSesionesValidator,
         respuesta: { status: 200, descripcion: 'Página de sesiones', esquema: pagina(Sesion) },
-        handler: (ctx, { query }) => listarSesiones(query, ctx.alcance),
+        handler: (ctx, { query }) => listarSesiones(query, ctx.alcance, empresasDeLaLista(ctx.empresa)),
     }),
     definirRuta({
         metodo: 'get',
@@ -988,7 +990,7 @@ const sesiones: Ruta[] = [
         handler: (ctx, { query, params }) => {
             const id = Number(params.id)
             exigirAlcance(ctx.alcance, { router: [id] })
-            return resumenSesionesRouter(id, query.desde, ctx.alcance)
+            return resumenSesionesRouter(id, query.desde, ctx.alcance, empresasDeLaLista(ctx.empresa))
         },
     }),
     definirRuta({
@@ -1067,7 +1069,24 @@ const red: Ruta[] = [
         permiso: 'red.ver',
         query: v.listarEventosRedValidator,
         respuesta: { status: 200, descripcion: 'Página de eventos de red', esquema: pagina(EventoRed) },
-        handler: (ctx, { query }) => listarEventosRed(query, ctx.alcance),
+        handler: (ctx, { query }) => listarEventosRed(query, ctx.alcance, empresasDeLaLista(ctx.empresa)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/red/nas-distintos',
+        operacion: 'redNasDistintos',
+        resumen: 'RADIUS-9: servicios pedidos por un NAS que no es su router, por router',
+        descripcion:
+            'Cuántos servicios distintos tuvieron `nas_distinto` (`audit.red`, tipo `radius`) en los últimos `dias`, ' +
+            'agrupados por el router actual del servicio, con los NAS por los que entraron. Con ' +
+            '`modo: registrar` es la lista de quién quedaría afuera al pasar `RADIUS_NAS_MODO` a `rechazar`: se ' +
+            'corrige el router de esos servicios o se enciende `permitir_otros_nas`. Filtrado por empresa y alcance.',
+        etiqueta: 'red',
+        permiso: 'routers.ver',
+        query: v.nasDistintosValidator,
+        respuesta: { status: 200, descripcion: 'Resumen por router', esquema: NasDistintos },
+        handler: (ctx, { query }) =>
+            nasDistintos(query.dias ?? undefined, ctx.alcance, empresasDeLaLista(ctx.empresa)),
     }),
 ]
 

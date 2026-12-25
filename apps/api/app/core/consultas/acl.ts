@@ -50,7 +50,10 @@ export interface TokenApiVista {
     usuario_id: number
     nombre: string
     alcances: AlcancesToken
+    /** se actualiza como mucho una vez por minuto (guard `tokens`), sin auditoría */
     ultimo_uso: string | null
+    /** vencimiento fijado al crear el token; null = no vence */
+    vence_en: string | null
     revocado_en: string | null
     created_at: string
 }
@@ -65,7 +68,16 @@ const COLUMNAS_USUARIO = [
     'created_at',
     'updated_at',
 ]
-const COLUMNAS_TOKEN = ['id', 'usuario_id', 'nombre', 'alcances', 'ultimo_uso', 'revocado_en', 'created_at']
+const COLUMNAS_TOKEN = [
+    'id',
+    'usuario_id',
+    'nombre',
+    'alcances',
+    'ultimo_uso',
+    'vence_en',
+    'revocado_en',
+    'created_at',
+]
 
 async function asignacionesDe(
     cliente: QueryClientContract,
@@ -93,11 +105,46 @@ async function asignacionesDe(
     return mapa
 }
 
-export async function listarUsuarios(opciones: OpcionesPaginacion): Promise<Pagina<UsuarioVista>> {
-    const pagina = await paginar<Omit<UsuarioVista, 'roles' | 'empresas'>>(
-        db.from('core.usuarios').select(COLUMNAS_USUARIO),
-        opciones,
-    )
+/**
+ * Multiempresa (`contratos/multiempresa.md`, auditoría de seguridad 2026-12, NUC-2): empresas con las
+ * que se filtran las lecturas de usuarios y tokens. `null` = sin filtro (alcance global o acceso a
+ * todas las empresas activas: una instalación de una sola empresa no cambia).
+ */
+export function empresasVisiblesAcl(
+    empresa: { permitidas: number[] | null; accesoTotal: boolean } | undefined,
+): number[] | null {
+    if (!empresa || empresa.accesoTotal) return null
+    return empresa.permitidas
+}
+
+/**
+ * Ids de los usuarios que ve un actor acotado a `empresas`: los de alcance global (operan también
+ * sus empresas) y los que comparten al menos una empresa con él. Un usuario acotado solo a otras
+ * empresas no se ve (ni su correo ni sus roles ni sus tokens).
+ */
+function subconsultaUsuariosVisibles(empresas: number[]) {
+    return db
+        .from('core.usuarios as uv')
+        .where((q) =>
+            q
+                .where('uv.alcance_global', true)
+                .orWhereExists((e) =>
+                    e
+                        .from('core.usuarios_empresas as uve')
+                        .whereRaw('uve.usuario_id = uv.id')
+                        .whereIn('uve.empresa_id', empresas),
+                ),
+        )
+        .select('uv.id')
+}
+
+export async function listarUsuarios(
+    opciones: OpcionesPaginacion,
+    visibles: number[] | null = null,
+): Promise<Pagina<UsuarioVista>> {
+    const consulta = db.from('core.usuarios').select(COLUMNAS_USUARIO)
+    if (visibles) consulta.whereIn('id', subconsultaUsuariosVisibles(visibles))
+    const pagina = await paginar<Omit<UsuarioVista, 'roles' | 'empresas'>>(consulta, opciones)
     const ids = pagina.data.map((u) => u.id)
     const roles = await asignacionesDe(db.connection(), ids)
     const empresas = await empresasAsignadas(ids)
@@ -111,12 +158,15 @@ export async function listarUsuarios(opciones: OpcionesPaginacion): Promise<Pagi
     }
 }
 
-export async function verUsuario(id: number, cliente: QueryClientContract = db.connection()) {
-    const fila = (await cliente
-        .from('core.usuarios')
-        .where('id', id)
-        .select(COLUMNAS_USUARIO)
-        .first()) as Omit<UsuarioVista, 'roles' | 'empresas'> | null
+export async function verUsuario(
+    id: number,
+    cliente: QueryClientContract = db.connection(),
+    visibles: number[] | null = null,
+) {
+    const consulta = cliente.from('core.usuarios').where('id', id).select(COLUMNAS_USUARIO)
+    // fuera del alcance: el mismo 404 que si no existiera (no revela que existe)
+    if (visibles) consulta.whereIn('id', subconsultaUsuariosVisibles(visibles))
+    const fila = (await consulta.first()) as Omit<UsuarioVista, 'roles' | 'empresas'> | null
     if (!fila) throw new NoEncontrado(`El usuario ${id} no existe`)
     const roles = await asignacionesDe(cliente, [id])
     const empresas = await empresasAsignadas([id], cliente)
@@ -163,8 +213,13 @@ export async function listarPermisos() {
     }>
 }
 
-export async function listarTokens(opciones: OpcionesPaginacion): Promise<Pagina<TokenApiVista>> {
-    return paginar<TokenApiVista>(db.from('core.tokens_api').select(COLUMNAS_TOKEN), opciones)
+export async function listarTokens(
+    opciones: OpcionesPaginacion,
+    empresas: number[] | null = null,
+): Promise<Pagina<TokenApiVista>> {
+    const consulta = db.from('core.tokens_api').select(COLUMNAS_TOKEN)
+    if (empresas) consulta.whereIn('usuario_id', subconsultaUsuariosVisibles(empresas))
+    return paginar<TokenApiVista>(consulta, opciones)
 }
 
 export async function verToken(id: number, cliente: QueryClientContract = db.connection()) {

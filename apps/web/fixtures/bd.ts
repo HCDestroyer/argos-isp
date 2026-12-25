@@ -326,6 +326,8 @@ export interface BaseFixtures {
     loginFallidos: Record<string, number>
     /** `GET /red/eventos` (audit.red). */
     eventosRed: Schema<'EventoRed'>[]
+    /** `RADIUS_NAS_MODO` del servidor (RADIUS-9, A2): una instalación que se actualiza queda en `registrar`. */
+    radiusNasModo: Schema<'NasDistintos'>['modo']
     /** Migración al nuevo `aaa` por router (sin entrada = sin marcar). */
     migracionesAaa: Record<number, Schema<'MigracionAaaRouter'>>
     /** Notas de crédito internas (A3). */
@@ -531,6 +533,7 @@ function inicial(): BaseFixtures {
         sesionesVencidas: [],
         loginFallidos: {},
         eventosRed,
+        radiusNasModo: 'registrar',
         migracionesAaa: {},
         notasCredito: [],
         version: versionFixture,

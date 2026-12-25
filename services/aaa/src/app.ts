@@ -1,8 +1,10 @@
 import Fastify, { LogController, type FastifyInstance, type FastifyReply } from 'fastify'
 import { ErrorAccounting, normalizarAccounting, type ColaAccounting } from './accounting.ts'
+import { credencialValida, identificadorValido } from './autenticacion.ts'
 import { descifrar } from './cifrado.ts'
 import { ErrorSinFuentes, type ResolutorServicios } from './fuentes.ts'
 import { construirReply, type OpcionesPerfil } from './perfil.ts'
+import { CABECERA_NAS, MOTIVO_NAS_DISTINTO, nasPermitido, routerDelNas, type ModoNas } from './nas.ts'
 import { leerAtributos } from './radius.ts'
 import { idDerivado, idEntrante, idNuevo } from './request_id.ts'
 import { esLapida, ESTADOS_RECHAZADOS } from './servicio.ts'
@@ -16,6 +18,8 @@ import type { UltimoConocido } from './ultimo_conocido.ts'
  * 5xx → fail. `sites-enabled/default` rechaza en notfound/fail, así que:
  *   activo / limitado / suspendido → 200 con `control:Cleartext-Password` + atributos `reply:`
  *   retirado, pendiente_instalacion → 401 (el log dice el motivo; `contratos/instalacion.md` §3)
+ *   otro NAS registrado             → 401 `nas_distinto` (RADIUS-9, `nas.ts`) con RADIUS_NAS_MODO=rechazar,
+ *                                    salvo `permitir_otros_nas`; con `registrar` solo queda constancia
  *   inexistente (o lápida)         → 404
  *   error de Redis y del respaldo  → modo degradado: 200/401/404 con el último perfil conocido
  *                                    (`ultimo_conocido.ts`); sin él, o con AAA_DEGRADADO=rechazar → 503
@@ -40,7 +44,20 @@ export interface DependenciasApp {
     metricasToken?: string
     /** Último perfil conocido (el mismo que usa el resolutor): solo para `/metrics` y `/health`. */
     ultimoConocido?: UltimoConocido
+    /**
+     * `AAA_REST_TOKEN` (`autenticacion.ts`): si está, `/aaa/*` exige `Authorization: Bearer <token>`
+     * (lo manda FreeRADIUS) y responde 401 sin ella. Sin él, `/aaa/*` queda abierto (se avisa al arrancar).
+     */
+    restToken?: string
+    /**
+     * `RADIUS_NAS_MODO` (RADIUS-9): `rechazar` responde Access-Reject a otro NAS; `registrar` (por defecto)
+     * solo encola el job `nas_distinto` y sigue como siempre.
+     */
+    nasModo?: ModoNas
 }
+
+/** Cuerpo máximo: un paquete RADIUS cabe en 4096 bytes; en el JSON de rlm_rest, en pocos KiB. */
+export const LIMITE_CUERPO = 64 * 1024
 
 /** Código HTTP de `/aaa/authorize` → resultado de la métrica (mismo mapeo que hace rlm_rest). */
 function resultadoAutorizacion(status: number): ResultadoAutorizacion {
@@ -74,8 +91,16 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
             base: { servicio: 'aaa' },
             ...(deps.logStream ? { stream: deps.logStream } : {}),
             // El cuerpo nunca se registra (trae User-Password en PAP); por si alguien lo agrega:
-            redact: ['req.body', 'body', '*.User-Password', '*.CHAP-Password', '*.Cleartext-Password'],
+            redact: [
+                'req.body',
+                'body',
+                'req.headers.authorization',
+                '*.User-Password',
+                '*.CHAP-Password',
+                '*.Cleartext-Password',
+            ],
         },
+        bodyLimit: LIMITE_CUERPO,
         // Una línea propia por autorización en lugar de dos por petición. La etiqueta del id va aquí:
         // con `logController`, Fastify 5 ignora `requestIdLogLabel` de nivel superior (salía `reqId`).
         logController: new LogController({ disableRequestLogging: true, requestIdLogLabel: 'request_id' }),
@@ -87,9 +112,23 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
     const metricas = deps.metricas ?? new MetricasAaa()
 
     app.decorateRequest('requestId', '')
+    app.decorateRequest('sinCredencial', false)
     app.addHook('onRequest', async (req, reply) => {
         req.requestId = req.id
         reply.header('x-request-id', req.id)
+        // Solo FreeRADIUS llama a /aaa/*: sin su credencial no se lee el cuerpo ni se toca Redis.
+        if (req.url.startsWith('/aaa/') && !credencialValida(deps.restToken, req.headers.authorization)) {
+            req.sinCredencial = true
+            req.log.warn(
+                { ip: req.ip, ruta: req.url.slice(0, 64) },
+                'aaa: petición sin credencial de FreeRADIUS',
+            )
+            return problema(
+                reply.header('www-authenticate', 'Bearer'),
+                401,
+                'Credencial de FreeRADIUS inválida',
+            )
+        }
     })
 
     // El cuerpo ya está leído: sin `X-Request-Id`, el id sale del paquete (estable por sesión).
@@ -105,7 +144,8 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
     })
 
     app.addHook('onResponse', async (req, reply) => {
-        if (req.routeOptions.url === '/aaa/authorize') {
+        // Una petición sin credencial no es una autorización (no cuenta como Reject).
+        if (req.routeOptions.url === '/aaa/authorize' && !req.sinCredencial) {
             metricas.autorizacion(resultadoAutorizacion(reply.statusCode), reply.elapsedTime / 1000)
         }
     })
@@ -114,21 +154,19 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
         if (!scrapeAutorizado(deps.metricasToken, req.headers.authorization)) {
             return problema(reply, 401, 'Token de métricas inválido')
         }
-        return reply
-            .type('text/plain; version=0.0.4; charset=utf-8')
-            .send(
-                metricas.exponer({
-                    redisArriba: deps.redisListo ? deps.redisListo() : false,
-                    ...(deps.ultimoConocido
-                        ? {
-                              ultimoConocido: {
-                                  registros: deps.ultimoConocido.tamano,
-                                  espejoEn: deps.ultimoConocido.ultimoEspejo,
-                              },
-                          }
-                        : {}),
-                }),
-            )
+        return reply.type('text/plain; version=0.0.4; charset=utf-8').send(
+            metricas.exponer({
+                redisArriba: deps.redisListo ? deps.redisListo() : false,
+                ...(deps.ultimoConocido
+                    ? {
+                          ultimoConocido: {
+                              registros: deps.ultimoConocido.tamano,
+                              espejoEn: deps.ultimoConocido.ultimoEspejo,
+                          },
+                      }
+                    : {}),
+            }),
+        )
     })
 
     // 200 también en modo degradado: aaa sigue respondiendo a FreeRADIUS (el vigía no debe declararlo
@@ -148,6 +186,14 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
         const nas = atributos.get('NAS-IP-Address') ?? atributos.get('NAS-IPv6-Address')
         if (!usuario) {
             req.log.warn({ nas }, 'authorize sin User-Name')
+            return reply.code(404).send()
+        }
+        if (!identificadorValido(usuario)) {
+            // Más de 253 bytes o caracteres de control: no lo manda un NAS por FreeRADIUS. Ni Redis ni la API.
+            req.log.warn(
+                { nas, usuario: usuario.slice(0, 64), largo: usuario.length },
+                'authorize: User-Name inválido',
+            )
             return reply.code(404).send()
         }
 
@@ -203,12 +249,51 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
                     'modo degradado: fin',
                 )
             }
-            if (errorRedis) req.log.warn({ usuario, error: errorRedis }, 'Redis no respondió; se usó el respaldo')
+            if (errorRedis)
+                req.log.warn({ usuario, error: errorRedis }, 'Redis no respondió; se usó el respaldo')
         }
 
         if (registro === null || esLapida(registro)) {
             req.log.info({ usuario, nas, origen, resultado: 'inexistente', ms }, 'authorize')
             return reply.code(404).send()
+        }
+        // RADIUS-9: el NAS que pregunta (cliente RADIUS de FreeRADIUS) debe ser el router del servicio. En
+        // modo `registrar` solo se deja constancia y la autorización sigue como siempre.
+        const nasRouterId = routerDelNas(req.headers[CABECERA_NAS])
+        if (!nasPermitido(nasRouterId, registro)) {
+            const modo = deps.nasModo ?? 'registrar'
+            req.log.warn(
+                {
+                    usuario,
+                    nas,
+                    nas_router_id: nasRouterId,
+                    origen,
+                    servicio_id: registro.servicio_id,
+                    router_id: registro.router_id,
+                    resultado: modo === 'rechazar' ? 'rechazado' : 'registrado',
+                    motivo: MOTIVO_NAS_DISTINTO,
+                    modo,
+                    ms,
+                },
+                'authorize: NAS distinto del router del servicio',
+            )
+            // A `audit.red` por la cola del worker; sin esperar (la respuesta no depende de que se registre).
+            deps.cola
+                ?.registrarNasDistinto?.({
+                    tipo: MOTIVO_NAS_DISTINTO,
+                    user_ppp: usuario,
+                    nas_ip: nas ?? null,
+                    nas_router_id: nasRouterId!,
+                    servicio_id: registro.servicio_id,
+                    router_id: registro.router_id,
+                    evento_en: new Date().toISOString(),
+                    request_id: req.requestId,
+                    modo,
+                })
+                .catch((e: unknown) =>
+                    req.log.warn({ error: (e as Error).message }, 'authorize: nas_distinto sin registrar'),
+                )
+            if (modo === 'rechazar') return reply.code(401).send()
         }
         if (ESTADOS_RECHAZADOS.includes(registro.estado)) {
             // Retirado, o pendiente de instalación: el CPE ya puede estar configurado, pero no navega
@@ -303,10 +388,16 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
             return reply.code(204).send()
         }
         if (!deps.cola) return problema(reply, 503, 'Cola de accounting no configurada')
+        // RADIUS-9: el worker compara este router con el del servicio y con el de `nas_ip` (`nas.ts`).
+        const nasRouterId = routerDelNas(req.headers[CABECERA_NAS])
         try {
             // El worker de la API usa este `request_id` en `audit.*` y en los eventos de la sesión.
             await conLimite(
-                deps.cola.encolar({ ...registro, request_id: req.requestId }),
+                deps.cola.encolar({
+                    ...registro,
+                    request_id: req.requestId,
+                    ...(nasRouterId !== null ? { nas_router_id: nasRouterId } : {}),
+                }),
                 deps.encolarTimeoutMs ?? 1500,
             )
         } catch (e) {
@@ -355,5 +446,7 @@ declare module 'fastify' {
     interface FastifyRequest {
         /** `request_id` de los logs y de las llamadas a la API (`request_id.ts`). */
         requestId: string
+        /** `/aaa/*` rechazada por falta de `AAA_REST_TOKEN` (no cuenta en las métricas de autorización). */
+        sinCredencial: boolean
     }
 }

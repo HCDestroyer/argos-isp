@@ -99,7 +99,12 @@ async function abrirEnIris(ruta: string | null | undefined) {
         toast.add({ title: titulo, description: texto, icon: 'i-lucide-circle-alert', color: 'error' })
         return
     }
-    window.open(r.data.url, '_blank', 'noopener')
+    const url = urlExternaSegura(r.data.url)
+    if (!url) {
+        toast.add({ title: 'No se pudo abrir Iris', description: 'Iris devolvió una dirección que no es http:// ni https://.', icon: 'i-lucide-circle-alert', color: 'error' })
+        return
+    }
+    window.open(url, '_blank', 'noopener')
 }
 
 const resumen = computed(() => (props.datos

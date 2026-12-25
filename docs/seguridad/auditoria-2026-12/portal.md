@@ -1,0 +1,189 @@
+# Auditoría de seguridad: portal del cliente y página de corte (dic. 2026)
+
+A5, 25 dic 2026 (pedido del PM: «Audita seguridad, implementa, parchea y estructura»; «Además mejora e
+implementa»). Rama `agente/a5-seguridad`. La revisión anterior (semana 3) está en `docs/seguridad/portal.md`;
+aquí va lo nuevo y lo que se volvió a comprobar.
+
+## Alcance
+
+- `apps/portal` (Nuxt + Nitro): proxy `/api/v1/portal/**`, portal cautivo, cabeceras y CSP, páginas
+  `/corte`, `/entrar`, `/cuenta`, `/comprobante`.
+- `apps/api/app/portal` y `start/routes/portal.ts`: identificación por IP y por código de corte, códigos de
+  acceso, entrada con documento y contraseña, «Ver mi cuenta», sesión, comprobantes, promesas, pago en
+  línea, anuncios, nodo portal y plantillas de documentos (PDF).
+
+Modelo de amenazas: el portal es público y lo alcanza cualquiera conectado a la red del ISP (también los
+suspendidos, que solo ven el walled garden). Atacantes considerados:
+
+1. **Vecino o invitado en la red del cliente**: comparte la IP pública de la sesión PPPoE del cliente (está en
+   su Wi-Fi) o, en routers `ip_estatica`/`dhcp_fija` sin amarre IP-MAC, se pone la IP de otro.
+2. **Quien obtiene el enlace `/corte?c=<código>`** (captura, historial de un equipo compartido, enlace
+   reenviado).
+3. **Cualquier cliente** que conoce la contraseña por defecto de su empresa y el NIT/DPI de otro.
+4. **Sitio de terceros** que el cliente visita (CSRF) y **operador del panel** con permiso de plantillas.
+
+## Hallazgos
+
+| Id | Severidad | Hallazgo | Estado |
+| --- | --- | --- | --- |
+| PORTAL-1 | Alta | La sesión de «Ver mi cuenta» (solo IP o código de corte) podía cambiar el correo, los teléfonos, Telegram y WhatsApp: toma de la cuenta persistente | Corregido |
+| PORTAL-2 | Media | `GET /portal/destino-corte` entrega el código de corte a una IP identificada solo por asignación (sin PPPoE), y con ese código «Ver mi cuenta» abre la sesión que por IP se negaba | Pendiente (decisión del PM) |
+| PORTAL-3 | Baja | Las plantillas de documentos podían sacar datos sin escapar cambiando los delimitadores de Mustache (`{{=<% %>=}}<%& x %>`) | Corregido (mejorado) |
+| PORTAL-4 | Alta (diseño) | Contraseña por defecto común a todos los clientes de una empresa + documento = entrar como otro cliente que no la cambió, y fijarle una contraseña | Pendiente (decisión del PM) |
+| PORTAL-5 | Baja | La CSP del portal calcula el hash de **todos** los scripts en línea del HTML, así que no protege contra una inyección de HTML | Pendiente (recomendación) |
+| PORTAL-6 | Baja | `POST /portal/codigo` por identificador: el tiempo de respuesta (y un 503 si el canal falla) dice si el NIT o usuario PPPoE existe | Pendiente (recomendación) |
+| PORTAL-7 | Baja | `POST /portal/anuncios/:id/eventos` acepta cualquier `visitante`: con 30 peticiones por minuto por IP se inflan vistas y clics | Aceptado |
+| PORTAL-8 | Baja | Si `PORTAL_PROXIES_CONFIABLES` se solapa con la red de los clientes, un cliente escribe su `X-Forwarded-For` y suplanta otra IP | Pendiente (recomendación, A6) |
+| PORTAL-9 | Baja (doc) | `docs/seguridad/portal.md` decía que HSTS, el límite antes del validador, la `Idempotency-Key` acotada y el actor `cliente` estaban abiertos; ya estaban hechos | Corregido |
+
+Comprobado sin hallazgo (ya cubierto por pruebas de la semana 3 o nuevas lecturas del código):
+
+- **Suplantar la IP con cabeceras**: Nitro agrega la IP del socket al final de `X-Forwarded-For` y borra
+  `X-Argos-Nodo-Token`, `X-Argos-Cliente-Ip` y `X-Argos-Cliente-Proto` del navegador; la API recorre la
+  cadena desde la derecha y solo cree proxies de `PORTAL_PROXIES_CONFIABLES` (`ip_origen.ts`). Una IP de
+  router, servidor o proxy nunca identifica (`identificacion.ts`). `X-Forwarded-Host` no se usa para armar
+  URLs en el portal.
+- **Cambiar un id en la URL**: facturas, PDF, XML, notas, pagos, cobros en línea, comprobantes y promesas
+  filtran por el cliente de la sesión o el servicio de la IP/código (`seguridad.spec.ts`, `varios_servicios.spec.ts`).
+- **Código de corte**: 13 símbolos base32 (65 bits de `randomBytes`), uno por suspensión, vence a los 30 min
+  de reactivar; un código inexistente cuenta en `PORTAL_LIMITE_CODIGOS_FALLIDOS` por IP; nunca va en
+  eventos ni auditoría (`camposEntradaOcultos`), el log de acceso solo escribe el patrón de la ruta y el
+  portal lo quita de la barra de direcciones.
+- **Código de acceso**: 6 dígitos (`randomInt`), HMAC con `APP_KEY` y la solicitud, comparación en tiempo
+  constante, 10 min, 5 intentos por código con `UPDATE` atómico antes de comparar, 5 códigos por cliente y
+  hora, destino siempre el registrado (nunca uno de la petición) y el código va como `secreto` (ni
+  `notify.envios` ni la auditoría lo guardan).
+- **Comprobantes**: tipo por la firma de los bytes (JPG, PNG, WebP, PDF), 5 MB antes de leer a memoria, un
+  solo archivo, el nombre original es un dato; la ruta la arma A3 en el almacenamiento compartido; el
+  portal no sirve archivos subidos. Logos SVG con `Content-Security-Policy: sandbox` y `nosniff`; imágenes
+  de anuncios solo PNG/JPEG/WebP.
+- **Promesas y pagos**: el monto no se acepta del cliente (A3 lo calcula; `dinero()` no admite negativos);
+  CSRF bloqueado por `Origin`/`Sec-Fetch-Site` en el proxy y `SameSite=Strict` en la cookie.
+- **XSS en el portal**: ningún `v-html` ni `innerHTML`; `?volver=` solo admite dos rutas fijas; el botón de
+  un anuncio solo `http(s)://` o ruta propia que no empieza con `//`.
+- **PDF**: `htmlAPdf` (pdfkit) no ejecuta scripts ni descarga nada (`<img>` solo del mapa de imágenes).
+
+### PORTAL-1 · Alta · Corregido
+
+**Ruta de ataque.** Un invitado en el Wi-Fi de un cliente suspendido (comparte la IP pública de su sesión
+PPPoE), o quien tenga el enlace `/corte?c=<código>`, pulsa «Ver mi cuenta» (`POST /portal/corte/sesion`,
+decisión del PM: «Sí, directo») y recibe la sesión del cliente. Con ella llamaba a
+`PUT /portal/contacto { email: "atacante@…" }` (o `POST /portal/telegram/vincular` con su propio Telegram),
+y después `POST /portal/codigo` con el NIT del cliente: el código de acceso llega al atacante y abre sesiones
+normales de 4 h, repetibles, aunque el servicio ya esté activo. Con la sesión veía facturas, NIT, dirección
+y teléfonos; además podía dar de baja los avisos por Telegram o WhatsApp.
+
+**Archivos.** `apps/api/start/routes/portal.ts` (rutas `PUT /portal/contacto`,
+`POST /portal/telegram/vincular`, `POST /portal/telegram/desvincular`, `POST /portal/whatsapp`), que solo
+pedían `exigirSesionPortal`.
+
+**Arreglo.** `exigirSesionVerificada` (`app/portal/acceso/sesion.ts`): una sesión `origen = corte` responde
+403 `sesion_insuficiente` («Para cambiar tus datos de contacto o tus avisos entra con tu código o tu
+contraseña»), el mismo código que ya usaban los contactos (`exigirDocumento`), así que la pantalla muestra
+el detalle de la API en su aviso de error. Ver la cuenta sigue siendo directo. OpenAPI regenerado (las
+descripciones nombran el 403).
+
+**Prueba.** `apps/api/tests/portal/seguridad_auditoria.spec.ts`, grupo PORTAL-1: por IP y por código de
+corte, cambiar correo, móvil, Telegram y WhatsApp responde 403 y el cliente no cambia; con una sesión por
+código o contraseña el cambio sí pasa. Sin el arreglo fallan 2 de las 3 pruebas.
+
+### PORTAL-2 · Media · Pendiente (decisión del PM)
+
+**Ruta de ataque.** En un router `ip_estatica` o `dhcp_fija` sin amarre IP-MAC, un vecino se pone la IP de un
+cliente suspendido. `POST /portal/corte/sesion` por IP lo rechaza (exige sesión PPPoE vigente,
+`abrir_sesion_corte.ts`), pero `GET /portal/destino-corte` (lo llama el portal cautivo en cada 302) lo
+identifica por la asignación estática y le entrega el código de la suspensión
+(`start/routes/portal.ts`, ruta `/portal/destino-corte`; `actions/emitir_codigo_corte_ip.ts`). Con
+`?c=<código>`, «Ver mi cuenta» abre la sesión sin mirar la IP. Desde PORTAL-1 esa sesión ya no cambia los
+canales; sigue viendo los datos completos de la cuenta.
+
+**Por qué no se corrige aquí.** Las dos salidas cambian lo que ve un cliente legítimo: (a) que
+`destino-corte` solo dé el código con una sesión PPPoE vigente (los clientes de IP estática perderían el
+segundo salto con código y verían «no identificado» si su segundo salto sale por Internet); (b) que la
+sesión por código exija lo mismo que por IP cuando el código se entregó por IP (los de IP estática no
+podrían usar «Ver mi cuenta»). Es la misma decisión de «Ver mi cuenta» del PM, ahora con el caso de IP
+estática a la vista. Recomendación: (b), guardando en `core.codigos_corte` cómo se entregó el código.
+
+### PORTAL-3 · Baja · Corregido (mejorado)
+
+**Ruta de ataque.** Quien tiene `documentos.editar` en el panel guarda una plantilla con
+`{{=<% %>=}}<p><%& cliente.nombre %></p>`. La regla de `validarPlantilla` solo buscaba `{{{` y `{{&` en el
+texto, así que pasaba y el nombre del cliente (que el cliente no edita, pero sí la oficina o una importación)
+salía sin escapar en el HTML del aviso de cobro, el recibo o la nota. El impacto es limitado: `htmlAPdf` no
+ejecuta scripts ni descarga nada; solo deja meter marcas en el PDF.
+
+**Archivo.** `apps/api/app/portal/documentos/render.ts` (`validarPlantilla`).
+
+**Arreglo.** Además del texto, se recorren los tokens de `Mustache.parse` (también dentro de secciones) y se
+rechazan `&`, `{`, `=` (cambio de delimitadores) y `>` (parciales, que no existen): 422 en `html`.
+
+**Prueba.** `seguridad_auditoria.spec.ts`, grupo PORTAL-3 (delimitadores con `&` y `{`, dentro de una
+sección, triple bigote, `{{ &`, parcial; un nombre con marcas sale escapado). Sin el arreglo fallan las dos.
+Pendiente para A4: el espejo del panel (`apps/web/app/utils/esquemasConfiguracion.ts`) aún valida solo
+`{{{` y `{{&`; la API responde 422 igual.
+
+### PORTAL-4 · Alta (diseño) · Pendiente (decisión del PM)
+
+**Ruta de ataque.** La contraseña por defecto de una empresa (`core.portal_contrasenas_defecto`) es la misma
+para todos sus clientes y se les entrega a todos. Un cliente que la conoce y sabe el NIT o DPI de otro (sale
+en facturas, contratos, recibos) entra con `POST /portal/entrar` como ese otro, si nunca la cambió. La
+sesión exige cambiarla, pero el cambio pide la actual (la por defecto, que el atacante conoce): fija una
+propia, el dueño queda fuera y el atacante ve sus datos cuando quiera. El límite (5 fallos por documento, 20
+por IP en 15 min) no ayuda: basta un intento por víctima.
+
+**Archivos.** `app/portal/acceso/contrasenas.ts`, `actions/entrar_con_contrasena.ts`,
+`actions/cambiar_contrasena.ts`.
+
+**Recomendación (cambia el comportamiento, por eso no se implementa).** Contraseña inicial **por cliente**
+(generada al crear el cliente y entregada en el contrato o por el canal registrado) en vez de una por
+empresa; o, como mínimo, que la primera entrada con la por defecto pida además un código de acceso al
+correo o Telegram registrado antes de dejar fijar la propia.
+
+### PORTAL-5 · Baja · Pendiente (recomendación)
+
+`apps/portal/server/utils/cabecerasSeguridad.ts` (`cspDeHtml`) calcula el hash de cada `<script>` en línea
+del HTML ya renderizado, venga de Nuxt o no. Hoy no hay inyección posible (Vue escapa todo y no hay
+`v-html`), pero si un día la hubiera, el script inyectado quedaría permitido por su propio hash: la CSP no es
+una segunda barrera. `docs/seguridad/portal.md` dice «el hash de cada script en línea que pone Nuxt».
+Recomendación: hashear solo los scripts que emite Nuxt (estado, modo de color, importmap), reconocidos por
+sus atributos o su contenido fijo, o pasar a `nonce`; necesita una prueba en navegador de las cuatro
+páginas, por eso no va en esta tanda.
+
+### PORTAL-6 · Baja · Pendiente (recomendación)
+
+`POST /portal/codigo` con `identificador`: si el cliente no existe responde al instante con la respuesta
+ciega; si existe, envía el correo o el Telegram dentro de la petición (cientos de ms) y responde 503 si el
+canal falla (`actions/solicitar_codigo.ts`). Con el límite por IP (30 por minuto) se puede confirmar si un
+NIT o usuario PPPoE es cliente. Recomendación: encolar el envío y responder igual en los dos casos.
+
+### PORTAL-7 · Baja · Aceptado
+
+Las métricas de anuncios son informativas; el límite por IP y la clave única por visitante bastan.
+
+### PORTAL-8 · Baja · Pendiente (recomendación para A6)
+
+`resolverIpOrigen` (`app/portal/ip_origen.ts`) sigue la cadena mientras la IP sea un proxy confiable. Si
+`PORTAL_PROXIES_CONFIABLES` incluyera la red de los clientes (p. ej. `172.16.0.0/12` con un pool PPPoE en
+`172.20.0.0/16`), el `X-Forwarded-For` que escribe el cliente se tomaría como su IP. Producción usa la /24 de
+compose y el síntoma sería visible (esos clientes saldrían «ip_de_proxy»), por eso es baja. Recomendación
+para A6: que el diagnóstico de corte avise si alguna red de `network.redes_ipv4` se solapa con
+`PORTAL_PROXIES_CONFIABLES`.
+
+### PORTAL-9 · Corregido
+
+`docs/seguridad/portal.md` actualizado: HSTS (Caddy), límite antes del validador, `Idempotency-Key`
+acotada, actor `cliente` y la regla nueva de PORTAL-1.
+
+## Verificación automática
+
+`apps/api/tests/portal/seguridad_auditoria.spec.ts` corre en CI con el resto de `tests/portal`: si una ruta
+vuelve a dejar cambiar los canales con la sesión de `/corte`, o una plantilla vuelve a admitir delimitadores
+o `&`, falla. `tests/portal/seguridad.spec.ts` sigue exigiendo límite de peticiones en cada ruta `/portal/*`.
+
+## Pendientes para otros
+
+| Qué | Quién |
+| --- | --- |
+| PORTAL-2 y PORTAL-4: decidir | PM (vía líder) |
+| Espejo de la validación de plantillas (`{{=`, `{{>`) en `apps/web/app/utils/esquemasConfiguracion.ts` | A4 |
+| Aviso de solapamiento de `PORTAL_PROXIES_CONFIABLES` con redes de clientes | A6 |

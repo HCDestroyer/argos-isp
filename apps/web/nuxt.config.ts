@@ -1,4 +1,5 @@
 import { permisosContrato } from './herramientas/permisosContrato'
+import { CABECERAS_BASE } from './server/utils/cabecerasSeguridad'
 
 // Panel de administración de ArgosIsp.
 // SPA (ssr: false): el panel no necesita SEO y así el navegador habla directo con la API
@@ -40,6 +41,13 @@ export default defineNuxtConfig({
             // NUXT_PUBLIC_DOCS_URL: sitio de documentación que abre el botón «Ayuda».
             docsUrl: 'https://hcdestroyer.github.io/argos-isp/',
         },
+    },
+
+    // Cabeceras de seguridad también en los archivos estáticos (`/_nuxt/*`, `favicon.svg`), que Nitro
+    // sirve antes que `server/middleware/0-seguridad.ts` (PANEL-1, `docs/seguridad/auditoria-2026-12/panel.md`).
+    // El middleware las pone en todo lo demás sin depender de la ruta.
+    routeRules: {
+        '/**': { headers: { ...CABECERAS_BASE } },
     },
 
     compatibilityDate: '2026-10-01',

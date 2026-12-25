@@ -59,6 +59,7 @@ function datosArchivo(a: RespaldoAgente) {
         sha256: a.sha256,
         verificado: a.verificado,
         ubicacion: a.ubicacion,
+        ubicacion_motivo: a.ubicacion_motivo ?? null,
         version_argosisp: a.version,
         ultima_migracion: a.ultima_migracion,
         filas_total: a.filas_total,
@@ -258,6 +259,7 @@ export default class SincronizarRespaldos extends DomainAction<EntradaSincroniza
             if (fila.estado !== 'listo' || registradas.has(a.clave)) continue
             const cambio =
                 fila.ubicacion !== a.ubicacion ||
+                (fila.ubicacion_motivo ?? null) !== (a.ubicacion_motivo ?? null) ||
                 Number(fila.tamano_bytes) !== a.tamano_bytes ||
                 fila.sha256 !== a.sha256 ||
                 fila.verificado !== a.verificado ||

@@ -37,6 +37,7 @@ export function servicio(
         pass_ppp: cifrar(pass, CLAVE),
         estado: 'activo',
         router_id: 1,
+        permitir_otros_nas: false,
         control_velocidad: 'simple',
         velocidad: null,
         plan: {

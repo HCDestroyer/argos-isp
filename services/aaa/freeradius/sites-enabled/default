@@ -14,6 +14,16 @@
 #  sesión: estable, el mismo para el authorize y todo el accounting de una sesión PPPoE. aaa calcula
 #  lo mismo si la cabecera no llega (services/aaa/src/request_id.ts); cambiar los dos a la vez.
 #
+#  Authorization: Bearer $ENV{AAA_REST_TOKEN}, la misma variable en aaa y en FreeRADIUS. Con ella aaa
+#  rechaza (401) toda llamada a /aaa/* que no venga de FreeRADIUS: authorize devuelve la contraseña
+#  PPPoE en claro. Sin la variable va vacía y aaa, sin token, no la exige (services/aaa/README.md,
+#  "Credencial de FreeRADIUS"). Solo [A-Za-z0-9_-]: va dentro de una cadena con xlat.
+#
+#  X-Argos-Nas: %{client:shortname}, el cliente RADIUS que aceptó el paquete (router-<id> en clients.d,
+#  elegido por la IP de origen y verificado con su secret). aaa rechaza (nas_distinto) a un NAS que pide
+#  por un user_ppp de otro router, y el worker ignora su accounting (RADIUS-9, services/aaa/src/nas.ts).
+#  No se usa NAS-IP-Address: lo escribe el propio NAS.
+#
 server default {
 
 listen {
@@ -43,6 +53,8 @@ authorize {
 	#  el perfil de corte); retirado o inexistente → 401 (reject) o 404 (notfound).
 	update control {
 		&REST-HTTP-Header := "X-Request-Id: rad-%{md5:%{%{NAS-IP-Address}:-%{NAS-IPv6-Address}}|%{%{Acct-Session-Id}:-u:%{User-Name}}}"
+		&REST-HTTP-Header += "Authorization: Bearer $ENV{AAA_REST_TOKEN}"
+		&REST-HTTP-Header += "X-Argos-Nas: %{client:shortname}"
 	}
 	rest
 	if (fail || notfound || invalid || userlock) {
@@ -72,6 +84,8 @@ accounting {
 	#  Si aaa falla no se responde Accounting-Response y el NAS reintenta: es lo que queremos.
 	update control {
 		&REST-HTTP-Header := "X-Request-Id: rad-%{md5:%{%{NAS-IP-Address}:-%{NAS-IPv6-Address}}|%{%{Acct-Session-Id}:-u:%{User-Name}}}"
+		&REST-HTTP-Header += "Authorization: Bearer $ENV{AAA_REST_TOKEN}"
+		&REST-HTTP-Header += "X-Argos-Nas: %{client:shortname}"
 	}
 	rest
 }
@@ -86,6 +100,8 @@ post-auth {
 	Post-Auth-Type REJECT {
 		update control {
 			&REST-HTTP-Header := "X-Request-Id: rad-%{md5:%{%{NAS-IP-Address}:-%{NAS-IPv6-Address}}|%{%{Acct-Session-Id}:-u:%{User-Name}}}"
+			&REST-HTTP-Header += "Authorization: Bearer $ENV{AAA_REST_TOKEN}"
+			&REST-HTTP-Header += "X-Argos-Nas: %{client:shortname}"
 		}
 		rest {
 			fail = 1

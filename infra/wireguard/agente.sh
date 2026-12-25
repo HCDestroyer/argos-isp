@@ -44,6 +44,8 @@ morir() {
 [[ "$RED" =~ ^([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})\.0/([0-9]{1,2})$ ]] || morir "ARGOSISP_WG_RED='$RED' no es una red IPv4 terminada en .0"
 IP_SERVIDOR="${BASH_REMATCH[1]}.1"
 
+# requirepass (INF-9): redis-cli la lee de REDISCLI_AUTH (no aparece en `ps`); sin contraseña no se define
+if [ -n "${REDIS_PASSWORD:-}" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi
 rcli() { redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" --json "$@"; }
 
 # Convierte a.b.c.d en un entero (para comprobar que la IP del túnel está en la red)

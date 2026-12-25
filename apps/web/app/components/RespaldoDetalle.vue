@@ -96,6 +96,17 @@ async function copiarSha() {
                 >
                     {{ estado.nota }}
                 </p>
+                <p
+                    v-if="motivoUbicacion(respaldo)"
+                    class="flex items-start gap-1.5 text-sm text-warning"
+                    data-prueba="detalle-motivo-ubicacion"
+                >
+                    <UIcon
+                        name="i-lucide-cloud-off"
+                        class="mt-0.5 size-4 shrink-0"
+                    />
+                    <span>{{ motivoUbicacion(respaldo) }}</span>
+                </p>
                 <dl class="grid grid-cols-[8.75rem_minmax(0,1fr)] gap-x-3.5 gap-y-2 text-sm">
                     <template
                         v-for="fila in filas"

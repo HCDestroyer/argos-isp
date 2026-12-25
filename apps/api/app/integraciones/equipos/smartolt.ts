@@ -156,6 +156,7 @@ async function pedir(
             cuerpo: opciones.form ? new URLSearchParams(opciones.form).toString() : undefined,
             cuerpoAuditado: opciones.form,
             servicioId: opciones.servicioId,
+            empresaId: config.empresaId ?? null,
             timeoutMs: opciones.timeoutMs ?? TIMEOUT_LECTURA_MS,
             reintentos: opciones.reintentos,
         })

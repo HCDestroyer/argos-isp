@@ -19,6 +19,8 @@ import { CONF, exec, IMAGEN_FREERADIUS, motivoSinDocker } from './docker.ts'
  */
 
 const SECRET = 'secreto-local-de-prueba'
+/** AAA_REST_TOKEN: aaa exige la credencial; FreeRADIUS la manda desde su entorno (RADIUS-1). */
+const TOKEN_REST = randomBytes(32).toString('hex')
 const motivo = motivoSinDocker()
 
 interface Respuesta {
@@ -54,7 +56,7 @@ describe('FreeRADIUS en Docker → aaa (radtest PAP/CHAP)', { skip: motivo ?? fa
     let app: ReturnType<typeof crearApp>
     const encolados: RegistroAccounting[] = []
     /** X-Request-Id que mandó FreeRADIUS y el que aaa derivaría del mismo paquete. */
-    const ids: { ruta: string; cabecera: unknown; derivado: string | null }[] = []
+    const ids: { ruta: string; cabecera: unknown; derivado: string | null; nas: unknown }[] = []
     const cola: ColaAccounting = {
         encolar: async (r) => {
             encolados.push(r)
@@ -126,12 +128,14 @@ describe('FreeRADIUS en Docker → aaa (radtest PAP/CHAP)', { skip: motivo ?? fa
             perfil: PERFIL,
             logLevel: 'silent',
             cola,
+            restToken: TOKEN_REST,
         })
         app.addHook('preHandler', async (req) => {
             ids.push({
                 ruta: req.routeOptions.url ?? '',
                 cabecera: req.headers['x-request-id'],
                 derivado: idDerivado(leerAtributos(req.body)),
+                nas: req.headers['x-argos-nas'],
             })
         })
         // 0.0.0.0: el contenedor llega al host por host-gateway (sin --network host, sin chocar con 1812 del host).
@@ -149,6 +153,8 @@ describe('FreeRADIUS en Docker → aaa (radtest PAP/CHAP)', { skip: motivo ?? fa
             `AAA_URL=http://host.docker.internal:${puerto}`,
             '-e',
             `RADIUS_LOCAL_SECRET=${SECRET}`,
+            '-e',
+            `AAA_REST_TOKEN=${TOKEN_REST}`,
             '-e',
             'RADIUS_LAB_NAS_IP=192.0.2.250',
             '-e',
@@ -342,6 +348,15 @@ describe('FreeRADIUS en Docker → aaa (radtest PAP/CHAP)', { skip: motivo ?? fa
         for (const { ruta, cabecera, derivado } of ids) {
             assert.match(String(cabecera), /^rad-[0-9a-f]{32}$/, ruta)
             assert.equal(cabecera, derivado, ruta)
+        }
+    })
+
+    it('X-Argos-Nas (RADIUS-9): %{client:shortname} se expande; el cliente fijo localhost no es router-<id>', () => {
+        assert.ok(ids.length > 0)
+        for (const { ruta, nas } of ids) {
+            // radtest y radclient entran por el cliente `localhost` de clients.conf (sin shortname router-<id>)
+            if (nas !== undefined) assert.doesNotMatch(String(nas), /^router-\d+$/, ruta)
+            assert.doesNotMatch(String(nas ?? ''), /%\{/, `${ruta}: la cabecera llegó sin expandir`)
         }
     })
 

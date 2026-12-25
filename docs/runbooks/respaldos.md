@@ -49,15 +49,16 @@ Los respaldos pedidos desde el panel se llaman `argosisp-<marca>-manual.dump[.ag
 ## Recomendado
 
 1. **Otro disco:** monta un disco externo o un NFS y pon su ruta en `BACKUP_HOST_DIR`.
-2. **Cifrado:** genera la clave **fuera del servidor** y guarda la privada en un gestor de secretos:
+2. **Cifrado:** `sudo argosisp clave-respaldos generar` crea el par, muestra la clave privada **una sola vez** y pide escribir `GUARDADA` antes de activarla. Cópiala a un gestor de contraseñas o a un medio guardado **fuera del servidor**: sin ella ningún respaldo cifrado se puede restaurar. En el `.env` solo queda la pública (`BACKUP_AGE_RECIPIENTS`). Si prefieres crear el par en otra máquina:
 
     ```sh
-    age-keygen -o age.key   # imprime la clave pública: va a BACKUP_AGE_RECIPIENTS
+    age-keygen -o age.key                      # en tu equipo: imprime la clave pública
+    sudo argosisp clave-respaldos cargar age1…  # en el servidor: solo la pública
     ```
 
-    La clave privada **no** vive en el servidor: solo se copia a `respaldos-config/age.key` mientras restauras, y se borra después.
+    `instalar.sh` ofrece generarla al terminar, o la recibe con `--clave-respaldos age1…`. `argosisp clave-respaldos estado` dice si los respaldos salen cifrados. La clave privada **no** vive en el servidor: solo se copia a `respaldos-config/age.key` mientras restauras, y se borra después.
 
-3. **Copia remota:** crea el remoto con `rclone config` en otra máquina, copia el `rclone.conf` resultante a `/opt/argosisp/respaldos-config/` y pon `BACKUP_RCLONE_DESTINO`.
+3. **Copia remota:** crea el remoto con `rclone config` en otra máquina, copia el `rclone.conf` resultante a `/opt/argosisp/respaldos-config/` y pon `BACKUP_RCLONE_DESTINO`. **Al remoto solo sale lo cifrado** (auditoría de seguridad 2026-12, INF-7): sin clave age el respaldo queda solo en el servidor (`solo_local`, motivo «sin cifrar») y la salud del sistema, el panel, `argosisp estado`, `levantar` y `actualizar` lo avisan. Un respaldo hecho antes de tener clave nunca se sube; los nuevos sí. Mientras no hay clave tampoco corre la retención remota, así que las copias que ya estaban allá no se borran. Las copias en claro de versiones anteriores siguen en el remoto hasta que la retención las borre: si quieres quitarlas antes, bórralas a mano (`rclone delete` de los `argosisp-*.dump` sin `.age`).
 4. En un Raspberry Pi, sobre todo: respaldo fuera del equipo y UPS.
 
 ## Respaldo a mano
@@ -117,6 +118,7 @@ En el repositorio hay además un ensayo completo en un entorno limpio (restaurar
 | La copia remota no aparece                 | `BACKUP_RCLONE_DESTINO` o `rclone.conf` mal              | Probar el remoto con `rclone ls` desde otra máquina con el mismo `rclone.conf`                                               |
 | Disco lleno                                | Retención larga, respaldos muy grandes o muchos manuales | Bajar `BACKUP_RETENCION_DIAS`, borrar manuales desde el panel o mover `BACKUP_HOST_DIR` a un disco más grande                |
 | Panel: «servicio de respaldos no responde» | El agente no corre o el token no coincide                | `sudo argosisp logs backup` (busca `agente:`); `BACKUP_AGENTE_TOKEN` es el mismo para api y backup; `sudo argosisp levantar` |
+| Salud: «Sin clave de cifrado (age)»        | Hay `BACKUP_RCLONE_DESTINO` y no hay clave age           | `sudo argosisp clave-respaldos generar` (guarda la privada fuera del servidor); el siguiente respaldo ya se copia cifrado     |
 | Panel: «descarga desactivada»              | Sin destinatarios age                                    | Configura `BACKUP_AGE_RECIPIENTS` (ver «Recomendado») y `sudo argosisp levantar`; los respaldos nuevos salen cifrados        |
 | Un respaldo aparece «solo local»           | La copia remota falló                                    | Se reintenta en la siguiente corrida; revisa el remoto si sigue                                                              |
 

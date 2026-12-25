@@ -14,6 +14,40 @@ Diagnóstico y operación técnica (métricas, logs, `radtest`, repoblado, modo 
 
 Eventos: `sesion.iniciada` y `sesion.terminada` los emite el worker de accounting de `apps/api` (`app/network/sesiones`) a partir de lo que encola `aaa`; `aaa.caido` / `aaa.recuperado` los emite el vigía de `apps/api` (`node ace aaa:vigilar`, que sondea `GET /health` de cada nodo; ver `apps/api/app/network/sesiones/README.md`). No consume eventos: la caché la mantiene A1.
 
+## Credencial de FreeRADIUS (`AAA_REST_TOKEN`)
+
+`/aaa/authorize` devuelve la contraseña PPPoE en claro y `/aaa/accounting` abre y cierra sesiones, así
+que solo FreeRADIUS debe poder llamarlos. Con `AAA_REST_TOKEN` definido (32 a 256 caracteres de
+`[A-Za-z0-9_-]`, p. ej. `openssl rand -hex 32`), `aaa` exige `Authorization: Bearer <token>` en `/aaa/*`
+y responde 401 sin él (sin leer Redis ni la API). FreeRADIUS lo manda desde su propio entorno
+(`sites-enabled/default`, `$ENV{AAA_REST_TOKEN}`): **la misma variable en los dos contenedores**.
+Sin la variable, `aaa` avisa al arrancar y no exige nada (comportamiento anterior). `/health` y
+`/metrics` (este con `METRICS_TOKEN`) no cambian. Además: cuerpo máximo de 64 KiB y `User-Name` /
+`Acct-Session-Id` de hasta 253 bytes sin caracteres de control (lo que cabe en un atributo RADIUS).
+Auditoría: `docs/seguridad/auditoria-2026-12/radius.md`.
+
+## Solo desde el router del servicio (RADIUS-9, `src/nas.ts`)
+
+FreeRADIUS manda `X-Argos-Nas: %{client:shortname}` en cada llamada: el cliente RADIUS que aceptó el
+paquete (`router-<id>` de `clients.d`, elegido por la IP de origen y verificado con el secret; no el
+`NAS-IP-Address`, que escribe el propio NAS). Si es otro router del panel y el router del servicio no
+tiene `permitir_otros_nas`, `/aaa/authorize` responde 401 (Access-Reject) con `motivo: nas_distinto` en el
+log y encola el job `nas_distinto` (una fila de `audit.red` tipo `radius` por NAS, usuario y 10 min). En
+accounting, `aaa` pasa `nas_router_id` al job y el worker decide (`contratos/accounting.md`). Los clientes
+fijos de `clients.conf` (`localhost`, `mikrotik-lab`) no se comparan. Se abre por router con
+`permitir_otros_nas` (`PUT /routers/:id`) en redes con varios NAS que comparten clientes.
+
+`RADIUS_NAS_MODO`: `rechazar` hace lo de arriba; `registrar` (por defecto, sin la variable) no rechaza y
+solo encola el job `nas_distinto` con `modo: registrar`. `instalar.sh` pone `rechazar` en las instalaciones
+nuevas y `argosisp actualizar` deja `registrar` en las anteriores, para no cortar a clientes cuyo router en
+Argos no coincide con el NAS por el que entran (datos migrados, routers unidos, concentradores redundantes).
+Se pasa a `rechazar` cuando `GET /api/v1/red/nas-distintos?dias=7` queda vacío.
+
+## Redis con contraseña (`REDIS_PASSWORD`, INF-9)
+
+Si está definida, `aaa` la usa en sus tres conexiones (autorización, cola de accounting y eventos de
+clientes RADIUS). La generan `instalar.sh` y `argosisp actualizar`; Redis arranca con `--requirepass`.
+
 ## `/aaa/authorize`
 
 1. Lee `User-Name` del cuerpo de `rlm_rest`.

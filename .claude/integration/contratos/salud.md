@@ -69,11 +69,12 @@ El orden de la lista es el de esta tabla. Los ids con `<…>` se repiten (uno po
 | `cron.facturacion` | procesos | Última corrida correcta de `facturas.generar` (canal `cron`, `audit.acciones`) | degradado si la última tiene > 26 h; `desconocido` si no hay ninguna en 40 días. `desde` = última corrida | `ultima_corrida` |
 | `cron.vencimiento` | procesos | `facturas.vencer_pendientes` | igual | `ultima_corrida` |
 | `cron.corte` | procesos | `servicios.corte` | igual | `ultima_corrida` |
-| `respaldos` | procesos | Archivo `*.dump` / `*.dump.age` más reciente en `BACKUP_DIR` (la variable de `infra/backups/respaldar.sh`, si la API la ve) | ok < 26 h; degradado ≥ 26 h; caido ≥ 72 h (o sin ningún respaldo); `desconocido` si `BACKUP_DIR` no está configurado en la API o no se puede leer | `ultimo` (ISO), `archivo`, `tamano_bytes` |
+| `respaldos` | procesos | Archivo `*.dump` / `*.dump.age` más reciente en `BACKUP_DIR` (la variable de `infra/backups/respaldar.sh`, si la API la ve) | ok < 26 h; degradado ≥ 26 h; caido ≥ 72 h (o sin ningún respaldo); `desconocido` si `BACKUP_DIR` no está configurado en la API o no se puede leer. Además degradado si hay destino remoto sin clave age (el último respaldo quedó `solo_local` con motivo `sin_cifrar`, INF-7): el `detalle` lo dice | `ultimo` (ISO), `archivo`, `tamano_bytes`; `remoto: sin_cifrar` con el aviso de INF-7 |
 | `host.cpu` | host | `os.loadavg()` / núcleos, del host donde corre la API | degradado si carga 5 min / núcleos ≥ 1.5; caido ≥ 3 | `carga_1`, `carga_5`, `carga_15`, `nucleos` |
 | `host.memoria` | host | `os.totalmem()` / `os.freemem()` | degradado ≥ 90 % usada; caido ≥ 97 % | `usada_bytes`, `total_bytes`, `porcentaje` |
 | `host.disco` | host | `fs.statfs` del volumen de `COMPROBANTES_DIR` (datos, logos y comprobantes) | degradado con ≥ 80 % usado; caido con ≥ 95 % usado (pedido del PM) | `libre_bytes`, `usado_bytes`, `total_bytes`, `porcentaje_usado`, `ruta` |
 | `almacenamiento` | nucleo | Solo con `ALMACENAMIENTO_CONTROLADOR=s3` (`contratos/almacenamiento.md` §4): HEAD de una clave de `.salud/` en el bucket, sin escribir | ok si responde (404 incluido); caido si no responde, las credenciales fallan o pasa el límite | `destino` (`s3:<bucket>/<prefijo>`, sin secretos) |
+| `pasarela_falsa` | procesos | Solo si `PASARELA_PROVEEDOR=falsa` con `NODE_ENV=production` (DINERO-4, `componenteSaludPasarelaFalsa` de billing): la pasarela de laboratorio está configurada en una instalación de producción | Siempre degradado: apagada (falta `PASARELA_FALSA_PERMITIR_PRODUCCION=si` o un secreto propio; los cobros responden 503) o encendida (cualquiera con el enlace de un cobro lo marca pagado). No aparece en otro caso | `encendida` (`si` \| `no`) |
 
 Notas:
 

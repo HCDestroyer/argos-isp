@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { credencialValida } from './autenticacion.ts'
 
 /**
  * Métricas Prometheus de `aaa` (`GET /metrics`, formato de exposición de texto 0.0.4, sin
@@ -134,13 +134,17 @@ export class MetricasAaa {
         l.push('# HELP argosisp_aaa_redis_arriba 1 si la conexión a Redis está lista')
         l.push('# TYPE argosisp_aaa_redis_arriba gauge')
         l.push(`argosisp_aaa_redis_arriba ${estado.redisArriba ? 1 : 0}`)
-        l.push('# HELP argosisp_aaa_degradado 1 si aaa está autorizando sin Redis ni API (último perfil conocido)')
+        l.push(
+            '# HELP argosisp_aaa_degradado 1 si aaa está autorizando sin Redis ni API (último perfil conocido)',
+        )
         l.push('# TYPE argosisp_aaa_degradado gauge')
         l.push(`argosisp_aaa_degradado ${this.enDegradado ? 1 : 0}`)
         l.push('# HELP argosisp_aaa_degradado_total Autorizaciones sin Redis ni API, por resultado')
         l.push('# TYPE argosisp_aaa_degradado_total counter')
         for (const r of ['perfil', 'sin_perfil', 'desactivado'] as const) {
-            l.push(`argosisp_aaa_degradado_total${etiquetas({ resultado: r })} ${this.#degradados.get(r) ?? 0}`)
+            l.push(
+                `argosisp_aaa_degradado_total${etiquetas({ resultado: r })} ${this.#degradados.get(r) ?? 0}`,
+            )
         }
         if (estado.ultimoConocido) {
             l.push('# HELP argosisp_aaa_ultimo_conocido_registros Perfiles guardados para el modo degradado')
@@ -161,8 +165,6 @@ export class MetricasAaa {
 
 /** `METRICS_TOKEN` vacío: abierto (red interna). Con token: `Authorization: Bearer <token>`. */
 export function scrapeAutorizado(token: string | undefined, cabecera: string | undefined): boolean {
-    if (!token) return true
-    const esperado = Buffer.from(`Bearer ${token}`)
-    const recibido = Buffer.from(cabecera ?? '')
-    return esperado.length === recibido.length && timingSafeEqual(esperado, recibido)
+    // Hash y comparación en tiempo constante (tampoco filtra el largo del token).
+    return credencialValida(token, cabecera)
 }

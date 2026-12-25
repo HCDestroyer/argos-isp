@@ -224,15 +224,22 @@ export const AlcancesToken = definirEsquema('AlcancesToken', {
 
 export const TokenApi = definirEsquema(
     'TokenApi',
-    objeto({
-        id,
-        usuario_id: id,
-        nombre: texto,
-        alcances: AlcancesToken,
-        ultimo_uso: nulable(instante),
-        revocado_en: nulable(instante),
-        created_at: instante,
-    }),
+    objeto(
+        {
+            id,
+            usuario_id: id,
+            nombre: texto,
+            alcances: AlcancesToken,
+            ultimo_uso: {
+                ...nulable(instante),
+                description: 'Último uso; se actualiza como mucho una vez por minuto',
+            },
+            vence_en: { ...nulable(instante), description: 'Vencimiento fijado al crearlo; null = no vence' },
+            revocado_en: nulable(instante),
+            created_at: instante,
+        },
+        // `vence_en` (NUC-3): la API siempre lo devuelve; obligatorio desde que las fixtures del panel lo traen
+    ),
 )
 
 export const TokenApiCreado = definirEsquema(
@@ -1341,6 +1348,12 @@ export const AaaServicio = definirEsquema(
             pass_ppp: { type: 'string', description: 'Cifrada (formato v1); el servicio aaa la descifra' },
             estado: EstadoServicio,
             router_id: id,
+            permitir_otros_nas: {
+                ...booleano,
+                description:
+                    'network.routers.permitir_otros_nas del router del servicio (RADIUS-9): false = aaa rechaza con ' +
+                    'nas_distinto si pregunta otro NAS registrado',
+            },
             control_velocidad: {
                 ...enumerado(['simple', 'arbol_pcq']),
                 description: 'network.routers.control_velocidad del router del servicio',
