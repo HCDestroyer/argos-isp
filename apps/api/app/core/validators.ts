@@ -1110,6 +1110,14 @@ export const crearTokenValidator = vine.compile(
             })
             .optional()
             .meta({ description: 'Alcances: permisos permitidos y routers, zonas o cajas' }),
+        vence_en: instanteIso()
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'Vencimiento opcional, en el futuro; no cambia después de crearlo. ' +
+                    'Ausente o null = no vence. Vencido responde 401 `token_vencido`',
+            }),
     }),
 )
 

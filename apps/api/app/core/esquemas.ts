@@ -224,15 +224,24 @@ export const AlcancesToken = definirEsquema('AlcancesToken', {
 
 export const TokenApi = definirEsquema(
     'TokenApi',
-    objeto({
-        id,
-        usuario_id: id,
-        nombre: texto,
-        alcances: AlcancesToken,
-        ultimo_uso: nulable(instante),
-        revocado_en: nulable(instante),
-        created_at: instante,
-    }),
+    objeto(
+        {
+            id,
+            usuario_id: id,
+            nombre: texto,
+            alcances: AlcancesToken,
+            ultimo_uso: {
+                ...nulable(instante),
+                description: 'Último uso; se actualiza como mucho una vez por minuto',
+            },
+            vence_en: { ...nulable(instante), description: 'Vencimiento fijado al crearlo; null = no vence' },
+            revocado_en: nulable(instante),
+            created_at: instante,
+        },
+        // la API siempre lo devuelve; opcional en el contrato para que los clientes de antes de NUC-3 sigan
+        // validando (fixtures del panel: pedido a A4)
+        ['vence_en'],
+    ),
 )
 
 export const TokenApiCreado = definirEsquema(

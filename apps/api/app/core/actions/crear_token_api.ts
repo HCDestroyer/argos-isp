@@ -14,6 +14,8 @@ export interface EntradaCrearTokenApi {
     usuario_id: number
     nombre: string
     alcances?: AlcancesToken
+    /** vencimiento opcional (futuro); null o ausente = no vence */
+    vence_en?: Date | null
 }
 
 export interface SalidaCrearTokenApi {
@@ -27,6 +29,9 @@ export interface SalidaCrearTokenApi {
  * el valor se devuelve una única vez. `alcances.permisos` recorta los permisos del usuario y
  * `routers`/`zonas`/`cajas` restringen su alcance, salvo en el usuario técnico de Iris, que solo
  * tiene alcance por empresas (422 `usuario_tecnico_solo_empresas`).
+ *
+ * `vence_en` (opcional, NUC-3) fija el vencimiento y no cambia después; debe estar en el futuro (422
+ * `vence_en_pasado`). Vencido, el guard responde 401 `token_vencido`. Sin él, el token no vence.
  *
  * Sin escalada de privilegios: el actor debe tener, como mínimo, los permisos (con su alcance de
  * router/zona/caja) y las empresas que tendría el token; si no, 403 `token_excede_permisos`
@@ -43,6 +48,16 @@ export default class CrearTokenApi extends DomainAction<EntradaCrearTokenApi, Sa
             .first()
         if (!usuario) throw new NoEncontrado(`El usuario ${input.usuario_id} no existe`)
 
+        const venceEn = input.vence_en ?? null
+        if (venceEn !== null && venceEn.getTime() <= Date.now()) {
+            throw new ValidacionFallida([
+                {
+                    field: 'vence_en',
+                    rule: 'vence_en_pasado',
+                    message: 'El vencimiento del token debe estar en el futuro',
+                },
+            ])
+        }
         const alcances = input.alcances ?? {}
         // Usuario técnico de Iris: sin `routers` ni `zonas` (contrato Iris 0.3.1 §1)
         const tecnico = await usuarioSoloEmpresas(t.trx, input.usuario_id)
@@ -92,6 +107,7 @@ export default class CrearTokenApi extends DomainAction<EntradaCrearTokenApi, Sa
                 nombre: input.nombre,
                 hash,
                 alcances: JSON.stringify(alcances),
+                vence_en: venceEn,
             })
             .returning('id')) as Array<{ id: number }>
         const id = fila!.id
@@ -102,6 +118,7 @@ export default class CrearTokenApi extends DomainAction<EntradaCrearTokenApi, Sa
             usuario_id: datos.usuario_id,
             nombre: datos.nombre,
             alcances: datos.alcances,
+            vence_en: datos.vence_en,
         })
         return { token: valor, datos }
     }

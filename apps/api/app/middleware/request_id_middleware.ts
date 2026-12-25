@@ -79,6 +79,9 @@ export default class RequestIdMiddleware {
                 ...(guard === 'tokens' && ctx.auth.use('tokens').token
                     ? { tokenApiId: Number(ctx.auth.use('tokens').token!.id) }
                     : {}),
+                ...((guard === 'api' || guard === 'panel') && sesionDe(ctx, guard) !== null
+                    ? { sesionId: sesionDe(ctx, guard) }
+                    : {}),
                 // multiempresa: empresa activa y alcance (middleware `empresa`, rutas con sesión)
                 ...(ctx.empresa
                     ? { empresaId: ctx.empresa.activa, empresasPermitidas: ctx.empresa.permitidas }
@@ -94,6 +97,13 @@ export default class RequestIdMiddleware {
 
         return next()
     }
+}
+
+/** Id de la sesión de login (`core.auth_access_tokens.id`) del guard `api` o `panel`, o null. */
+function sesionDe(ctx: HttpContext, guard: 'api' | 'panel'): number | null {
+    const identificador = ctx.auth.use(guard).user?.currentAccessToken?.identifier
+    const id = Number(identificador)
+    return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
 /** Canal de `X-Canal` que se respeta: uno de HTTP, o cualquiera con el token interno; si no, null. */

@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { Conflicto } from '#shared/errores'
 import { actualizarConVersion, verificarVersion } from '#shared/version'
 import { verEmpresaCompleta, type EmpresaCompleta } from '#core/empresas'
@@ -50,6 +51,8 @@ export default class CambiarPaisEmpresa extends DomainAction<EntradaCambiarPaisE
     protected async handle(input: EntradaCambiarPaisEmpresa, t: Transaccion): Promise<EmpresaCompleta> {
         t.fijarEntidad('empresa', input.id)
         t.fijarEmpresa(input.id)
+        // multiempresa: solo una empresa del alcance del actor (403 `empresa_no_permitida`)
+        exigirAccesoEmpresa(t.ctx, input.id)
         const pais = input.pais.toUpperCase()
         exigirPaisSoportado(pais)
         // la fila queda bloqueada: nadie emite un documento mientras se decide

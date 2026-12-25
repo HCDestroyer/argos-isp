@@ -6087,7 +6087,7 @@
       "post": {
         "operationId": "authRestablecerContrasena",
         "summary": "Cambiar la contraseña con el enlace de recuperación",
-        "description": "El token vale una vez (422 `enlace_invalido` si no existe, se usó o venció). Cierra todas las sesiones del usuario; después se entra con la contraseña nueva.",
+        "description": "El token vale una vez (422 `enlace_invalido` si no existe, se usó o venció). Cierra todas las sesiones del usuario y revoca sus tokens de API `atk_` (salvo los del usuario técnico de una integración); después se entra con la contraseña nueva.",
         "tags": [
           "auth"
         ],
@@ -110285,7 +110285,7 @@
                       "null"
                     ],
                     "maxLength": 200,
-                    "description": "Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial"
+                    "description": "Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`)"
                   },
                   "nas_ip": {
                     "type": [
@@ -110613,7 +110613,7 @@
                       "null"
                     ],
                     "maxLength": 200,
-                    "description": "Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar"
+                    "description": "Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`)"
                   },
                   "quitar_api_password": {
                     "description": "Borra la clave de la API (422 si además llega api_password)",
@@ -130389,6 +130389,14 @@
                     "required": [],
                     "additionalProperties": false,
                     "description": "Alcances: permisos permitidos y routers, zonas o cajas"
+                  },
+                  "vence_en": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "Vencimiento opcional, en el futuro; no cambia después de crearlo. Ausente o null = no vence. Vencido responde 401 `token_vencido`"
                   }
                 },
                 "required": [
@@ -130828,7 +130836,7 @@
       "put": {
         "operationId": "usuariosEditar",
         "summary": "Editar usuario y sus roles",
-        "description": "No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles (tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo.",
+        "description": "No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles (tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo. Cambiar `password` cierra las sesiones del usuario (si es uno mismo, menos la actual) y revoca sus tokens de API `atk_`, salvo los del usuario técnico de una integración (Iris, Horus, Nodo).",
         "tags": [
           "acl"
         ],
@@ -149945,6 +149953,14 @@
           },
           "sesiones_cerradas": {
             "type": "integer"
+          },
+          "tokens_revocados": {
+            "type": "integer",
+            "description": "Tokens de API `atk_` revocados (NUC-3)"
+          },
+          "tokens_conservados": {
+            "type": "integer",
+            "description": "Tokens que se conservaron: solo los del usuario técnico de una integración"
           }
         }
       },
@@ -201516,7 +201532,16 @@
               "string",
               "null"
             ],
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Último uso; se actualiza como mucho una vez por minuto"
+          },
+          "vence_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Vencimiento fijado al crearlo; null = no vence"
           },
           "revocado_en": {
             "type": [

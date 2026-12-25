@@ -31,7 +31,14 @@ import CrearRol from '#core/actions/crear_rol'
 import EditarRol from '#core/actions/editar_rol'
 import CrearTokenApi from '#core/actions/crear_token_api'
 import RevocarTokenApi from '#core/actions/revocar_token_api'
-import { listarPermisos, listarRoles, listarTokens, listarUsuarios, verUsuario } from '#core/consultas/acl'
+import {
+    empresasVisiblesAcl,
+    listarPermisos,
+    listarRoles,
+    listarTokens,
+    listarUsuarios,
+    verUsuario,
+} from '#core/consultas/acl'
 import { alcancesDelToken } from '#middleware/autorizar_middleware'
 import { alcanceDePermiso, exigirAlcance } from '#core/acl'
 import { conEstadoNodo } from '#core/iptv'
@@ -412,7 +419,7 @@ const usuarios: Ruta[] = [
         permiso: 'usuarios.ver',
         query: v.listarPaginadoValidator,
         respuesta: { status: 200, descripcion: 'Página de usuarios', esquema: pagina(Usuario) },
-        handler: (_ctx, { query }) => listarUsuarios(query),
+        handler: (ctx, { query }) => listarUsuarios(query, empresasVisiblesAcl(ctx.empresa)),
     }),
     definirRuta({
         metodo: 'post',
@@ -436,7 +443,8 @@ const usuarios: Ruta[] = [
         etiqueta: 'acl',
         permiso: 'usuarios.ver',
         respuesta: { status: 200, descripcion: 'Usuario', esquema: Usuario },
-        handler: (_ctx, { params }) => verUsuario(Number(params.id)),
+        handler: (ctx, { params }) =>
+            verUsuario(Number(params.id), undefined, empresasVisiblesAcl(ctx.empresa)),
     }),
     definirRuta({
         metodo: 'put',
@@ -445,7 +453,9 @@ const usuarios: Ruta[] = [
         resumen: 'Editar usuario y sus roles',
         descripcion:
             'No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles ' +
-            '(tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo.',
+            '(tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo. ' +
+            'Cambiar `password` cierra las sesiones del usuario (si es uno mismo, menos la actual) y revoca sus tokens ' +
+            'de API `atk_`, salvo los del usuario técnico de una integración (Iris, Horus, Nodo).',
         etiqueta: 'acl',
         permiso: 'usuarios.editar',
         cuerpo: v.editarUsuarioValidator,
@@ -546,7 +556,7 @@ const usuarios: Ruta[] = [
         permiso: 'tokens.ver',
         query: v.listarPaginadoValidator,
         respuesta: { status: 200, descripcion: 'Página de tokens', esquema: pagina(TokenApi) },
-        handler: (_ctx, { query }) => listarTokens(query),
+        handler: (ctx, { query }) => listarTokens(query, empresasVisiblesAcl(ctx.empresa)),
     }),
     definirRuta({
         metodo: 'post',
