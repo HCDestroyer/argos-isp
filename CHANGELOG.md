@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.48.0](https://github.com/HCDestroyer/argos-isp/compare/v1.47.1...v1.48.0) (2026-12-25)
+
+
+### Funcionalidades
+
+* **web:** pantallas de la segunda ronda de seguridad e integración de [#517](https://github.com/HCDestroyer/argos-isp/issues/517), [#518](https://github.com/HCDestroyer/argos-isp/issues/518) y [#520](https://github.com/HCDestroyer/argos-isp/issues/520) ([#521](https://github.com/HCDestroyer/argos-isp/issues/521)) ([2d73829](https://github.com/HCDestroyer/argos-isp/commit/2d738294a6ad780cc2d93d527b4eee37fc12f67e))
+
+
+### Correcciones
+
+* **billing:** auditoría de seguridad 2026-12, área dinero ([#510](https://github.com/HCDestroyer/argos-isp/issues/510)) ([6b0f406](https://github.com/HCDestroyer/argos-isp/commit/6b0f4063418f0a6d4c6f4ca83449c26cd17d0126))
+* **portal:** auditoría de seguridad dic. 2026 (PORTAL-1 a PORTAL-9) ([#509](https://github.com/HCDestroyer/argos-isp/issues/509)) ([5abd1c6](https://github.com/HCDestroyer/argos-isp/commit/5abd1c6362a64d1c05aa192f284e51f593191f0e))
+* **portal:** código en la primera entrada con la contraseña de la empresa; corte por IP fija (PORTAL-4, PORTAL-2) ([#519](https://github.com/HCDestroyer/argos-isp/issues/519)) ([2014231](https://github.com/HCDestroyer/argos-isp/commit/2014231095cc339565826f5cb27ba9d2a3993aab))
+* **radius:** credencial de FreeRADIUS en aaa, multiempresa en sesiones y endurecimiento ([#508](https://github.com/HCDestroyer/argos-isp/issues/508)) ([103be41](https://github.com/HCDestroyer/argos-isp/commit/103be41405cfe8f0c758ed9a73a182578f497284))
+* **web:** auditoría de seguridad del panel (cabeceras y CSP, CSV sin fórmulas, redirecciones) ([#512](https://github.com/HCDestroyer/argos-isp/issues/512)) ([18183d9](https://github.com/HCDestroyer/argos-isp/commit/18183d9e4373179f3874bc90238c1f94323e6715))
+
 ## [1.47.1](https://github.com/HCDestroyer/argos-isp/compare/v1.47.0...v1.47.1) (2026-12-25)
 
 
