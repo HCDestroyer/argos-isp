@@ -14,6 +14,8 @@ server.errorHandler(() => import('#exceptions/handler'))
 server.use([
     () => import('#middleware/container_bindings_middleware'),
     () => import('#middleware/request_id_middleware'),
+    // nosniff, Referrer-Policy y no-store con credenciales (auditoría 2026-12, NUC-4)
+    () => import('#shared/cabeceras_seguridad'),
     () => import('@adonisjs/cors/cors_middleware'),
 ])
 
