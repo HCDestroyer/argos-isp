@@ -116,6 +116,15 @@ function checkoutDe(datos: Record<string, any>): string {
     return id ? String(id) : ''
 }
 
+/** Moneda del aviso (la del reembolso en un reembolso), en mayúsculas; null si no la trae. */
+function monedaDe(datos: Record<string, any>, estado: EstadoNotificacion): string | null {
+    const moneda =
+        estado === 'reembolsado'
+            ? (datos.refund?.currency ?? datos.currency)
+            : (datos.currency ?? datos.checkout?.currency ?? datos.payment?.currency)
+    return typeof moneda === 'string' && moneda.trim() ? moneda.trim().toUpperCase() : null
+}
+
 function estadoDeCheckout(status: string): EstadoCobroProveedor {
     if (status === 'paid') return 'pagado'
     if (status === 'expired') return 'expirado'
@@ -300,6 +309,7 @@ export class PasarelaRecurrente implements Pasarela {
                     ? deCentavos(datos.refund.account_refunded_amount_in_cents)
                     : null,
             referencia_evento: referencia ? String(referencia) : null,
+            moneda: monedaDe(datos, estado),
             ocurrido_en: datos.created_at ? new Date(datos.created_at) : new Date(marca * 1000),
             payload: datos,
         }

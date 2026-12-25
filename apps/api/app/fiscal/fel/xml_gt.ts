@@ -33,8 +33,18 @@ export function fechaHoraGt(instante: Date): string {
     return DateTime.fromJSDate(instante).setZone(ZONA_NEGOCIO).toISO({ suppressMilliseconds: true })!
 }
 
+/**
+ * Caracteres que XML 1.0 no admite ni escapados (controles C0 salvo tab, salto y retorno, sustitutos
+ * sueltos, U+FFFE y U+FFFF). Un nombre o dirección con uno de ellos hacía que el certificador rechazara
+ * el documento entero; se quitan (mejora de la auditoría 2026-12).
+ */
+const NO_XML =
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+
 export function escaparXml(valor: string | number | null | undefined): string {
     return String(valor ?? '')
+        .replace(NO_XML, '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')

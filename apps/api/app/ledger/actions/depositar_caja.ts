@@ -10,6 +10,7 @@ import { bloquearCustodia, saldoCustodia } from '#ledger/custodia'
 import { fechaValida, hoyGuatemala } from '#ledger/fechas'
 import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import { egresosDelTurno } from '#ledger/egresos'
+import { cajaVisiblePara } from '#ledger/cajas'
 import { resolverCuentaBanco, type PedidoCuentaBanco } from '#ledger/cuentas_banco'
 import { depositosDelTurno, verDeposito, type DepositoVista } from '#ledger/transitos'
 import { pagosProveedoresDelTurno } from '#ledger/pagos_proveedores'
@@ -99,7 +100,10 @@ export default class DepositarCaja extends DomainAction<EntradaDepositarCaja, De
                 .where('id', input.caja_id)
                 .select('id', 'empresa_id', 'nombre', 'cuenta_id', 'activa')
                 .first()) as CajaDeposito | null
-            if (!caja) throw new NoEncontrado(`La caja ${input.caja_id} no existe`)
+            // DINERO-2 (auditoría 2026-12): fuera de la lista de usuarios de la caja, como si no existiera
+            if (!caja || !(await cajaVisiblePara(Number(caja.id), usuarioDelActor(t.ctx.actor), t.trx))) {
+                throw new NoEncontrado(`La caja ${input.caja_id} no existe`)
+            }
             empresaId = Number(caja.empresa_id)
             if (input.empresa_id && input.empresa_id !== empresaId) {
                 throw new ValidacionFallida([

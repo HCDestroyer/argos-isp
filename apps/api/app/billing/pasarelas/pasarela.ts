@@ -58,6 +58,11 @@ export interface NotificacionPasarela {
     monto_cuenta?: string | null
     /** id del reembolso o del contracargo en el proveedor (reembolsado, disputa) */
     referencia_evento?: string | null
+    /**
+     * moneda que informa el proveedor (ISO 4217), si la manda. Los cobros de Argos son en GTQ: un
+     * aviso en otra moneda no se aplica (`ignorado: moneda_distinta`), aunque el número coincida.
+     */
+    moneda?: string | null
     ocurrido_en: Date
     payload: Record<string, unknown>
 }
