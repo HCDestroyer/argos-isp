@@ -612,6 +612,7 @@ function fel(): Ruta[] {
                 ctx.response.header('Content-Type', 'application/xml; charset=utf-8')
                 ctx.response.header('Content-Disposition', `inline; filename="dte-${id}.xml"`)
                 ctx.response.header('Cache-Control', 'private, no-store')
+                ctx.response.header('X-Content-Type-Options', 'nosniff')
                 ctx.response.send(xml)
             },
         }),
@@ -633,6 +634,7 @@ function fel(): Ruta[] {
                 ctx.response.header('Content-Type', 'application/pdf')
                 ctx.response.header('Content-Disposition', `inline; filename="dte-${id}.pdf"`)
                 ctx.response.header('Cache-Control', 'private, no-store')
+                ctx.response.header('X-Content-Type-Options', 'nosniff')
                 ctx.response.send(Buffer.from(pdf, 'base64'))
             },
         }),

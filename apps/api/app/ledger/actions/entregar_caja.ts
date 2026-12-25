@@ -1,7 +1,7 @@
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
-import { Conflicto, NoEncontrado, ReglaNegocio, ValidacionFallida } from '#shared/errores'
+import { Conflicto, NoEncontrado, Problema, ReglaNegocio, ValidacionFallida } from '#shared/errores'
 import { alcanceDePermiso } from '#core/acl'
 import { aTexto, dec } from '#ledger/dinero'
 import { ajustesCajas, entregaVigenteDelTurno, verEntrega, type EntregaVista } from '#ledger/custodia'
@@ -49,6 +49,7 @@ export default class EntregarCaja extends DomainAction<EntradaEntregarCaja, Entr
                 'c.empresa_id',
                 'c.tipo',
                 'c.nombre',
+                'c.cajero_id',
             )
             .first()) as {
             id: number
@@ -60,6 +61,7 @@ export default class EntregarCaja extends DomainAction<EntradaEntregarCaja, Entr
             empresa_id: number
             tipo: string
             nombre: string
+            cajero_id: number | null
         } | null
         if (!turno) throw new NoEncontrado(`El turno ${input.turno_id} no existe`)
         const empresaId = Number(turno.empresa_id)
@@ -74,6 +76,27 @@ export default class EntregarCaja extends DomainAction<EntradaEntregarCaja, Entr
                 'turno_abierto',
                 'Turno abierto',
             )
+        }
+        // DINERO-3 (auditoría 2026-12): la reentrega la hace quien responde por ese efectivo (quien
+        // abrió o cerró el turno, o el cajero de la caja); otro usuario solo con cajas.ver_custodia
+        // (quien ve la custodia de todos). Sin esto, cualquier cajero movía el efectivo de otro turno.
+        if ((input.origen ?? 'reentrega') === 'reentrega') {
+            const actor = usuarioDelActor(t.ctx.actor)
+            const responsables = [turno.abierto_por, turno.cerrado_por, turno.cajero_id]
+                .filter((u) => u !== null)
+                .map(Number)
+            if (
+                actor !== null &&
+                !responsables.includes(actor) &&
+                !(await alcanceDePermiso(actor, 'cajas.ver_custodia'))
+            ) {
+                throw new Problema(
+                    403,
+                    'turno_de_otra_persona',
+                    'El turno es de otra persona',
+                    `El efectivo del turno ${turno.id} lo entrega quien abrió o cerró el turno, o el cajero de la caja`,
+                )
+            }
         }
         const monto = dec(turno.entregado_monto ?? '0')
         if (monto.lte(0)) {
