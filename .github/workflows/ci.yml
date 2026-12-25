@@ -167,6 +167,13 @@ jobs:
       - name: Cabeceras de seguridad y /internal del proxy; tokens de argosisp e instalar.sh
         run: node --test infra/proxy/cabeceras.test.mjs infra/produccion/tokens.test.mjs infra/produccion/clave_respaldos.test.mjs
 
+      # Auditoría de seguridad 2026-12 (INF-10): firma del paquete con minisign (la prueba usa también el
+      # comando minisign, el mismo que firma en imagenes.yml)
+      - name: Firma del paquete (minisign)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign > /dev/null
+          node --test infra/produccion/firma_paquete.test.mjs
+
       - name: Build
         run: pnpm build
         env:

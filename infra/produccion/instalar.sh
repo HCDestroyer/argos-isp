@@ -357,6 +357,67 @@ for ip in $PROXIES; do agregar_ip_servidor "$ip"; done
 # ---------------------------------------------------------------------------
 # 4. Paquete de la versión
 # ---------------------------------------------------------------------------
+# --- Firma del paquete (auditoría de seguridad 2026-12, INF-10) --------------------------------------
+# Clave PÚBLICA de minisign con la que el flujo de versiones (imagenes.yml) firma argosisp-<v>.tar.gz.
+# La privada vive solo en el secreto ARGOSISP_MINISIGN_KEY de GitHub Actions (docs/seguridad/firma-paquete.md).
+# Mientras sea este marcador, ninguna firma se da por buena: se sigue solo con el sha256 y se avisa.
+CLAVE_FIRMA_PAQUETE="PENDIENTE-clave-publica-minisign-de-argosisp"
+
+# verificar_firma_paquete <archivo> <firma .minisig>: verifica una firma de minisign (Ed25519, con o sin
+# prehash BLAKE2b-512, y la firma global del comentario de confianza) con openssl, sin depender del
+# comando minisign. 0 = válida; 2 = no hay nada que verificar (sin .minisig o sin clave pública fija);
+# 1 = la firma existe y no verifica (o no se puede verificar: falta openssl, formato roto).
+verificar_firma_paquete() {
+    local archivo="$1" firma="$2" t alg comentario rc=1
+    [ -s "$firma" ] || return 2
+    t="$(mktemp -d)"
+    if ! printf '%s' "$CLAVE_FIRMA_PAQUETE" | base64 -d > "$t/clave" 2> /dev/null ||
+        [ "$(wc -c < "$t/clave")" != 42 ] || [ "$(head -c 2 "$t/clave")" != Ed ]; then
+        rm -rf "$t"
+        return 2
+    fi
+    command -v openssl > /dev/null || { rm -rf "$t"; return 1; }
+    comentario="$(sed -n '3p' "$firma" | tr -d '\r')"
+    if sed -n '2p' "$firma" | tr -d '\r' | base64 -d > "$t/firma" 2> /dev/null &&
+        sed -n '4p' "$firma" | tr -d '\r' | base64 -d > "$t/global" 2> /dev/null &&
+        [ "$(wc -c < "$t/firma")" = 74 ] && [ "$(wc -c < "$t/global")" = 64 ] &&
+        [ "${comentario#trusted comment: }" != "$comentario" ] &&
+        [ "$(od -An -tx1 -j2 -N8 "$t/firma")" = "$(od -An -tx1 -j2 -N8 "$t/clave")" ]; then
+        alg="$(head -c 2 "$t/firma")"
+        # SubjectPublicKeyInfo DER de Ed25519: prefijo fijo + los 32 bytes de la clave
+        printf '\060\052\060\005\006\003\053\145\160\003\041\000' > "$t/clave.der"
+        tail -c 32 "$t/clave" >> "$t/clave.der"
+        tail -c 64 "$t/firma" > "$t/ed25519"
+        case "$alg" in
+            ED) openssl dgst -blake2b512 -binary "$archivo" > "$t/mensaje" ;;
+            Ed) cp "$archivo" "$t/mensaje" ;;
+            *) : > "$t/mensaje"; alg="" ;;
+        esac
+        { cat "$t/ed25519"; printf '%s' "${comentario#trusted comment: }"; } > "$t/mensaje-global"
+        if [ -n "$alg" ] &&
+            openssl pkeyutl -verify -pubin -keyform DER -inkey "$t/clave.der" -rawin \
+                -in "$t/mensaje" -sigfile "$t/ed25519" > /dev/null 2>&1 &&
+            openssl pkeyutl -verify -pubin -keyform DER -inkey "$t/clave.der" -rawin \
+                -in "$t/mensaje-global" -sigfile "$t/global" > /dev/null 2>&1; then
+            rc=0
+        fi
+    fi
+    rm -rf "$t"
+    return "$rc"
+}
+
+# Después del sha256: firma válida, sigue; sin firma (versión vieja o clave aún no puesta), sigue con aviso;
+# firma que no verifica, se detiene.
+comprobar_firma_paquete() {
+    local paquete="$1" rc=0
+    verificar_firma_paquete "$tmp/$paquete" "$tmp/$paquete.minisig" || rc=$?
+    case "$rc" in
+        0) log "firma del paquete verificada (minisign)" ;;
+        2) aviso "el paquete $paquete no trae firma que se pueda verificar: solo se comprobó su suma sha256" ;;
+        *) morir "la firma del paquete $paquete NO verifica: no se instala (¿paquete alterado?). docs/seguridad/firma-paquete.md" ;;
+    esac
+}
+
 # Versión del central, con el token del nodo (vacía si no se puede leer)
 version_central() {
     local conectar=()
@@ -395,12 +456,16 @@ trap 'rm -rf "$tmp"' EXIT
 paquete="argosisp-$VERSION.tar.gz"
 if [ -n "$FUENTE" ]; then
     cp "$FUENTE/$paquete" "$FUENTE/$paquete.sha256" "$tmp/" || morir "no está el paquete de $VERSION en $FUENTE"
+    [ ! -f "$FUENTE/$paquete.minisig" ] || cp "$FUENTE/$paquete.minisig" "$tmp/"
 else
     base="https://github.com/$REPO/releases/download/v$VERSION"
     curl -fsSL --retry 3 -o "$tmp/$paquete" "$base/$paquete" || morir "no pude descargar $base/$paquete"
     curl -fsSL --retry 3 -o "$tmp/$paquete.sha256" "$base/$paquete.sha256" || morir "no pude descargar la suma del paquete"
+    # La firma (INF-10) puede faltar en versiones publicadas antes de la clave: entonces se avisa
+    curl -fsSL --retry 3 -o "$tmp/$paquete.minisig" "$base/$paquete.minisig" 2> /dev/null || rm -f "$tmp/$paquete.minisig"
 fi
 (cd "$tmp" && sha256sum -c --quiet "$paquete.sha256") || morir "la suma del paquete no coincide"
+comprobar_firma_paquete "$paquete"
 tar -xzf "$tmp/$paquete" -C "$tmp"
 mkdir -p "$DIR/versiones"
 rm -rf "${DIR:?}/versiones/$VERSION"

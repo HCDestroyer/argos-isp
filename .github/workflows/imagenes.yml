@@ -10,7 +10,8 @@
 #   - al empujar a mano una etiqueta vMAYOR.MENOR.PARCHE;
 #   - a mano (workflow_dispatch) para volver a publicar una versión existente.
 #
-# Solo GITHUB_TOKEN (packages: write para GHCR, contents: write para la Release). Ningún secreto.
+# GITHUB_TOKEN (packages: write para GHCR, contents: write para la Release) y, si existe, el secreto
+# ARGOSISP_MINISIGN_KEY para firmar el paquete (INF-10; desde release.yml llega con `secrets: inherit`).
 name: Imágenes
 
 on:
@@ -254,9 +255,37 @@ jobs:
 
       # El paquete va al final: `argosisp actualizar` e `instalar.sh` solo ven una versión cuando su
       # paquete está publicado, y para entonces las siete imágenes ya existen.
+      # Firma del paquete con minisign (auditoría de seguridad 2026-12, INF-10). La clave privada vive solo
+      # en el secreto ARGOSISP_MINISIGN_KEY (sin contraseña: `minisign -G -W`, docs/seguridad/firma-paquete.md).
+      # Transición: sin el secreto se publica sin firma y queda un aviso; instalar.sh y `argosisp actualizar`
+      # siguen entonces solo con el sha256. Con el secreto, la firma se verifica aquí con la clave pública de
+      # instalar.sh antes de subir nada: una firma que los servidores no podrían verificar los detendría.
       - name: Paquete de instalación en la Release v${{ needs.preparar.outputs.version }}
+        env:
+          MINISIGN_KEY: ${{ secrets.ARGOSISP_MINISIGN_KEY }}
         run: |
           infra/produccion/empaquetar.sh "$VERSION" dist
+          paquete="dist/argosisp-$VERSION.tar.gz"
+          if [ -z "$MINISIGN_KEY" ]; then
+            echo "::warning::Sin el secreto ARGOSISP_MINISIGN_KEY: argosisp-$VERSION.tar.gz se publica SIN firma (INF-10, docs/seguridad/firma-paquete.md)"
+          else
+            sudo apt-get update -qq && sudo apt-get install -y -qq minisign > /dev/null
+            clave="$RUNNER_TEMP/argosisp.key"
+            ( umask 077 && printf '%s\n' "$MINISIGN_KEY" > "$clave" )
+            minisign -S -s "$clave" -m "$paquete" -t "argosisp $VERSION" < /dev/null
+            minisign -R -s "$clave" -p "$RUNNER_TEMP/argosisp.pub" < /dev/null > /dev/null
+            rm -f "$clave"
+            publica="$(sed -n 2p "$RUNNER_TEMP/argosisp.pub")"
+            fija="$(sed -n 's/^CLAVE_FIRMA_PAQUETE="\(.*\)"$/\1/p' infra/produccion/instalar.sh)"
+            fija_cli="$(sed -n 's/^CLAVE_FIRMA_PAQUETE="\(.*\)"$/\1/p' infra/produccion/argosisp)"
+            [ "$fija" = "$fija_cli" ] || { echo "::error::instalar.sh y argosisp tienen claves públicas distintas"; exit 1; }
+            minisign -V -P "$publica" -m "$paquete" < /dev/null > /dev/null
+            case "$fija" in
+              PENDIENTE*) echo "::warning::La clave pública de instalar.sh aún es el marcador: los servidores no verifican la firma hasta que se ponga ($publica)" ;;
+              "$publica") echo "firma verificada con la clave pública de instalar.sh" ;;
+              *) echo "::error::El secreto ARGOSISP_MINISIGN_KEY no corresponde a la clave pública de instalar.sh: no se publica"; rm -f "$paquete.minisig"; exit 1 ;;
+            esac
+          fi
           if ! gh release view "v$VERSION" > /dev/null 2>&1; then
             # Etiqueta empujada a mano (sin release-please): notas generadas por GitHub
             gh release create "v$VERSION" --verify-tag --title "v$VERSION" --generate-notes
