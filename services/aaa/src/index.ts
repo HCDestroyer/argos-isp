@@ -59,6 +59,7 @@ try {
 
 const app = crearApp({
     metricasToken: process.env.METRICS_TOKEN || undefined,
+    restToken: config.restToken,
     resolutor: new ResolutorServicios({
         redis,
         prefijo: config.redis.prefijo,
@@ -75,6 +76,12 @@ const app = crearApp({
     cola,
 })
 
+if (!config.restToken) {
+    app.log.warn(
+        'aaa sin AAA_REST_TOKEN: /aaa/authorize (contraseñas PPPoE) y /aaa/accounting quedan abiertos a ' +
+            'cualquiera que alcance este puerto. Define el mismo token en aaa y en FreeRADIUS.',
+    )
+}
 await app.listen({ port: config.port, host: config.host })
 if (respaldo instanceof FuenteApi) await respaldo.calentar()
 app.log.info(

@@ -1,5 +1,6 @@
 import Fastify, { LogController, type FastifyInstance, type FastifyReply } from 'fastify'
 import { ErrorAccounting, normalizarAccounting, type ColaAccounting } from './accounting.ts'
+import { credencialValida, identificadorValido } from './autenticacion.ts'
 import { descifrar } from './cifrado.ts'
 import { ErrorSinFuentes, type ResolutorServicios } from './fuentes.ts'
 import { construirReply, type OpcionesPerfil } from './perfil.ts'
@@ -40,7 +41,15 @@ export interface DependenciasApp {
     metricasToken?: string
     /** Último perfil conocido (el mismo que usa el resolutor): solo para `/metrics` y `/health`. */
     ultimoConocido?: UltimoConocido
+    /**
+     * `AAA_REST_TOKEN` (`autenticacion.ts`): si está, `/aaa/*` exige `Authorization: Bearer <token>`
+     * (lo manda FreeRADIUS) y responde 401 sin ella. Sin él, `/aaa/*` queda abierto (se avisa al arrancar).
+     */
+    restToken?: string
 }
+
+/** Cuerpo máximo: un paquete RADIUS cabe en 4096 bytes; en el JSON de rlm_rest, en pocos KiB. */
+export const LIMITE_CUERPO = 64 * 1024
 
 /** Código HTTP de `/aaa/authorize` → resultado de la métrica (mismo mapeo que hace rlm_rest). */
 function resultadoAutorizacion(status: number): ResultadoAutorizacion {
@@ -74,8 +83,16 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
             base: { servicio: 'aaa' },
             ...(deps.logStream ? { stream: deps.logStream } : {}),
             // El cuerpo nunca se registra (trae User-Password en PAP); por si alguien lo agrega:
-            redact: ['req.body', 'body', '*.User-Password', '*.CHAP-Password', '*.Cleartext-Password'],
+            redact: [
+                'req.body',
+                'body',
+                'req.headers.authorization',
+                '*.User-Password',
+                '*.CHAP-Password',
+                '*.Cleartext-Password',
+            ],
         },
+        bodyLimit: LIMITE_CUERPO,
         // Una línea propia por autorización en lugar de dos por petición. La etiqueta del id va aquí:
         // con `logController`, Fastify 5 ignora `requestIdLogLabel` de nivel superior (salía `reqId`).
         logController: new LogController({ disableRequestLogging: true, requestIdLogLabel: 'request_id' }),
@@ -87,9 +104,23 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
     const metricas = deps.metricas ?? new MetricasAaa()
 
     app.decorateRequest('requestId', '')
+    app.decorateRequest('sinCredencial', false)
     app.addHook('onRequest', async (req, reply) => {
         req.requestId = req.id
         reply.header('x-request-id', req.id)
+        // Solo FreeRADIUS llama a /aaa/*: sin su credencial no se lee el cuerpo ni se toca Redis.
+        if (req.url.startsWith('/aaa/') && !credencialValida(deps.restToken, req.headers.authorization)) {
+            req.sinCredencial = true
+            req.log.warn(
+                { ip: req.ip, ruta: req.url.slice(0, 64) },
+                'aaa: petición sin credencial de FreeRADIUS',
+            )
+            return problema(
+                reply.header('www-authenticate', 'Bearer'),
+                401,
+                'Credencial de FreeRADIUS inválida',
+            )
+        }
     })
 
     // El cuerpo ya está leído: sin `X-Request-Id`, el id sale del paquete (estable por sesión).
@@ -105,7 +136,8 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
     })
 
     app.addHook('onResponse', async (req, reply) => {
-        if (req.routeOptions.url === '/aaa/authorize') {
+        // Una petición sin credencial no es una autorización (no cuenta como Reject).
+        if (req.routeOptions.url === '/aaa/authorize' && !req.sinCredencial) {
             metricas.autorizacion(resultadoAutorizacion(reply.statusCode), reply.elapsedTime / 1000)
         }
     })
@@ -114,21 +146,19 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
         if (!scrapeAutorizado(deps.metricasToken, req.headers.authorization)) {
             return problema(reply, 401, 'Token de métricas inválido')
         }
-        return reply
-            .type('text/plain; version=0.0.4; charset=utf-8')
-            .send(
-                metricas.exponer({
-                    redisArriba: deps.redisListo ? deps.redisListo() : false,
-                    ...(deps.ultimoConocido
-                        ? {
-                              ultimoConocido: {
-                                  registros: deps.ultimoConocido.tamano,
-                                  espejoEn: deps.ultimoConocido.ultimoEspejo,
-                              },
-                          }
-                        : {}),
-                }),
-            )
+        return reply.type('text/plain; version=0.0.4; charset=utf-8').send(
+            metricas.exponer({
+                redisArriba: deps.redisListo ? deps.redisListo() : false,
+                ...(deps.ultimoConocido
+                    ? {
+                          ultimoConocido: {
+                              registros: deps.ultimoConocido.tamano,
+                              espejoEn: deps.ultimoConocido.ultimoEspejo,
+                          },
+                      }
+                    : {}),
+            }),
+        )
     })
 
     // 200 también en modo degradado: aaa sigue respondiendo a FreeRADIUS (el vigía no debe declararlo
@@ -148,6 +178,14 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
         const nas = atributos.get('NAS-IP-Address') ?? atributos.get('NAS-IPv6-Address')
         if (!usuario) {
             req.log.warn({ nas }, 'authorize sin User-Name')
+            return reply.code(404).send()
+        }
+        if (!identificadorValido(usuario)) {
+            // Más de 253 bytes o caracteres de control: no lo manda un NAS por FreeRADIUS. Ni Redis ni la API.
+            req.log.warn(
+                { nas, usuario: usuario.slice(0, 64), largo: usuario.length },
+                'authorize: User-Name inválido',
+            )
             return reply.code(404).send()
         }
 
@@ -203,7 +241,8 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
                     'modo degradado: fin',
                 )
             }
-            if (errorRedis) req.log.warn({ usuario, error: errorRedis }, 'Redis no respondió; se usó el respaldo')
+            if (errorRedis)
+                req.log.warn({ usuario, error: errorRedis }, 'Redis no respondió; se usó el respaldo')
         }
 
         if (registro === null || esLapida(registro)) {
@@ -355,5 +394,7 @@ declare module 'fastify' {
     interface FastifyRequest {
         /** `request_id` de los logs y de las llamadas a la API (`request_id.ts`). */
         requestId: string
+        /** `/aaa/*` rechazada por falta de `AAA_REST_TOKEN` (no cuenta en las métricas de autorización). */
+        sinCredencial: boolean
     }
 }

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import { createSocket, type Socket } from 'node:dgram'
 import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
@@ -85,7 +86,8 @@ export class ClienteNasUdp implements ClienteNas {
             radius.encode({
                 code: envio.tipo === 'coa' ? 'CoA-Request' : 'Disconnect-Request',
                 secret: envio.secret,
-                identifier: Math.floor(Math.random() * 256),
+                // Identificador impredecible (además del autenticador firmado con el secret).
+                identifier: randomInt(256),
                 attributes: [
                     ...atributosRadius(envio.atributos),
                     ['Message-Authenticator', Buffer.alloc(16)],
