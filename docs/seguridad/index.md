@@ -16,7 +16,7 @@ Pedido del PM (25 dic 2026): «Audita seguridad, implementa, parchea y estructur
 | Dinero: cajas, pasarelas, FEL, libro | [dinero.md](auditoria-2026-12/dinero.md) | #510 | 0 | 5 | 7 | 3 |
 | Panel | [panel.md](auditoria-2026-12/panel.md) | #512 | 0 | 2 | 6 | 1 |
 | Portal del cliente | [portal.md](auditoria-2026-12/portal.md) | #509 | 2 | 1 | 3 | 5 |
-| Integraciones e infraestructura | [integraciones-infra.md](auditoria-2026-12/integraciones-infra.md) | #513 | 1 | 4 | 8 | 9 |
+| Integraciones e infraestructura | [integraciones-infra.md](auditoria-2026-12/integraciones-infra.md) | #513 | 1 | 4 | 15 | 2 |
 
 **Críticos: ninguno.** Ningún hallazgo se estaba explotando ni era trivial de explotar en producción.
 
@@ -36,6 +36,7 @@ Pedido del PM (25 dic 2026): «Audita seguridad, implementa, parchea y estructur
 - Cada llamada `rest` de FreeRADIUS lleva el token de `aaa`.
 - Las cabeceras de seguridad del proxy, del panel y de la API.
 - La generación y la regeneración de los tokens internos por `argosisp`.
+- La firma del paquete con minisign (`firma_paquete.test.mjs`) y la red de compose cerrada a la LAN con tráfico real (`probar-firewall-lan.sh`).
 - ESLint en el panel prohíbe `v-html`, `innerHTML`, `javascript:` y `eval`.
 - El log oculta secretos, claves y cabeceras con credenciales.
 
@@ -47,11 +48,11 @@ Pedido del PM (25 dic 2026): «Audita seguridad, implementa, parchea y estructur
 4. **NUC-3.** Recomendación: restablecer la contraseña revoca los tokens `atk_` del usuario, y los tokens pueden tener fecha de vencimiento.
 5. **DINERO-4.** Recomendación: en producción, la pasarela de prueba exige una variable explícita y su propio secreto.
 6. **INF-7.** Recomendación: el respaldo remoto exige cifrado con `age`.
-7. **INF-10 e INF-11.** Firmar el paquete de cada versión y usar un token interno por servicio.
+7. **INF-10.** Hecho el código (firma con minisign y verificación en `instalar.sh` y `argosisp`): falta que el PM genere el par de claves y cargue la privada en `ARGOSISP_MINISIGN_KEY` (`firma-paquete.md`). INF-11 corregido.
 
 ### Pendientes técnicos con dueño
 
-- **A2:** el resto de INF-12 (`empresa_id` en `audit.red` de equipos sin servicio); `destino_seguro` en la URL REST del router; INF-9 (contraseña de Redis) e INF-15, junto con `aaa` y `coa`.
+- **A2:** el resto de INF-12 (`empresa_id` en `audit.red` de equipos sin servicio); `destino_seguro` en la URL REST del router; INF-9 (contraseña de Redis), junto con `aaa` y `coa`. INF-15 corregido en el host (cadena `ARGOSISP-LAN`).
 - **Dueño de inventario:** INF-16 (`REVOKE UPDATE` en seis tablas).
-- **Contratos con Iris, Horus y Nodo:** INF-5 (firmar el id del webhook) e INF-6 (repetición de Nodo).
+- **Contratos con Iris, Horus y Nodo:** INF-5 e INF-6 corregidos del lado de Argos; la firma v2 (`id` dentro de la firma) queda como propuesta (`.claude/integration/contratos/propuesta-firma-v2.md`) y el id de Nodo será obligatorio en el próximo contrato.
 - **A5:** PORTAL-5 (CSP con hashes en el portal), PORTAL-6 (tiempo de respuesta de `POST /portal/codigo`) y `X-Frame-Options`/CSP de las páginas HTML de la API.
