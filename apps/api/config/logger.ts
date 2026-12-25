@@ -2,6 +2,49 @@ import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig, targets } from '@adonisjs/core/logger'
 
+/**
+ * Rutas que el log nunca escribe en claro (`***`). Nombres en inglés y en español (`secreto`, `clave`,
+ * `contrasena`), con su variante anidada un nivel, y las cabeceras que llevan una credencial: la
+ * firma de los webhooks, el token del nodo portal y el secreto del webhook de Telegram (auditoría
+ * de seguridad 2026-12, INF-3). La prueba `tests/monitoreo/log_redaccion.spec.ts` lo vigila.
+ */
+const CAMPOS_SECRETOS = [
+    'password',
+    'pass_ppp',
+    'radius_secret',
+    'api_password',
+    'secret',
+    'secreto',
+    'webhook_secreto',
+    'clave',
+    'contrasena',
+    'token',
+    'access_token',
+    'refresh_token',
+    'api_key',
+    'credenciales',
+    'authorization',
+    'cookie',
+] as const
+
+const CABECERAS_SECRETAS = [
+    'authorization',
+    'cookie',
+    'x-webhook-signature',
+    'x-argos-nodo-token',
+    'x-telegram-bot-api-secret-token',
+    'x-api-key',
+] as const
+
+export const RUTAS_OCULTAS_LOG: readonly string[] = [
+    ...CAMPOS_SECRETOS.flatMap((campo) => [campo, `*.${campo}`]),
+    ...CABECERAS_SECRETAS.flatMap((cabecera) => [
+        `req.headers["${cabecera}"]`,
+        `headers["${cabecera}"]`,
+        `*.headers["${cabecera}"]`,
+    ]),
+]
+
 const loggerConfig = defineConfig({
     default: 'app',
 
@@ -11,30 +54,7 @@ const loggerConfig = defineConfig({
             name: 'argosisp-api',
             level: env.get('LOG_LEVEL'),
             // el log interno conserva el error completo, pero nunca un secreto (regla 9)
-            redact: {
-                paths: [
-                    'password',
-                    '*.password',
-                    'pass_ppp',
-                    '*.pass_ppp',
-                    'radius_secret',
-                    '*.radius_secret',
-                    'secret',
-                    '*.secret',
-                    'token',
-                    '*.token',
-                    'api_key',
-                    '*.api_key',
-                    'credenciales',
-                    '*.credenciales',
-                    'authorization',
-                    '*.authorization',
-                    'req.headers.authorization',
-                    'req.headers.cookie',
-                    'headers.authorization',
-                ],
-                censor: '***',
-            },
+            redact: { paths: [...RUTAS_OCULTAS_LOG], censor: '***' },
             transport: {
                 targets: targets()
                     .pushIf(!app.inProduction && !app.inTest, targets.pretty())

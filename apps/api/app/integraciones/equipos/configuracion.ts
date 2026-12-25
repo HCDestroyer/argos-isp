@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { errorDestinoProhibido } from '#integraciones/destino_seguro'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { descifrar } from '#shared/cifrado'
@@ -57,6 +58,8 @@ export function normalizarUrl(
         return { url: null, error: 'La URL no lleva usuario ni contraseña: van en sus campos' }
     }
     if (url.search || url.hash) return { url: null, error: 'La URL no lleva consulta ni fragmento' }
+    const destino = permiteHttp() ? null : errorDestinoProhibido(url.hostname)
+    if (destino) return { url: null, error: destino }
     let ruta = url.pathname.replace(/\/+$/, '')
     if (sistema === 'smartolt') {
         if (ruta === '/api') ruta = ''

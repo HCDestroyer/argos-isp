@@ -718,6 +718,60 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
         assert.equal(final.estado, 'borrado')
     })
 
+    test('seguridad INF-1: un admin de una sola empresa (con otras activas) no pide, baja ni borra respaldos', async ({
+        client,
+        assert,
+    }) => {
+        // el respaldo es la base de todas las empresas: sin acceso total, 403 y nada pedido ni borrado
+        const [otra] = (await db
+            .table('core.empresas')
+            .insert({ nombre_comercial: `Otra ${Date.now()}`, activa: true })
+            .returning('id')) as Array<{ id: number }>
+        const acotado = await usuarioConRoles(['admin'])
+        await db.from('core.usuarios').where('id', acotado.usuario.id).update({ alcance_global: false })
+        await db.table('core.usuarios_empresas').insert({ usuario_id: acotado.usuario.id, empresa_id: 1 })
+        try {
+            simulado.archivo('argosisp-20261213T150000Z-manual')
+            const lista = await estado(client.get('/api/v1/respaldos').bearerToken(admin), 200)
+            const manual = lista.body().data[0]
+            const pedido = await estado(
+                client.post('/api/v1/respaldos').bearerToken(acotado.token).header('X-Empresa-Id', '1'),
+                403,
+            )
+            assert.equal(pedido.body().type.split(':').at(-1), 'empresa_no_permitida')
+            assert.notInclude(simulado.peticiones, 'POST /trabajos')
+            await estado(
+                client
+                    .get(`/api/v1/respaldos/${manual.id}/descarga`)
+                    .bearerToken(acotado.token)
+                    .header('X-Empresa-Id', '1'),
+                403,
+            )
+            await estado(
+                client
+                    .post(`/api/v1/respaldos/${manual.id}/borrar`)
+                    .bearerToken(acotado.token)
+                    .header('X-Empresa-Id', '1')
+                    .json({ confirmacion: manual.clave, motivo: 'Intento desde otra empresa' }),
+                403,
+            )
+            const sigue = await fila(manual.id)
+            assert.equal(sigue.estado, 'listo')
+            assert.isFalse(simulado.peticiones.some((p) => p.startsWith('DELETE')))
+
+            // con una sola empresa activa, quien la ve tiene acceso total: igual que antes
+            await db.from('core.empresas').where('id', otra!.id).update({ activa: false })
+            const peticion = client
+                .get(`/api/v1/respaldos/${manual.id}/descarga`)
+                .bearerToken(acotado.token)
+                .header('X-Empresa-Id', '1')
+            peticion.request.responseType('blob')
+            await estado(peticion, 200)
+        } finally {
+            await db.from('core.empresas').where('id', otra!.id).update({ activa: false })
+        }
+    })
+
     test('salud: sin BACKUP_DIR en la API usa el último respaldo registrado', async ({ assert }) => {
         const previoDir = process.env.BACKUP_DIR
         delete process.env.BACKUP_DIR

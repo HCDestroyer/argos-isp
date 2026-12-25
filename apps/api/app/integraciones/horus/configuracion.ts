@@ -1,4 +1,5 @@
 import type { Redis } from 'ioredis'
+import { errorDestinoProhibido } from '#integraciones/destino_seguro'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
@@ -127,6 +128,8 @@ export function errorUrl(valor: string): string | null {
     } catch {
         return 'No es una URL válida'
     }
+    const destino = permiteHttp() ? null : errorDestinoProhibido(url.hostname)
+    if (destino) return destino
     if (url.protocol === 'https:') return null
     if (url.protocol === 'http:' && permiteHttp()) return null
     if (url.protocol === 'http:') return 'Solo https:// (http:// solo en laboratorio con HORUS_PERMITIR_HTTP)'

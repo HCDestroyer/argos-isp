@@ -45,6 +45,21 @@
 	header_up X-Forwarded-For {client_ip}
 }
 
+# Cabeceras de seguridad de la API y el panel (auditoría de seguridad 2026-12, INF-2). `?` solo las
+# pone si la aplicación no mandó la suya (la API ya pone nosniff en sus descargas). El panel puede
+# enmarcarse a sí mismo (SAMEORIGIN; sus visores de PDF usan URLs blob:), nadie más. HSTS con el mismo
+# max-age que el portal (PORTAL_HSTS_MAX_AGE, 300 al instalar). Sin la cabecera Server.
+# La prueba infra/proxy/cabeceras.test.mjs (CI) vigila que ambos sitios la importen.
+(cabeceras_seguridad) {
+	header {
+		?Strict-Transport-Security "max-age={$PORTAL_HSTS_MAX_AGE:300}"
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options {args[0]}
+		?Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
 (portal) {
 	reverse_proxy portal:3001 {
 		import ip_cliente
@@ -66,6 +81,7 @@
 }
 
 {$DOMINIO_API} {
+	import cabeceras_seguridad DENY
 	# Webhook de la pasarela: la firma HMAC va sobre el cuerpo CRUDO (sin encode, sin buffer).
 	@webhook path /api/v1/pasarela/webhook/*
 	handle @webhook {
@@ -95,6 +111,7 @@
 }
 
 {$DOMINIO_PANEL} {
+	import cabeceras_seguridad SAMEORIGIN
 	encode zstd gzip
 	reverse_proxy web:3000 {
 		import ip_cliente
