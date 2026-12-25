@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.47.1](https://github.com/HCDestroyer/argos-isp/compare/v1.47.0...v1.47.1) (2026-12-25)
+
+
+### Correcciones
+
+* **network:** colas sueltas y padre heredado según lo medido en un CHR 7.24.5 ([#506](https://github.com/HCDestroyer/argos-isp/issues/506)) ([b8deb48](https://github.com/HCDestroyer/argos-isp/commit/b8deb481d18f265b95acd0404c82086da74c689b))
+
 ## [1.47.0](https://github.com/HCDestroyer/argos-isp/compare/v1.46.0...v1.47.0) (2026-12-24)
 
 
