@@ -76,6 +76,10 @@ Pedido del PM (6 nov), `contratos/control-velocidad.md` §10.7. Si suspender va 
 
 El cliente REST de RouterOS 7 y el dispatcher de servicios WISP (`ip_estatica`, `dhcp_fija`) viven en `apps/api/app/network/routeros` (semana 2): necesitan la función de velocidad compartida (`#network/velocidad`), las acciones de dominio y el outbox (`routeros.fallido`), que están en la API. `coa` sigue siendo solo RADIUS (CoA/Disconnect). Ver `apps/api/app/network/routeros/README.md`.
 
+El log enmascara como `***` toda clave con `secret`, `password`, `token`, `authorization` o `clave`
+(`src/log.ts`), aunque alguien la pase por error; el identificador RADIUS sale de `crypto.randomInt`.
+Auditoría: `docs/seguridad/auditoria-2026-12/radius.md`.
+
 ## Observabilidad (semana 2, tarea 5)
 
 `GET /metrics` (texto Prometheus 0.0.4; `METRICS_TOKEN` igual que `aaa`):
