@@ -113,100 +113,156 @@ export default class SolicitarCodigoPortal extends DomainAction<EntradaSolicitar
         }
         t.fijarEntidad('cliente', clienteId)
 
-        const filas = await t.trx.rawQuery(
-            `SELECT id, email, telegram_chat_id, canal_preferido FROM core.clientes
-              WHERE id = ? FOR NO KEY UPDATE`,
-            [clienteId],
-        )
-        const cliente = (filas.rows as ClienteDestino[])[0]!
-
-        const recientes = (await t.trx
-            .from('core.portal_codigos')
-            .where('cliente_id', clienteId)
-            .where('created_at', '>', DateTime.utc().minus({ hours: 1 }).toJSDate())
-            .orderBy('created_at', 'asc')
-            .select('created_at')) as { created_at: Date }[]
-        if (recientes.length >= config.codigosPorHora) {
+        const emitido = await emitirCodigoAcceso(t, {
+            clienteId,
+            servicioId,
+            ip: input.ip,
+            solicitud,
+            expira,
+            proposito: 'acceso',
+        })
+        if (emitido.resultado === 'limite') {
             if (!porIp) return ciega
-            const libera = DateTime.fromJSDate(recientes[0]!.created_at).plus({ hours: 1 })
-            throw new DemasiadasPeticiones(Math.max(1, Math.ceil(libera.diffNow('seconds').seconds)))
+            throw new DemasiadasPeticiones(emitido.reintentarEnS)
         }
-
-        // Multiempresa: el código sale con la marca y la configuración de canales de una empresa del
-        // cliente (la del servicio de la IP o su principal) y, por Telegram, por un bot que el
-        // cliente inició (`contratos/telegram.md`, "Varios bots").
-        const preferida =
-            (servicioId !== null ? await empresaDelServicio(servicioId, t.trx) : null) ??
-            (await empresaPrincipalDelCliente(clienteId, t.trx))
-        const telegram = cliente.telegram_chat_id
-            ? await botParaElCodigo(t.trx, clienteId, preferida, cliente.telegram_chat_id)
-            : null
-        const destino = elegirDestino(
-            { ...cliente, telegram_chat_id: telegram?.chat ?? null },
-            canalesDisponibles(),
-        )
-        const empresaId = destino?.canal === 'telegram' && telegram ? telegram.empresaId : preferida
-        if (!destino) {
+        if (emitido.resultado === 'sin_destino') {
             if (!porIp) return ciega
             throw new ReglaNegocio(
                 'No tienes un correo ni un Telegram registrado. Comunícate con soporte para actualizar tus datos.',
                 'sin_destino',
             )
         }
+        return { ...ciega, destino: porIp ? emitido.destino : null }
+    }
+}
 
-        const codigo = generarCodigo()
-        const destinoMascarado = describirDestino(destino.canal, destino.destino)
-        await t.trx
-            .from('core.portal_codigos')
-            .where('cliente_id', clienteId)
-            .whereNull('usado_en')
-            .whereNull('reemplazado_en')
-            .update({ reemplazado_en: t.trx.knexRawQuery('now()') })
-        await t.trx
-            .insertQuery()
-            .table('core.portal_codigos')
-            .insert({
-                solicitud,
+/** Para qué es el código: entrar (`POST /portal/codigo`) o confirmar la primera entrada con la contraseña de la empresa. */
+export type PropositoCodigo = 'acceso' | 'contrasena_defecto'
+
+export type CodigoEmitido =
+    | { resultado: 'enviado'; destino: string; canal: CanalCodigo }
+    | { resultado: 'limite'; reintentarEnS: number }
+    /** sin correo ni Telegram registrado; `registrado`: tiene alguno, pero su canal no está disponible aquí */
+    | { resultado: 'sin_destino'; registrado: boolean }
+
+/**
+ * Crea el código de acceso de un cliente y lo envía a su correo o Telegram REGISTRADO (nunca a un
+ * destino de la petición). Lo usan `POST /portal/codigo` y, con `contrasena_defecto`, la primera
+ * entrada con la contraseña de la empresa (`EntrarConContrasena`, PORTAL-4). Bloquea al cliente con
+ * `FOR NO KEY UPDATE`, respeta `PORTAL_CODIGO_MAX_HORA` y reemplaza los códigos sin usar. Si el canal
+ * no acepta el mensaje lanza `EnvioCodigoFallido` (503) y la transacción se revierte.
+ */
+export async function emitirCodigoAcceso(
+    t: Transaccion,
+    datos: {
+        clienteId: number
+        servicioId: number | null
+        ip: string
+        solicitud: string
+        expira: DateTime
+        proposito: PropositoCodigo
+        /** empresa del portal (`/entrar?empresa=`) para la marca del mensaje */
+        empresaId?: number | null
+    },
+): Promise<CodigoEmitido> {
+    const config = configAcceso()
+    const { clienteId, servicioId, solicitud, expira } = datos
+    const filas = await t.trx.rawQuery(
+        `SELECT id, email, telegram_chat_id, canal_preferido FROM core.clientes
+              WHERE id = ? FOR NO KEY UPDATE`,
+        [clienteId],
+    )
+    const cliente = (filas.rows as ClienteDestino[])[0]!
+
+    const recientes = (await t.trx
+        .from('core.portal_codigos')
+        .where('cliente_id', clienteId)
+        .where('created_at', '>', DateTime.utc().minus({ hours: 1 }).toJSDate())
+        .orderBy('created_at', 'asc')
+        .select('created_at')) as { created_at: Date }[]
+    if (recientes.length >= config.codigosPorHora) {
+        const libera = DateTime.fromJSDate(recientes[0]!.created_at).plus({ hours: 1 })
+        return {
+            resultado: 'limite',
+            reintentarEnS: Math.max(1, Math.ceil(libera.diffNow('seconds').seconds)),
+        }
+    }
+
+    // Multiempresa: el código sale con la marca y la configuración de canales de una empresa del
+    // cliente (la del servicio de la IP o su principal) y, por Telegram, por un bot que el
+    // cliente inició (`contratos/telegram.md`, "Varios bots").
+    const preferida =
+        datos.empresaId ??
+        (servicioId !== null ? await empresaDelServicio(servicioId, t.trx) : null) ??
+        (await empresaPrincipalDelCliente(clienteId, t.trx))
+    const telegram = cliente.telegram_chat_id
+        ? await botParaElCodigo(t.trx, clienteId, preferida, cliente.telegram_chat_id)
+        : null
+    const destino = elegirDestino(
+        { ...cliente, telegram_chat_id: telegram?.chat ?? null },
+        canalesDisponibles(),
+    )
+    const empresaId = destino?.canal === 'telegram' && telegram ? telegram.empresaId : preferida
+    if (!destino) {
+        return { resultado: 'sin_destino', registrado: Boolean(cliente.email || cliente.telegram_chat_id) }
+    }
+
+    const codigo = generarCodigo()
+    const destinoMascarado = describirDestino(destino.canal, destino.destino)
+    await t.trx
+        .from('core.portal_codigos')
+        .where('cliente_id', clienteId)
+        .whereNull('usado_en')
+        .whereNull('reemplazado_en')
+        .update({ reemplazado_en: t.trx.knexRawQuery('now()') })
+    await t.trx
+        .insertQuery()
+        .table('core.portal_codigos')
+        .insert({
+            solicitud,
+            cliente_id: clienteId,
+            canal: destino.canal,
+            destino_mascarado: destinoMascarado,
+            codigo_hash: hashCodigo(solicitud, codigo),
+            expira_en: expira.toJSDate(),
+            ip: datos.ip,
+            proposito: datos.proposito,
+        })
+
+    const minutos = Math.round(config.codigoVigenciaS / 60)
+    // El nombre va como texto de la plantilla Mustache: sin llaves.
+    t.fijarEmpresa(empresaId)
+    const datosEmpresa = await leerEmpresa(t.trx, empresaId)
+    const empresa = datosEmpresa.nombre.replace(/[{}]/g, '')
+    let envio
+    try {
+        // Sin `{ trx }`: su fila en notify.envios (también la `fallido`) no depende de esta acción.
+        envio = await new EnviarMensajeDirecto().execute(
+            {
                 cliente_id: clienteId,
                 canal: destino.canal,
-                destino_mascarado: destinoMascarado,
-                codigo_hash: hashCodigo(solicitud, codigo),
-                expira_en: expira.toJSDate(),
-                ip: input.ip,
-            })
-
-        const minutos = Math.round(config.codigoVigenciaS / 60)
-        // El nombre va como texto de la plantilla Mustache: sin llaves.
-        t.fijarEmpresa(empresaId)
-        const datosEmpresa = await leerEmpresa(t.trx, empresaId)
-        const empresa = datosEmpresa.nombre.replace(/[{}]/g, '')
-        let envio
-        try {
-            // Sin `{ trx }`: su fila en notify.envios (también la `fallido`) no depende de esta acción.
-            envio = await new EnviarMensajeDirecto().execute(
-                {
-                    cliente_id: clienteId,
-                    canal: destino.canal,
-                    destino: destino.destino,
-                    motivo: MOTIVO_CODIGO_ACCESO,
-                    asunto: 'Tu código de acceso: {{secreto}}',
-                    cuerpo:
-                        `Tu código para entrar al portal de ${empresa} es {{secreto}}.\n` +
-                        `Vence en ${minutos} minutos. Si no lo pediste, ignora este mensaje: nadie puede entrar sin él.`,
-                    secreto: codigo,
-                    empresa_id: empresaId,
-                },
-                t.ctx,
-            )
-        } catch (error) {
-            throw new EnvioCodigoFallido(destino.canal, error)
-        }
-        if (envio.estado !== 'enviado') {
-            throw new EnvioCodigoFallido(destino.canal, new Error(envio.error ?? 'envío fallido'))
-        }
-
-        return { ...ciega, destino: porIp ? destinoMascarado : null }
+                destino: destino.destino,
+                motivo: MOTIVO_CODIGO_ACCESO,
+                asunto: 'Tu código de acceso: {{secreto}}',
+                cuerpo:
+                    datos.proposito === 'contrasena_defecto'
+                        ? `Alguien está entrando por primera vez al portal de ${empresa} con tu documento y la contraseña que te dio la empresa.\n` +
+                          `Si eres tú, tu código es {{secreto}} (vence en ${minutos} minutos). Si no fuiste tú, ignora este mensaje: nadie puede entrar sin él.`
+                        : `Tu código para entrar al portal de ${empresa} es {{secreto}}.\n` +
+                          `Vence en ${minutos} minutos. Si no lo pediste, ignora este mensaje: nadie puede entrar sin él.`,
+                secreto: codigo,
+                empresa_id: empresaId,
+            },
+            t.ctx,
+        )
+    } catch (error) {
+        throw new EnvioCodigoFallido(destino.canal, error)
     }
+    if (envio.estado !== 'enviado') {
+        throw new EnvioCodigoFallido(destino.canal, new Error(envio.error ?? 'envío fallido'))
+    }
+
+    return { resultado: 'enviado', destino: destinoMascarado, canal: destino.canal }
 }
 
 /**

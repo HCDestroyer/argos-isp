@@ -12538,7 +12538,7 @@ export interface paths {
         put?: never;
         /**
          * El cliente cambia su contraseña del portal (pide la actual)
-         * @description La actual es la propia o, si no tiene, la por defecto de su empresa (422 en `contrasena_actual`). La nueva (8 a 128) no puede ser la por defecto ni el documento (422 en `contrasena_nueva`). Quita `debe_cambiar_contrasena` y cierra las demás sesiones del portal del cliente. Admite la sesión que debe cambiarla. Límite por documento (`PORTAL_CONTRASENA_FALLOS_DOCUMENTO`, 5 fallidos) y por IP o /64 (`PORTAL_CONTRASENA_FALLOS_IP`, 20) en `PORTAL_CONTRASENA_VENTANA_S` (900 s), en Postgres: 429 `demasiados_intentos` con `Retry-After`, sin decir cuál de los dos. Requiere la sesión del portal: cookie httpOnly `argos_portal` que pone `POST /portal/verificar` (sin ella o vencida responde 401). Solo devuelve datos del cliente de la sesión. Con límite de peticiones por IP como las rutas sin sesión (429).
+         * @description La actual es la propia o, si no tiene, la por defecto de su empresa (422 en `contrasena_actual`). La nueva (8 a 128) no puede ser la por defecto ni el documento (422 en `contrasena_nueva`). Quita `debe_cambiar_contrasena` y cierra las demás sesiones del portal del cliente. Admite la sesión que debe cambiarla; con la de «Ver mi cuenta» en /corte (origen `corte`) responde 403 `sesion_insuficiente`. Límite por documento (`PORTAL_CONTRASENA_FALLOS_DOCUMENTO`, 5 fallidos) y por IP o /64 (`PORTAL_CONTRASENA_FALLOS_IP`, 20) en `PORTAL_CONTRASENA_VENTANA_S` (900 s), en Postgres: 429 `demasiados_intentos` con `Retry-After`, sin decir cuál de los dos. Requiere la sesión del portal: cookie httpOnly `argos_portal` que pone `POST /portal/verificar` (sin ella o vencida responde 401). Solo devuelve datos del cliente de la sesión. Con límite de peticiones por IP como las rutas sin sesión (429).
          */
         post: operations["portalCambiarContrasena"];
         delete?: never;
@@ -12678,7 +12678,7 @@ export interface paths {
         put?: never;
         /**
          * Entra al portal con el documento y la contraseña (cookie httpOnly)
-         * @description Usuario = el documento del cliente (NIT, CUI o pasaporte; sin espacios ni guiones, en mayúsculas; `CF` no). Contraseña propia o, si no tiene, la por defecto de su empresa (`debe_cambiar_contrasena: true`: el resto del portal responde 403 `cambio_contrasena_requerido` hasta cambiarla). Un documento de varios clientes solo entra con una contraseña propia que coincida con uno. Con `empresa_id`, solo clientes con servicios en esa empresa. Cualquier fallo: 422 `credenciales_invalidas` con el mismo texto. Límite por documento (`PORTAL_CONTRASENA_FALLOS_DOCUMENTO`, 5 fallidos) y por IP o /64 (`PORTAL_CONTRASENA_FALLOS_IP`, 20) en `PORTAL_CONTRASENA_VENTANA_S` (900 s), en Postgres: 429 `demasiados_intentos` con `Retry-After`, sin decir cuál de los dos. La IP de origen sale del socket, o de `X-Forwarded-For` (`PORTAL_CABECERA_IP`) solo si la conexión viene de un proxy listado en `PORTAL_PROXIES_CONFIABLES`. Límite por IP (IPv6: por /64): `PORTAL_LIMITE_PETICIONES` por `PORTAL_LIMITE_VENTANA_S` (30 por minuto por defecto, contador propio de cada endpoint); al pasarse responde 429 problem+json con `Retry-After`.
+         * @description Usuario = el documento del cliente (NIT, CUI o pasaporte; sin espacios ni guiones, en mayúsculas; `CF` no). Con su contraseña propia responde `resultado: sesion` y pone la cookie. Con la por defecto de su empresa (la misma para todos sus clientes) no abre sesión: envía un código al correo o Telegram registrado y responde `resultado: codigo_requerido` con la solicitud; `POST /portal/verificar` abre la sesión con `debe_cambiar_contrasena: true` (el resto del portal responde 403 `cambio_contrasena_requerido` hasta cambiarla). Sin correo ni Telegram registrado (o sin canal disponible): 403 `sin_canal_registrado` (pedir ayuda a la empresa); con `PORTAL_CODIGO_MAX_HORA` códigos en la hora: 429; si el canal no acepta el mensaje: 503 `envio_codigo_fallido`. Un documento de varios clientes solo entra con una contraseña propia que coincida con uno. Con `empresa_id`, solo clientes con servicios en esa empresa. Documento o contraseña errados: 422 `credenciales_invalidas` con el mismo texto. Límite por documento (`PORTAL_CONTRASENA_FALLOS_DOCUMENTO`, 5 fallidos) y por IP o /64 (`PORTAL_CONTRASENA_FALLOS_IP`, 20) en `PORTAL_CONTRASENA_VENTANA_S` (900 s), en Postgres: 429 `demasiados_intentos` con `Retry-After`, sin decir cuál de los dos. La IP de origen sale del socket, o de `X-Forwarded-For` (`PORTAL_CABECERA_IP`) solo si la conexión viene de un proxy listado en `PORTAL_PROXIES_CONFIABLES`. Límite por IP (IPv6: por /64): `PORTAL_LIMITE_PETICIONES` por `PORTAL_LIMITE_VENTANA_S` (30 por minuto por defecto, contador propio de cada endpoint); al pasarse responde 429 problem+json con `Retry-After`.
          */
         post: operations["portalEntrarConContrasena"];
         delete?: never;
@@ -13430,7 +13430,7 @@ export interface paths {
         put?: never;
         /**
          * Verifica el código y abre la sesión del portal (cookie httpOnly)
-         * @description Pone la cookie httpOnly `argos_portal` (SameSite=Strict, ruta /api/v1/portal). El token nunca va en el cuerpo. Código incorrecto, vencido, usado o sin intentos (`PORTAL_CODIGO_INTENTOS`): 422 `codigo_invalido`. La IP de origen sale del socket, o de `X-Forwarded-For` (`PORTAL_CABECERA_IP`) solo si la conexión viene de un proxy listado en `PORTAL_PROXIES_CONFIABLES`. Límite por IP (IPv6: por /64): `PORTAL_LIMITE_PETICIONES` por `PORTAL_LIMITE_VENTANA_S` (30 por minuto por defecto, contador propio de cada endpoint); al pasarse responde 429 problem+json con `Retry-After`.
+         * @description Pone la cookie httpOnly `argos_portal` (SameSite=Strict, ruta /api/v1/portal). El token nunca va en el cuerpo. Código incorrecto, vencido, usado o sin intentos (`PORTAL_CODIGO_INTENTOS`): 422 `codigo_invalido`. Con el código que envió `POST /portal/entrar` (primera entrada con la contraseña de la empresa) la sesión queda `origen: contrasena` y `debe_cambiar_contrasena: true`. La IP de origen sale del socket, o de `X-Forwarded-For` (`PORTAL_CABECERA_IP`) solo si la conexión viene de un proxy listado en `PORTAL_PROXIES_CONFIABLES`. Límite por IP (IPv6: por /64): `PORTAL_LIMITE_PETICIONES` por `PORTAL_LIMITE_VENTANA_S` (30 por minuto por defecto, contador propio de cada endpoint); al pasarse responde 429 problem+json con `Retry-After`.
          */
         post: operations["portalVerificarCodigo"];
         delete?: never;
@@ -29928,6 +29928,17 @@ export interface components {
              * @enum {string|null}
              */
             infraestructura: "ip_de_router" | "ip_de_servidor" | "ip_de_proxy" | null;
+        };
+        PortalEntrada: {
+            /**
+             * @description `sesion`: entró con su contraseña propia (la cookie ya viene puesta). `codigo_requerido`: entró con la contraseña que la empresa da a todos sus clientes y aún falta el código que se envió a su correo o Telegram registrado (POST /portal/verificar con `codigo.solicitud`; la sesión queda obligada a cambiarla)
+             * @enum {string}
+             */
+            resultado: "sesion" | "codigo_requerido";
+            /** @description Con `resultado: sesion`; si no, null */
+            sesion: components["schemas"]["PortalSesion"] | null;
+            /** @description Con `resultado: codigo_requerido`: solicitud, vencimiento y destino enmascarado; si no, null */
+            codigo: components["schemas"]["PortalSolicitudCodigo"] | null;
         };
         PortalFactura: {
             id: number;
@@ -86745,13 +86756,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Sesión abierta */
+            /** @description Sesión abierta o código enviado */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PortalSesion"];
+                    "application/json": components["schemas"]["PortalEntrada"];
                 };
             };
             /** @description Datos inválidos */

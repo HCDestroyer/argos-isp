@@ -6,9 +6,11 @@ import { z } from '~/lib/zod'
  * Entrada al portal, en dos pestañas:
  *
  * **Documento y contraseña** (la de siempre para quien ya tiene contraseña). El documento es su NIT,
- * CUI o pasaporte. Si entra con la contraseña que le dio la empresa, la API lo marca y pasamos a
- * `/cambiar-contrasena` antes de `/cuenta`. `?empresa=<id>` (enlace del sitio de una empresa) limita
- * la búsqueda a esa empresa.
+ * CUI o pasaporte. Si entra con la contraseña que la empresa da a todos sus clientes (primera vez), la
+ * API no abre la sesión: envía un código a su correo o Telegram registrado (`codigo_requerido`) y
+ * pasamos al paso del código; al verificarlo vamos a `/cambiar-contrasena` antes de `/cuenta`
+ * (auditoría de seguridad, PORTAL-4). Sin canal registrado la API responde 403 con el texto que pide
+ * ayuda a la empresa. `?empresa=<id>` (enlace del sitio de una empresa) limita la búsqueda a esa empresa.
  *
  * **Código de verificación** (`?con=codigo`, y siempre con `?por_ip=1` desde `/corte`):
  *
@@ -66,13 +68,29 @@ async function entrarConContrasena(evento: FormSubmitEvent<Credenciales>) {
         }
         return
     }
+    if (respuesta.data.resultado === 'codigo_requerido' && respuesta.data.codigo) {
+        // Primera vez con la contraseña de la empresa: falta el código que llegó al canal registrado.
+        primeraEntrada.value = true
+        forma.value = 'codigo'
+        solicitud.value = respuesta.data.codigo
+        codigo.value = []
+        paso.value = 'verificar'
+        return
+    }
     clearNuxtData('portal:cuenta')
-    await navigateTo(respuesta.data.debe_cambiar_contrasena ? '/cambiar-contrasena' : '/cuenta')
+    await navigateTo(respuesta.data.sesion?.debe_cambiar_contrasena ? '/cambiar-contrasena' : '/cuenta')
 }
 
-watch(forma, () => {
+/** Entró con la contraseña de la empresa y espera el código (PORTAL-4). */
+const primeraEntrada = ref(false)
+
+watch(forma, (nueva) => {
     error.value = null
     reintentar.value = null
+    if (nueva === 'contrasena') {
+        primeraEntrada.value = false
+        paso.value = 'pedir'
+    }
 })
 const paso = ref<'pedir' | 'verificar'>('pedir')
 const solicitud = ref<SolicitudCodigo | null>(null)
@@ -118,7 +136,26 @@ function pedirPorIp() {
 }
 
 function pedirOtro() {
+    if (primeraEntrada.value) {
+        return volverAEntrar()
+    }
     return porIp.value ? pedirPorIp() : enviarCodigo(acceso.solicitarPorIdentificador(pedir.identificador))
+}
+
+/** «Pedir otro código» en la primera entrada: se vuelve a entrar con el mismo documento y contraseña. */
+async function volverAEntrar() {
+    enviando.value = true
+    error.value = null
+    const respuesta = await acceso.entrarConContrasena(credenciales.documento, credenciales.contrasena, empresaId.value)
+    enviando.value = false
+    if (!respuesta.ok) {
+        error.value = mensajeProblema(respuesta.problema)
+        return
+    }
+    if (respuesta.data.codigo) {
+        solicitud.value = respuesta.data.codigo
+        codigo.value = []
+    }
 }
 
 async function verificar() {
@@ -136,12 +173,16 @@ async function verificar() {
         return
     }
     clearNuxtData('portal:cuenta')
-    await navigateTo('/cuenta')
+    await navigateTo(respuesta.data.debe_cambiar_contrasena ? '/cambiar-contrasena' : '/cuenta')
 }
 
 function volver() {
-    paso.value = 'pedir'
     error.value = null
+    if (primeraEntrada.value) {
+        forma.value = 'contrasena'
+        return
+    }
+    paso.value = 'pedir'
 }
 
 const destinoTexto = computed(() => solicitud.value?.destino
@@ -202,7 +243,7 @@ const destinoTexto = computed(() => solicitud.value?.destino
                 <UFormField
                     label="Contraseña"
                     name="contrasena"
-                    help="Si es tu primera vez, usa la contraseña que te dio la empresa."
+                    help="Si es tu primera vez, usa la contraseña que te dio la empresa: te enviaremos un código a tu correo o Telegram para confirmar que eres tú."
                     required
                 >
                     <PortalCampoContrasena
@@ -292,6 +333,15 @@ const destinoTexto = computed(() => solicitud.value?.destino
 
             <UCard v-else>
                 <div class="flex flex-col gap-4">
+                    <UAlert
+                        v-if="primeraEntrada"
+                        data-testid="aviso-primera-entrada"
+                        color="info"
+                        variant="subtle"
+                        icon="i-lucide-shield-check"
+                        title="Confirma que eres tú"
+                        description="Es tu primera vez con la contraseña que te dio la empresa. Escribe el código que te enviamos y después elegirás tu propia contraseña."
+                    />
                     <p
                         class="text-sm text-default"
                         data-testid="destino-codigo"
@@ -323,7 +373,7 @@ const destinoTexto = computed(() => solicitud.value?.destino
                     />
                     <div class="flex flex-wrap justify-between gap-2">
                         <UButton
-                            label="Cambiar datos"
+                            :label="primeraEntrada ? 'Volver' : 'Cambiar datos'"
                             icon="i-lucide-arrow-left"
                             color="neutral"
                             variant="ghost"

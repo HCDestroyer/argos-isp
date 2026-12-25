@@ -86,7 +86,18 @@ for (const tema of ['light', 'dark'] as const) {
         test('con la contraseña de la empresa: primero elige la suya', async ({ page }, info) => {
             await page.goto('/entrar?contrasena=defecto')
             await page.getByRole('heading', { level: 1 }).first().waitFor({ timeout: 90_000 })
-            await entrarConContrasena(page, 'Bienvenido2026', /\/cambiar-contrasena/)
+            // Primera vez con la contraseña de la empresa: antes, el código que llegó al canal registrado.
+            await expect(async () => {
+                await page.getByLabel('NIT, CUI o pasaporte').fill('1234567-9')
+                await page.getByTestId('campo-contrasena').fill('Bienvenido2026')
+                await page.getByTestId('entrar-contrasena').click()
+                await expect(page.getByTestId('aviso-primera-entrada')).toBeVisible({ timeout: 3_000 })
+            }).toPass({ timeout: 60_000 })
+            await expect(page.getByTestId('destino-codigo')).toContainText('j***z@e***.com')
+            await revisar(page, 'primera-entrada-codigo', info.project.name, nombreTema)
+            await page.locator('input').first().click()
+            await page.keyboard.type('123456')
+            await expect(page).toHaveURL(/\/cambiar-contrasena/)
             await expect(page.getByRole('heading', { level: 1 })).toHaveText('Elige tu contraseña')
             await revisar(page, 'elige-contrasena', info.project.name, nombreTema)
 
@@ -103,6 +114,19 @@ for (const tema of ['light', 'dark'] as const) {
             await page.getByTestId('guardar-contrasena').click()
             await expect(page).toHaveURL(/\/cuenta/)
             await page.getByTestId('cuenta').waitFor()
+        })
+
+        test('con la contraseña de la empresa y sin correo ni Telegram: pide ayuda a la empresa', async ({ page }, info) => {
+            await page.goto('/entrar?contrasena=sin_canal')
+            await page.getByRole('heading', { level: 1 }).first().waitFor({ timeout: 90_000 })
+            await expect(async () => {
+                await page.getByLabel('NIT, CUI o pasaporte').fill('1234567-9')
+                await page.getByTestId('campo-contrasena').fill('Bienvenido2026')
+                await page.getByTestId('entrar-contrasena').click()
+                await expect(page.getByTestId('error-acceso')).toBeVisible({ timeout: 3_000 })
+            }).toPass({ timeout: 60_000 })
+            await expect(page.getByTestId('error-acceso')).toContainText('no tienes ninguno registrado')
+            await revisar(page, 'primera-entrada-sin-canal', info.project.name, nombreTema)
         })
 
         test('«Ver mi cuenta» en /corte abre la cuenta sin pedir nada', async ({ page }, info) => {

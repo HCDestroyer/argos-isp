@@ -22,7 +22,7 @@ masquerade hacia el portal y la API veía la IP pública del router (o la de Doc
 - **Qué permite:** el código da lo mismo que la IP (nombre parcial, estado, montos, promesa y comprobante). En la auditoría queda `***`, y en `audit.red` el `?c=` también va enmascarado.
 - **Límite:** con código vigente se cuenta por código, no por IP; los códigos que fallan cuentan en `PORTAL_LIMITE_CODIGOS_FALLIDOS` por IP.
 - `GET /portal/eco-ip` (público): la IP que ve la API y si es de infraestructura. Lo usa el diagnóstico `portal_ip_cliente`.
-- **Primer salto por IP (fase 2, `contratos/corte-identificacion.md` §5 ter):** si `GET /portal/destino-corte` identifica a un suspendido por una IP de cliente (túnel WireGuard, LAN del ISP o IPv6, sin NAT) y su empresa no tiene `url_corte`, devuelve también el `codigo` de su suspensión (`portal.codigo_corte.emitir`, `actions/emitir_codigo_corte_ip.ts`: lo reutiliza o lo crea con `portal.codigo_corte_emitido`, y audita solo al crearlo). El portal redirige a `/corte?c=`, así el segundo salto puede salir por Internet. La IP de una red registrada solo identifica servicios del router de esa red (`servicioDeLaIp`, desambiguación de IPs repetidas entre routers).
+- **Primer salto por IP (fase 2, `contratos/corte-identificacion.md` §5 ter):** si `GET /portal/destino-corte` identifica a un suspendido por una IP de cliente (túnel WireGuard, LAN del ISP o IPv6, sin NAT) y su empresa no tiene `url_corte`, devuelve también el `codigo` de su suspensión (`portal.codigo_corte.emitir`, `actions/emitir_codigo_corte_ip.ts`: lo reutiliza o lo crea con `portal.codigo_corte_emitido`, y audita solo al crearlo o al marcarlo). Si la IP no está en una sesión PPPoE vigente del servicio, lo marca `entregado_sin_sesion_en` (PORTAL-2): «Ver mi cuenta» con ese código pide lo mismo que por IP. El portal redirige a `/corte?c=`, así el segundo salto puede salir por Internet. La IP de una red registrada solo identifica servicios del router de esa red (`servicioDeLaIp`, desambiguación de IPs repetidas entre routers).
 - `GET /servicios/:id/codigo-corte` (`servicios.ver`): estado del código en la ficha, sin el código.
 
 ### Acceso por código y portal autenticado (tarea 7)
@@ -77,7 +77,7 @@ cookie `argos_portal`), con `origen` (`codigo` | `contrasena` | `corte`) y `debe
 
 | Endpoint | Acción / lectura | Qué hace |
 | --- | --- | --- |
-| `POST /api/v1/portal/entrar` (público, límite) | `actions/entrar_con_contrasena.ts` (`portal.entrar_con_contrasena`) | Documento + contraseña. 200 `PortalSesion` y cookie; 422 `credenciales_invalidas` (un solo texto); 429 `demasiados_intentos` |
+| `POST /api/v1/portal/entrar` (público, límite) | `actions/entrar_con_contrasena.ts` (`portal.entrar_con_contrasena`) | Documento + contraseña. 200 `PortalEntrada`: `resultado: sesion` y cookie (contraseña propia) o `resultado: codigo_requerido` con la solicitud del código enviado (la por defecto); 403 `sin_canal_registrado`; 422 `credenciales_invalidas` (un solo texto); 429 `demasiados_intentos` o códigos agotados; 503 `envio_codigo_fallido` |
 | `POST /api/v1/portal/corte/sesion` (público, límite) | `actions/abrir_sesion_corte.ts` (`portal.abrir_sesion_corte`) | «Ver mi cuenta»: sesión corta del cliente que `/corte` identificó, en el momento. 422 `no_identificado` |
 | `GET /api/v1/portal/sesion` | lectura | La sesión: `origen`, `debe_cambiar_contrasena`, `expira_en` (no da 403) |
 | `POST /api/v1/portal/contrasena` | `actions/cambiar_contrasena.ts` (`portal.cambiar_contrasena`) | Pide la actual; quita `debe_cambiar_contrasena` y cierra las demás sesiones del cliente |
@@ -94,7 +94,17 @@ Reglas:
   `core.clientes`: ninguna lectura del cliente la arrastra); la por defecto por empresa en
   `core.portal_contrasenas_defecto`. En `audit.acciones` la entrada queda `***` (también el documento, que es
   dato personal) y en `audit.cambios` los campos `portal_contrasena` / `portal_contrasena_defecto` siempre `***`.
-- **Cambio obligatorio.** Quien entra con la por defecto recibe `debe_cambiar_contrasena: true` y el resto de
+- **Primera entrada con la por defecto (PORTAL-4).** La por defecto es la misma para todos los clientes de la
+  empresa, así que sola no identifica a nadie: `POST /portal/entrar` no abre sesión, envía un código
+  (`core.portal_codigos.proposito = contrasena_defecto`, `emitirCodigoAcceso` de `actions/solicitar_codigo.ts`:
+  el mismo mecanismo, destino, límite por hora y texto «si no fuiste tú, ignóralo») al correo o Telegram
+  registrado y responde `codigo_requerido` con el destino enmascarado. `POST /portal/verificar` con ese código abre
+  la sesión `origen: contrasena` con `debe_cambiar_contrasena`. Sin correo ni Telegram (o sin el canal configurado)
+  responde 403 `sin_canal_registrado` («Comunícate con <empresa>…»); solo después de acertar la contraseña, así que
+  no revela nada a quien no la sabe. La contraseña acertada no cuenta como intento fallido aunque falte el código.
+  Hasta verificar, el actor de la auditoría es `sistema`. Con la sesión de «Ver mi cuenta» no se puede fijar la
+  contraseña (`POST /portal/contrasena` → 403 `sesion_insuficiente`).
+- **Cambio obligatorio.** Quien entra con la por defecto (tras el código) recibe `debe_cambiar_contrasena: true` y el resto de
   rutas con sesión responde 403 `cambio_contrasena_requerido` (lo aplica `exigirSesionPortal`, no la
   pantalla). Solo `GET /portal/sesion`, `POST /portal/contrasena`, `POST /portal/salir` y la marca
   (`/portal/empresa?de=cliente`) la admiten. La nueva no puede ser la por defecto ni el documento.
@@ -115,7 +125,10 @@ Reglas:
   corre el límite general por IP de todas las rutas `/portal/*`.
 - **«Ver mi cuenta»** rehace la identificación de `/corte` en el momento: código de corte que resuelve ahora
   (abierto o en la gracia) o IP de cliente que además esté en una sesión PPPoE **vigente** del servicio (una
-  asignación sin sesión no basta). Sesión `origen: corte`, con `servicio_id`, de `PORTAL_SESION_CORTE_MAX_S`
+  asignación sin sesión no basta). Un código de corte que `GET /portal/destino-corte` entregó a una IP sin sesión
+  PPPoE (`core.codigos_corte.entregado_sin_sesion_en`, routers `ip_estatica`/`dhcp_fija`; PORTAL-2) exige lo mismo
+  que la IP: sin una sesión PPPoE vigente de la IP de la petición, 422 `no_identificado` («Con esta conexión no
+  podemos abrir tu cuenta directamente…»). Sesión `origen: corte`, con `servicio_id`, de `PORTAL_SESION_CORTE_MAX_S`
   (900 s) como máximo. Actor `cliente`, canal `portal`; el código de corte queda `***`.
   Con ella se ve la cuenta, pero no se cambian los canales de la cuenta: `PUT /portal/contacto`,
   `POST /portal/telegram/vincular|desvincular` y `POST /portal/whatsapp` responden 403 `sesion_insuficiente`
@@ -125,7 +138,7 @@ Reglas:
   empresa no tiene contraseña por defecto (el cliente solo podría entrar con código).
 - **Eventos:** ninguno. Son credenciales de acceso, no hechos de negocio del catálogo; quedan en la auditoría.
 
-Pruebas: `tests/portal/acceso_contrasena.spec.ts`.
+Pruebas: `tests/portal/acceso_contrasena.spec.ts` y `tests/portal/seguridad_auditoria_2.spec.ts`.
 
 ### PDF del aviso de cobro y plantillas de documentos (tarea 8)
 
