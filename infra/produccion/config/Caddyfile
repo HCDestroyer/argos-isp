@@ -47,12 +47,13 @@
 
 # Cabeceras de seguridad de la API y el panel (auditoría de seguridad 2026-12, INF-2). `?` solo las
 # pone si la aplicación no mandó la suya (la API ya pone nosniff en sus descargas). El panel puede
-# enmarcarse a sí mismo (SAMEORIGIN; sus visores de PDF usan URLs blob:), nadie más. HSTS con el mismo
-# max-age que el portal (PORTAL_HSTS_MAX_AGE, 300 al instalar). Sin la cabecera Server.
+# enmarcarse a sí mismo (SAMEORIGIN; sus visores de PDF usan URLs blob:), nadie más. HSTS de un año
+# (ARGOSISP_HSTS_MAX_AGE, pedido de A4; sin preload ni includeSubDomains): la API y el panel solo van por
+# HTTPS, su 80 redirige. El portal conserva su PORTAL_HSTS_MAX_AGE propio. Sin la cabecera Server.
 # La prueba infra/proxy/cabeceras.test.mjs (CI) vigila que ambos sitios la importen.
 (cabeceras_seguridad) {
 	header {
-		?Strict-Transport-Security "max-age={$PORTAL_HSTS_MAX_AGE:300}"
+		?Strict-Transport-Security "max-age={$ARGOSISP_HSTS_MAX_AGE:31536000}"
 		?X-Content-Type-Options nosniff
 		?X-Frame-Options {args[0]}
 		?Referrer-Policy strict-origin-when-cross-origin
@@ -82,6 +83,17 @@
 
 {$DOMINIO_API} {
 	import cabeceras_seguridad DENY
+	# /api/v1/internal/* (aaa, coa, agente WireGuard) no se publica: esos servicios llaman a api:3333 por la
+	# red de compose. Un aaa en otro servidor (regla 14) entra con su IP en ARGOSISP_INTERNO_PERMITIDOS (CIDR
+	# separados por espacio; por defecto nadie de fuera). Auditoría de seguridad 2026-12, INF-8 / NUC-5.
+	@internoExterno {
+		path /api/v1/internal /api/v1/internal/*
+		not client_ip {$ARGOSISP_INTERNO_PERMITIDOS:127.0.0.1/32}
+	}
+	# handle (no respond suelto): Caddy evalúa los handle antes que respond y el bloque los usa
+	handle @internoExterno {
+		respond 404
+	}
 	# Webhook de la pasarela: la firma HMAC va sobre el cuerpo CRUDO (sin encode, sin buffer).
 	@webhook path /api/v1/pasarela/webhook/*
 	handle @webhook {

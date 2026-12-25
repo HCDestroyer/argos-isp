@@ -26,7 +26,7 @@ test('el snippet cabeceras_seguridad trae nosniff, X-Frame-Options, Referrer-Pol
         '?X-Content-Type-Options nosniff',
         '?X-Frame-Options {args[0]}',
         '?Referrer-Policy strict-origin-when-cross-origin',
-        '?Strict-Transport-Security',
+        '?Strict-Transport-Security "max-age={$ARGOSISP_HSTS_MAX_AGE:31536000}"',
         '-Server',
     ]) {
         assert.ok(snippet.includes(linea), `falta «${linea}» en (cabeceras_seguridad)`)
@@ -36,6 +36,23 @@ test('el snippet cabeceras_seguridad trae nosniff, X-Frame-Options, Referrer-Pol
 test('la API (DENY) y el panel (SAMEORIGIN) importan las cabeceras', () => {
     assert.match(bloque('{$DOMINIO_API}'), /\n\timport cabeceras_seguridad DENY\n/)
     assert.match(bloque('{$DOMINIO_PANEL}'), /\n\timport cabeceras_seguridad SAMEORIGIN\n/)
+})
+
+test('/api/v1/internal/* no se publica: 404 fuera de ARGOSISP_INTERNO_PERMITIDOS (INF-8, NUC-5)', () => {
+    const api = bloque('{$DOMINIO_API}')
+    assert.match(api, /@internoExterno \{\n\t\tpath \/api\/v1\/internal \/api\/v1\/internal\/\*\n/)
+    assert.match(api, /not client_ip \{\$ARGOSISP_INTERNO_PERMITIDOS:127\.0\.0\.1\/32\}/)
+    // un handle propio, el primero del sitio: un respond suelto nunca correría (Caddy pone handle antes)
+    assert.match(api, /handle @internoExterno \{\n\t\trespond 404\n\t\}/)
+    assert.ok(api.indexOf('handle @internoExterno') < api.indexOf('\n\thandle @webhook'))
+})
+
+test('el Caddyfile de desarrollo y laboratorio (infra/proxy) también pone las cabeceras con HSTS de un año', () => {
+    const dev = readFileSync(fileURLToPath(new URL('./Caddyfile', import.meta.url)), 'utf8')
+    assert.ok(dev.includes('?Strict-Transport-Security "max-age={$ARGOSISP_HSTS_MAX_AGE:31536000}"'))
+    assert.ok(!/Strict-Transport-Security[^\n]*(preload|includeSubDomains)/.test(dev), 'sin preload ni includeSubDomains')
+    assert.match(dev, /\{\$PROXY_DOMINIO_API:api\.localhost\} \{\n\timport cabeceras_seguridad DENY\n/)
+    assert.match(dev, /\{\$PROXY_DOMINIO_PANEL:panel\.localhost\} \{\n\timport cabeceras_seguridad SAMEORIGIN\n/)
 })
 
 test('caddy adapta el Caddyfile con las cabeceras (solo con CADDY)', { skip: !process.env.CADDY }, () => {

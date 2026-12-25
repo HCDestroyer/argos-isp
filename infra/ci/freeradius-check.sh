@@ -11,6 +11,7 @@ imagen="$(grep -Eo 'freeradius/freeradius-server:[0-9.]+' "$raiz/infra/docker-co
 echo "Imagen: $imagen"
 docker run --rm \
     -e AAA_URL=http://aaa:3100 \
+    -e AAA_REST_TOKEN=ci-solo-validacion-token-rest-0123456789 \
     -e RADIUS_LOCAL_SECRET=ci-solo-validacion-local \
     -e RADIUS_LAB_NAS_IP=192.0.2.1 \
     -e RADIUS_LAB_SECRET=ci-solo-validacion-lab \

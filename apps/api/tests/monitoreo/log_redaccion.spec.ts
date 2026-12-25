@@ -37,6 +37,7 @@ test.group('monitoreo · redacción del log', () => {
                 contrasena: 'contrasena-ejemplo',
                 token: 'atk_ejemplo',
                 password: 'p-ejemplo',
+                api_password: 'api-raiz-ejemplo',
                 conector: { webhook_secreto: 'whsec_anidado', api_password: 'api-ejemplo', url: 'https://x' },
                 empresa_id: 7,
             },
@@ -52,6 +53,7 @@ test.group('monitoreo · redacción del log', () => {
             'p-ejemplo',
             'whsec_anidado',
             'api-ejemplo',
+            'api-raiz-ejemplo',
         ]) {
             assert.notInclude(salida, valor)
         }
@@ -73,6 +75,7 @@ test.group('monitoreo · redacción del log', () => {
             'x-webhook-signature': 'v1=firma-ejemplo',
             'x-argos-nodo-token': 'nodo-ejemplo',
             'x-telegram-bot-api-secret-token': 'tg-ejemplo',
+            'x-csrf-token': 'csrf-ejemplo',
             'user-agent': 'navegador',
         }
         logger.info({ req: { headers } }, 'peticion')
@@ -86,6 +89,7 @@ test.group('monitoreo · redacción del log', () => {
             'firma-ejemplo',
             'nodo-ejemplo',
             'tg-ejemplo',
+            'csrf-ejemplo',
         ]) {
             assert.notInclude(salida, valor)
         }

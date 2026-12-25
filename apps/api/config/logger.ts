@@ -5,7 +5,8 @@ import { defineConfig, targets } from '@adonisjs/core/logger'
 /**
  * Rutas que el log nunca escribe en claro (`***`). Nombres en inglés y en español (`secreto`, `clave`,
  * `contrasena`), con su variante anidada un nivel, y las cabeceras que llevan una credencial: la
- * firma de los webhooks, el token del nodo portal y el secreto del webhook de Telegram (auditoría
+ * firma de los webhooks, el token del nodo portal, el secreto del webhook de Telegram y el token CSRF
+ * (NUC-6) (auditoría
  * de seguridad 2026-12, INF-3). La prueba `tests/monitoreo/log_redaccion.spec.ts` lo vigila.
  */
 const CAMPOS_SECRETOS = [
@@ -34,6 +35,7 @@ const CABECERAS_SECRETAS = [
     'x-argos-nodo-token',
     'x-telegram-bot-api-secret-token',
     'x-api-key',
+    'x-csrf-token',
 ] as const
 
 export const RUTAS_OCULTAS_LOG: readonly string[] = [

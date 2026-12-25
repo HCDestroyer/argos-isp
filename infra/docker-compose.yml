@@ -742,6 +742,9 @@ services:
       # consultas simultáneas en un lote (POST internal/aaa/servicios); 0 = una GET por usuario
       AAA_API_LOTES: ${AAA_API_LOTES:-1}
       AAA_INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+      # Bearer que FreeRADIUS manda a /aaa/* (A2, services/aaa/src/autenticacion.ts); la misma variable en
+      # freeradius. Vacío = aaa sin credencial (lo generan instalar.sh y `argosisp actualizar`)
+      AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
       # Misma clave que el servicio api (cifra pass_ppp y radius_secret, formato v1).
       AAA_PPP_KEY: ${AAA_PPP_KEY:-}
       # Perfil de suspendido (verificado en RouterOS 7.24.5, ver infra/mikrotik/README.md)
@@ -869,6 +872,8 @@ services:
     environment:
       TZ: UTC
       AAA_URL: http://aaa:3100
+      # Authorization: Bearer $ENV{AAA_REST_TOKEN} en cada llamada a aaa (sites-enabled/default)
+      AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
       RADIUS_LOCAL_SECRET: ${RADIUS_LOCAL_SECRET:-}
       RADIUS_LAB_NAS_IP: ${RADIUS_LAB_NAS_IP:-}
       RADIUS_LAB_SECRET: ${RADIUS_LAB_SECRET:-}
