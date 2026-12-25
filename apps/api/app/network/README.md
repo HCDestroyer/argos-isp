@@ -32,6 +32,18 @@ Revisión del 30 oct (bug del PM, Argos 1.4.0: el alta exigía `nas_ip` aunque e
 - Cambiar `modo_seguridad` emite `router.radius_cambiado` con `modo_seguridad` en `campos` (A2 regenera los clients: pasar a `api` borra `router-<id>.conf`). Al crear, el evento sale solo si vino `nas_ip` o `radius_secret`.
 - Sin `nas_ip`, el router no choca por esa clave en duplicados ni en la unión, y `eliminable` solo cuenta sus propias sesiones. Pruebas: `tests/network/routers_sin_radius.spec.ts`.
 
+### Seguridad de la conexión y de RADIUS (auditoría dic-2026)
+
+- **URL de la API REST** (`errorDestinoRouter`, `routeros/router.ts`): `host`/`api_url` no pueden apuntar a
+  loopback, `localhost`, `0.0.0.0` ni `169.254.0.0/16` (`#integraciones/destino_seguro`). Al guardar: 422
+  `destino_seguro` en el campo que decide la URL (en la edición, solo si cambia). Al conectar:
+  `RouterDestinoProhibido` (hereda de `RouterSinCredenciales`), sin contactar. La LAN, el túnel y
+  `http://` siguen permitidos. Laboratorio: `ROUTEROS_DESTINO_LOCAL=true`.
+- **`permitir_otros_nas`** (RADIUS-9, por defecto false): con false, otro NAS registrado no puede
+  autorizar ni mandar accounting de los clientes de este router (`services/aaa/src/nas.ts`,
+  `sesiones/nas.ts`). Se cambia con `PUT /routers/:id` (diff en `audit.cambios`) y reescribe `aaa:user:*`
+  de sus servicios al confirmar.
+
 ### Routers duplicados y unión (`routers_duplicados.ts`, `actions/unir_routers.ts`; `contratos/routers.md`)
 
 - El mismo MikroTik no se registra dos veces: `routers.crear` y `routers.editar` responden 409 `router_duplicado` si chocan con otro router activo por el extremo de la API (`host:puerto`) o con cualquiera por `nas_ip`; `errors[]` nombra al otro. La edición solo revisa lo que cambia (o todo, también el serial, al reactivar).

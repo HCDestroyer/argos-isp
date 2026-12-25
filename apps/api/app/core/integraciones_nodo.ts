@@ -2,6 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { Permiso } from '#core/permisos'
 import type { TokenApiVista } from '#core/consultas/acl'
+import { EMAIL_USUARIO_NODO } from '#core/usuarios_tecnicos'
 import { tokensUsuarioTecnico, usuarioTecnico, type DefinicionUsuarioTecnico } from '#core/usuario_tecnico'
 
 /**
@@ -12,7 +13,7 @@ import { tokensUsuarioTecnico, usuarioTecnico, type DefinicionUsuarioTecnico } f
  * empresas del usuario son las que puede nombrar en `X-Empresa-Id` (`PUT /usuarios/:id/empresas`).
  */
 
-export const EMAIL_USUARIO_NODO = 'nodo@integraciones.argosisp.local'
+export { EMAIL_USUARIO_NODO }
 export const NOMBRE_USUARIO_NODO = 'Nodo'
 export const ROL_NODO = 'integracion_nodo'
 export const PERMISOS_NODO = [

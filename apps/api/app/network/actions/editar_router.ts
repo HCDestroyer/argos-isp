@@ -8,6 +8,7 @@ import {
     columnasRouter,
     exigirApiSiCodigo,
     exigirCaValida,
+    exigirDestinoRouter,
     exigirNasIpSiRadius,
     exigirZona,
     type DatosRouter,
@@ -18,6 +19,7 @@ import { verRouter, type RouterVista } from '#network/consultas/routers'
 import { exigirEmpresaActiva } from '#core/empresas'
 import { extremoApi, exigirRouterUnico } from '#network/routers_duplicados'
 import type { CampoCatalogoCambiado } from '#shared/eventos'
+import { refrescarAaaAlConfirmar } from '#core/aaa'
 
 export interface EntradaEditarRouter extends DatosRouter {
     id: number
@@ -170,6 +172,13 @@ export default class EditarRouter extends DomainAction<EntradaEditarRouter, Rout
         }
         if (datos.zona_id !== antes.zona_id) await exigirZona(t.trx, datos.zona_id)
         exigirCaValida(datos.api_ca)
+        // Solo si la edición cambia la URL: un router viejo con otra URL se sigue pudiendo editar (al
+        // conectar se rechaza igual, `conexionDeRouter`).
+        const destino = {
+            host: datos.host ?? antes.host,
+            api_url: datos.api_url !== undefined ? datos.api_url : antes.api_url,
+        }
+        if (destino.host !== antes.host || destino.api_url !== antes.api_url) exigirDestinoRouter(destino)
         await exigirModoSeguridad(t, antes, datos)
         await exigirSinDuplicado(t, antes, datos)
         const cambiaTipo = datos.tipo_conexion !== undefined && datos.tipo_conexion !== antes.tipo_conexion
@@ -190,6 +199,11 @@ export default class EditarRouter extends DomainAction<EntradaEditarRouter, Rout
         const cambiados = await t.registrarCambios({ tipo: 'router', id }, a, d)
         await avisarRadius(t, despues, cambiados, CAMPOS_RADIUS_EDICION)
         if (antes.activo !== despues.activo) await avisarTunel(t, despues)
+        // RADIUS-9: `aaa:user:*` lleva `permitir_otros_nas` del router del servicio; se reescribe por evento
+        // de confirmación (sin TTL, regla 5). Si Redis falla, el consumidor `aaa-cache` lo repara.
+        if (antes.permitir_otros_nas !== despues.permitir_otros_nas) {
+            refrescarAaaAlConfirmar(t, { routerId: id })
+        }
         if (
             antes.capacidad_bajada_kbps !== despues.capacidad_bajada_kbps ||
             antes.capacidad_subida_kbps !== despues.capacidad_subida_kbps

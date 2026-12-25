@@ -6087,7 +6087,7 @@
       "post": {
         "operationId": "authRestablecerContrasena",
         "summary": "Cambiar la contraseña con el enlace de recuperación",
-        "description": "El token vale una vez (422 `enlace_invalido` si no existe, se usó o venció). Cierra todas las sesiones del usuario; después se entra con la contraseña nueva.",
+        "description": "El token vale una vez (422 `enlace_invalido` si no existe, se usó o venció). Cierra todas las sesiones del usuario y revoca sus tokens de API `atk_` (salvo los del usuario técnico de una integración); después se entra con la contraseña nueva.",
         "tags": [
           "auth"
         ],
@@ -84340,7 +84340,7 @@
       "get": {
         "operationId": "pasarelaFalsaPagina",
         "summary": "Laboratorio: página de pago de la pasarela falsa",
-        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no). HTML con el botón \"Pagar (simulado)\".",
+        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). HTML con el botón \"Pagar (simulado)\".",
         "tags": [
           "pagos"
         ],
@@ -84383,7 +84383,7 @@
       "post": {
         "operationId": "pasarelaFalsaFormulario",
         "summary": "Laboratorio: botones de la página de la pasarela falsa (pagar o rechazar y volver)",
-        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.",
+        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.",
         "tags": [
           "pagos"
         ],
@@ -84472,7 +84472,7 @@
       "post": {
         "operationId": "pasarelaFalsaPagar",
         "summary": "Laboratorio: simular el pago en la pasarela falsa (envía el webhook firmado)",
-        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).",
+        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).",
         "tags": [
           "pagos"
         ],
@@ -103308,7 +103308,8 @@
               "enum": [
                 "coa",
                 "disconnect",
-                "routeros"
+                "routeros",
+                "radius"
               ]
             }
           },
@@ -103405,6 +103406,81 @@
           }
         },
         "x-permiso": "red.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/red/nas-distintos": {
+      "get": {
+        "operationId": "redNasDistintos",
+        "summary": "RADIUS-9: servicios pedidos por un NAS que no es su router, por router",
+        "description": "Cuántos servicios distintos tuvieron `nas_distinto` (`audit.red`, tipo `radius`) en los últimos `dias`, agrupados por el router actual del servicio, con los NAS por los que entraron. Con `modo: registrar` es la lista de quién quedaría afuera al pasar `RADIUS_NAS_MODO` a `rechazar`: se corrige el router de esos servicios o se enciende `permitir_otros_nas`. Filtrado por empresa y alcance.",
+        "tags": [
+          "red"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dias",
+            "in": "query",
+            "required": false,
+            "description": "Días hacia atrás desde ahora (1 a 90; por defecto 7)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen por router",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NasDistintos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso routers.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "routers.ver",
         "x-implementado": true
       }
     },
@@ -110285,7 +110361,7 @@
                       "null"
                     ],
                     "maxLength": 200,
-                    "description": "Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial"
+                    "description": "Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`)"
                   },
                   "nas_ip": {
                     "type": [
@@ -110322,6 +110398,10 @@
                   },
                   "ipv6_desactivado": {
                     "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
+                    "type": "boolean"
+                  },
+                  "permitir_otros_nas": {
+                    "description": "Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos)",
                     "type": "boolean"
                   },
                   "empresa_sugerida_id": {
@@ -110613,7 +110693,7 @@
                       "null"
                     ],
                     "maxLength": 200,
-                    "description": "Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar"
+                    "description": "Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`)"
                   },
                   "quitar_api_password": {
                     "description": "Borra la clave de la API (422 si además llega api_password)",
@@ -110658,6 +110738,10 @@
                   },
                   "ipv6_desactivado": {
                     "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
+                    "type": "boolean"
+                  },
+                  "permitir_otros_nas": {
+                    "description": "Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos)",
                     "type": "boolean"
                   },
                   "empresa_sugerida_id": {
@@ -130389,6 +130473,14 @@
                     "required": [],
                     "additionalProperties": false,
                     "description": "Alcances: permisos permitidos y routers, zonas o cajas"
+                  },
+                  "vence_en": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "Vencimiento opcional, en el futuro; no cambia después de crearlo. Ausente o null = no vence. Vencido responde 401 `token_vencido`"
                   }
                 },
                 "required": [
@@ -130828,7 +130920,7 @@
       "put": {
         "operationId": "usuariosEditar",
         "summary": "Editar usuario y sus roles",
-        "description": "No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles (tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo.",
+        "description": "No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles (tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo. Cambiar `password` cierra las sesiones del usuario (si es uno mismo, menos la actual) y revoca sus tokens de API `atk_`, salvo los del usuario técnico de una integración (Iris, Horus, Nodo).",
         "tags": [
           "acl"
         ],
@@ -132073,7 +132165,7 @@
       "interno": {
         "type": "http",
         "scheme": "bearer",
-        "description": "INTERNAL_TOKEN compartido con los servicios aaa y coa"
+        "description": "Token propio de cada servicio (INTERNAL_TOKEN_AAA, _COA, _WIREGUARD), que abre solo sus rutas, o INTERNAL_TOKEN (consola; para los servicios vale hasta la próxima versión)"
       },
       "portal": {
         "type": "apiKey",
@@ -132092,6 +132184,7 @@
           "pass_ppp",
           "estado",
           "router_id",
+          "permitir_otros_nas",
           "control_velocidad",
           "plan",
           "ipv4",
@@ -132120,6 +132213,10 @@
           "router_id": {
             "type": "integer",
             "minimum": 1
+          },
+          "permitir_otros_nas": {
+            "type": "boolean",
+            "description": "network.routers.permitir_otros_nas del router del servicio (RADIUS-9): false = aaa rechaza con nas_distinto si pregunta otro NAS registrado"
           },
           "control_velocidad": {
             "type": "string",
@@ -149936,7 +150033,9 @@
         "type": "object",
         "required": [
           "usuario_id",
-          "sesiones_cerradas"
+          "sesiones_cerradas",
+          "tokens_revocados",
+          "tokens_conservados"
         ],
         "properties": {
           "usuario_id": {
@@ -149945,6 +150044,14 @@
           },
           "sesiones_cerradas": {
             "type": "integer"
+          },
+          "tokens_revocados": {
+            "type": "integer",
+            "description": "Tokens de API `atk_` revocados (NUC-3)"
+          },
+          "tokens_conservados": {
+            "type": "integer",
+            "description": "Tokens que se conservaron: solo los del usuario técnico de una integración"
           }
         }
       },
@@ -161333,8 +161440,10 @@
             "enum": [
               "coa",
               "disconnect",
-              "routeros"
-            ]
+              "routeros",
+              "radius"
+            ],
+            "description": "radius: Access-Reject o accounting ignorado porque el NAS no es el router del servicio (RADIUS-9; `respuesta.motivo` nas_distinto o nas_ip_ajena, `router_id` = el NAS que preguntó)"
           },
           "router_id": {
             "type": [
@@ -161363,7 +161472,7 @@
           "comando": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Lo que se envió. CoA/Disconnect: `evento_id`, `evento`, `razon`, `sesion_id`, `nas_ip`, `puerto`, `atributos`, `intento`. RouterOS: `metodo`, `ruta`, `id`, `propiedades`, `host`, `intento` u `operacion` (fila final de un fallo)"
+            "description": "Lo que se envió. CoA/Disconnect: `evento_id`, `evento`, `razon`, `sesion_id`, `nas_ip`, `puerto`, `atributos`, `intento`. RouterOS: `metodo`, `ruta`, `id`, `propiedades`, `host`, `intento` u `operacion` (fila final de un fallo). radius: `operacion` (access-request o accounting), `tipo`, `user_ppp`, `nas_ip`, `nas_router_id`, `router_dueno_id`"
           },
           "respuesta": {
             "type": [
@@ -171083,6 +171192,99 @@
           "monto": {
             "$ref": "#/components/schemas/Dinero",
             "description": "debe − haber en la cuenta"
+          }
+        }
+      },
+      "NasDistintos": {
+        "type": "object",
+        "required": [
+          "modo",
+          "dias",
+          "desde",
+          "servicios",
+          "data"
+        ],
+        "properties": {
+          "modo": {
+            "type": "string",
+            "enum": [
+              "registrar",
+              "rechazar"
+            ],
+            "description": "RADIUS_NAS_MODO vigente: registrar (solo deja constancia, no rechaza) o rechazar (Access-Reject y accounting ignorado)"
+          },
+          "dias": {
+            "type": "integer"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "servicios": {
+            "type": "integer",
+            "description": "Servicios distintos con nas_distinto en la ventana"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "router_id",
+                "router_nombre",
+                "permitir_otros_nas",
+                "servicios",
+                "eventos",
+                "nas",
+                "ultimo"
+              ],
+              "properties": {
+                "router_id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Router actual del servicio (el que habría que revisar)"
+                },
+                "router_nombre": {
+                  "type": "string"
+                },
+                "permitir_otros_nas": {
+                  "type": "boolean"
+                },
+                "servicios": {
+                  "type": "integer",
+                  "description": "Servicios distintos de este router pedidos por otro NAS"
+                },
+                "eventos": {
+                  "type": "integer",
+                  "description": "Filas de audit.red (Access-Request y Start)"
+                },
+                "nas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "router_id",
+                      "router_nombre"
+                    ],
+                    "properties": {
+                      "router_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "router_nombre": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "ultimo": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },
@@ -190800,6 +191002,7 @@
           "sha256",
           "verificado",
           "ubicacion",
+          "ubicacion_motivo",
           "version_argosisp",
           "ultima_migracion",
           "filas_total",
@@ -190931,7 +191134,18 @@
               "local_y_remoto",
               "solo_local"
             ],
-            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia remota falló (se reintenta en la siguiente corrida)"
+            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` no está en el remoto (ver `ubicacion_motivo`)"
+          },
+          "ubicacion_motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sin_cifrar",
+              "copia_pendiente"
+            ],
+            "description": "Solo con `solo_local`: `sin_cifrar` no se sube porque falta la clave age (al remoto solo sale lo cifrado; se configura con `argosisp clave-respaldos`); `copia_pendiente` la copia falló y se reintenta en la siguiente corrida"
           },
           "version_argosisp": {
             "type": [
@@ -195893,6 +196107,7 @@
           "modo_seguridad",
           "tipo_conexion",
           "corte_identificacion",
+          "permitir_otros_nas",
           "control_velocidad",
           "estrategia_velocidad",
           "routeros_version",
@@ -195972,6 +196187,10 @@
           "ipv6_desactivado": {
             "type": "boolean",
             "description": "«No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+          },
+          "permitir_otros_nas": {
+            "type": "boolean",
+            "description": "RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject (nas_distinto). Se cambia con PUT /routers/:id"
           },
           "control_velocidad": {
             "type": "string",
@@ -197164,6 +197383,7 @@
           "error",
           "cifrado",
           "remoto",
+          "remoto_sin_cifrar",
           "retencion_dias",
           "hora_diaria",
           "en_curso"
@@ -197189,7 +197409,7 @@
               "boolean",
               "null"
             ],
-            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan"
+            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar, no se descargan y no se copian al remoto"
           },
           "remoto": {
             "type": [
@@ -197197,6 +197417,13 @@
               "null"
             ],
             "description": "Hay destino remoto (rclone)"
+          },
+          "remoto_sin_cifrar": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay destino remoto y no hay clave age: ningún respaldo se copia fuera del servidor hasta configurarla"
           },
           "retencion_dias": {
             "type": [
@@ -201493,6 +201720,7 @@
           "nombre",
           "alcances",
           "ultimo_uso",
+          "vence_en",
           "revocado_en",
           "created_at"
         ],
@@ -201516,7 +201744,16 @@
               "string",
               "null"
             ],
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Último uso; se actualiza como mucho una vez por minuto"
+          },
+          "vence_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Vencimiento fijado al crearlo; null = no vence"
           },
           "revocado_en": {
             "type": [

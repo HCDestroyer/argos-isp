@@ -26,14 +26,14 @@ una verificación permanente nueva del libro inmutable.
 | DINERO-1 | Media | Corregido | `POST /pagos` cobraba en una caja con lista de usuarios aunque el cajero no estuviera en ella |
 | DINERO-2 | Media | Corregido | `POST /cajas/:id/depositar` sacaba efectivo del turno de una caja ajena |
 | DINERO-3 | Media | Corregido | `POST /cajas/turnos/:id/entregar` dejaba a cualquier cajero reentregar (incluso a sí mismo) el efectivo del turno de otro |
-| DINERO-4 | Media (configuración) | Mejorado (aviso) · decisión pendiente | En producción, `PASARELA_PROVEEDOR=falsa` deja pagar cobros con la página pública del laboratorio y firma con un secreto que está en el repositorio |
+| DINERO-4 | Media (configuración) | Corregido (segunda ronda) | En producción, `PASARELA_PROVEEDOR=falsa` deja pagar cobros con la página pública del laboratorio y firma con un secreto que está en el repositorio |
 | DINERO-5 | Media (diseño) | Pendiente (A6) | El usuario de la aplicación es dueño de las tablas: puede desactivar los triggers del libro; no hay `REVOKE` |
 | DINERO-6 | Baja | Pendiente (A1/A6) | Las particiones de `audit.*` no tienen trigger de `TRUNCATE` |
 | DINERO-7 | Baja | Pendiente (A1) | Sin cabeceras de seguridad globales (`nosniff`, etc.); cada ruta las pone a mano |
 | M1 | — | Mejorado | Webhook de pago o reembolso en otra moneda: no se aplica (`ignorado: moneda_distinta`) |
 | M2 | — | Mejorado | `escaparXml` quita los caracteres que XML 1.0 no admite (un nombre con un control hacía rechazar el DTE) |
 | M3 | — | Mejorado | `X-Content-Type-Options: nosniff` en PDF de factura, XML y PDF del DTE, reportes y libros exportados |
-| M4 | — | Mejorado | Aviso en el log al arrancar con la pasarela falsa en producción (ver DINERO-4) |
+| M4 | — | Mejorado | Aviso en el log al arrancar con la pasarela falsa en producción, encendida o apagada (ver DINERO-4) |
 | V1 | — | Verificación automática | Prueba que falla si una tabla de `ledger` (salvo catálogos) o de `audit` no tiene su trigger de inmutabilidad |
 
 ### DINERO-1 · Cobrar en una caja ajena
@@ -84,8 +84,22 @@ una verificación permanente nueva del libro inmutable.
   (`cuentas_config.ts`); el respaldo del entorno no.
 - **Hecho:** aviso en el log al arrancar (`avisoPasarelaFalsaEnProduccion`, `app/billing/arranque_pasarelas.ts`;
   prueba M4).
-- **Recomendación (decisión del PM, cambia el laboratorio):** que en producción la pasarela falsa exija una
-  variable explícita (p. ej. `PASARELA_FALSA_PERMITIR=laboratorio`) y un `PASARELA_FALSA_SECRETO` propio.
+- **Arreglo (segunda ronda, rama `agente/a3-seguridad-2`; recomendación aprobada por el PM):** con
+  `NODE_ENV=production` la pasarela falsa solo se enciende con `PASARELA_FALSA_PERMITIR_PRODUCCION=si` **y**
+  un `PASARELA_FALSA_SECRETO` propio de 32 caracteres o más que no sea uno de los del repositorio
+  (`motivoPasarelaFalsaApagada`, `app/billing/pasarelas/pasarela.ts`). Si falta algo la API arranca igual y
+  la falsa queda apagada: crear un cobro, la página y `/pagar` responden 503 `pasarela_no_configurada` con
+  el motivo (qué variable falta), el portal no ofrece el botón y la conciliación diaria la salta. Queda un
+  aviso en el log al arrancar (encendida o apagada) y, para la salud, el componente `pasarela_falsa`
+  (`degradado`) en `componenteSaludPasarelaFalsa` (`app/billing/arranque_pasarelas.ts`); A6 lo agrega a
+  `saludSistema` (pedido en `.claude/integration/a3.md`). Aplica también a una cuenta `falsa` anterior. Fuera
+  de producción no cambia nada. Documentado en `apps/api/.env.example` y en `app/billing/README.md`.
+- **Instalación existente:** una de producción con la pasarela real no cambia. Un laboratorio con la imagen
+  de producción y `PASARELA_PROVEEDOR=falsa` queda con la falsa apagada (503) hasta poner las dos variables;
+  `infra/docker-compose.yml` todavía no pasa `PASARELA_FALSA_PERMITIR_PRODUCCION` al contenedor (pendiente A6).
+- **Prueba:** `tests/billing/seguridad_dinero.spec.ts` › DINERO-4 (reglas del motivo; y 503 con el motivo,
+  cobro sin pagar, conciliación vacía, aviso en la salud y, con las dos variables, el pago entra). Falla sin el
+  arreglo: el cobro se pagaba.
 
 ### DINERO-5 · Triggers del libro desactivables por el usuario de la aplicación (pendiente, A6)
 

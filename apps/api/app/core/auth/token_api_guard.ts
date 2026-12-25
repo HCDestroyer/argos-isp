@@ -6,13 +6,15 @@ import { errors, symbols } from '@adonisjs/auth'
 import type { AuthClientResponse, GuardContract } from '@adonisjs/auth/types'
 import Usuario from '#core/models/usuario'
 import type { AlcancesToken } from '#core/acl'
+import { Problema } from '#shared/errores'
 
 /**
  * Tokens de API (`core.tokens_api`): `Authorization: Bearer atk_...`.
  *
  * Solo se guarda el sha256 del token; el valor se muestra una vez al crearlo. Un token es su
  * usuario con alcances acotados (ver `app/core/acl.ts`) y pasa por el mismo ACL. Revocado o con
- * el usuario desactivado → 401.
+ * el usuario desactivado → 401. Con `vence_en` ya pasado → 401 `token_vencido` (el guard deja
+ * `vencido = true` y `AuthMiddleware` responde con ese código).
  */
 export const PREFIJO_TOKEN_API = 'atk_'
 
@@ -44,6 +46,13 @@ async function confirmarCanjeIrisAlPrimerUso(tokenId: number, usuarioId: number,
     }
 }
 
+/** 401 `token_vencido`: el `atk_` pasó su `vence_en` (NUC-3). Se crea otro token. */
+export class TokenVencido extends Problema {
+    constructor() {
+        super(401, 'token_vencido', 'Token vencido', 'El token de API venció; crea uno nuevo')
+    }
+}
+
 export function generarTokenApi(): { valor: string; hash: string } {
     const valor = PREFIJO_TOKEN_API + randomBytes(32).toString('base64url')
     return { valor, hash: hashTokenApi(valor) }
@@ -69,6 +78,8 @@ export class TokenApiGuard implements GuardContract<Usuario> {
     token?: TokenApiActual
     isAuthenticated = false
     authenticationAttempted = false
+    /** el `atk_` existe y no está revocado, pero pasó su `vence_en` */
+    vencido = false
 
     constructor(private ctx: HttpContext) {}
 
@@ -93,20 +104,33 @@ export class TokenApiGuard implements GuardContract<Usuario> {
             .from('core.tokens_api')
             .where('hash', hashTokenApi(valor))
             .whereNull('revocado_en')
-            .select('id', 'usuario_id', 'nombre', 'alcances', 'ultimo_uso')
+            .select(
+                'id',
+                'usuario_id',
+                'nombre',
+                'alcances',
+                'ultimo_uso',
+                db.raw('(vence_en IS NOT NULL AND vence_en <= now()) AS vencido'),
+            )
             .first()) as {
             id: number
             usuario_id: number
             nombre: string
             alcances: AlcancesToken
             ultimo_uso: Date | null
+            vencido: boolean
         } | null
         if (!fila) return this.getUserOrFail()
+        if (fila.vencido) {
+            this.vencido = true
+            return this.getUserOrFail()
+        }
 
         const usuario = await Usuario.find(fila.usuario_id)
         if (!usuario) return this.getUserOrFail()
 
-        // Se actualiza como mucho una vez por minuto para no escribir en cada petición.
+        // Se actualiza como mucho una vez por minuto para no escribir en cada petición; no se audita
+        // (es telemetría de uso, no una acción de nadie).
         await db
             .from('core.tokens_api')
             .where('id', fila.id)

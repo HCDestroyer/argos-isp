@@ -40,6 +40,8 @@ export interface ConfigGenieAcs {
     clave: string | null
     /** certificado raíz propio (PEM) del proxy HTTPS del NBI, o null (autoridades del sistema) */
     ca: string | null
+    /** Empresa del ACS: va a `audit.red.empresa_id` (INF-12) */
+    empresaId?: number | null
 }
 
 export interface AcsEmpresa {
@@ -67,6 +69,7 @@ export function acsDesdeFila(fila: FilaAcs | null, empresaId: number): AcsEmpres
               usuario: fila.usuario,
               clave: descifrarCampo(fila.clave_cifrada, 'acs_clave', empresaId),
               ca: fila.ca ?? null,
+              empresaId,
           }
         : null
     return {

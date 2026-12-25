@@ -1,5 +1,6 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { anotarAccounting } from '#network/sesiones/contacto'
+import { ignorarPaquete, nasAjeno } from '#network/sesiones/nas'
 import type { RegistroAccounting } from '#network/sesiones/registro'
 import {
     actualizarSesionAbierta,
@@ -38,6 +39,9 @@ export default class ActualizarSesion extends DomainAction<RegistroAccounting, R
     }
 
     protected async handle(r: RegistroAccounting, t: Transaccion): Promise<ResultadoAccounting> {
+        // RADIUS-9: un NAS solo reporta a sus propios clientes (y con su propia nas_ip); según `RADIUS_NAS_MODO`.
+        const ajeno = await nasAjeno(t.trx, r)
+        if (ajeno && ignorarPaquete(ajeno)) return { sesionId: null, efecto: 'ignorada', eventos: [] }
         // El NAS mandó accounting: contacto del router (Router.en_linea), a lo sumo cada 60 s.
         await anotarAccounting(t.trx, r)
         const ctx = await resolverContexto(t, r)

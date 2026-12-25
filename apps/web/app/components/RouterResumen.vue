@@ -120,7 +120,8 @@ const atender = computed<Atender[]>(() => {
     if (esSinRadius(props.router) && !tieneCredencialesApi(props.router)) {
         lista.push({ clave: 'api', titulo: 'Sin usuario y clave de la API', detalle: 'Sin RADIUS no se pueden crear servicios PPPoE aquí.', tono: 'aviso', accion: { etiqueta: 'Conexión', pestana: 'conexion' } })
     }
-    const fallo = eventos.value?.find(e => !e.ok)
+    // un paquete `radius` (RADIUS-9) no es un comando de Argos que falló
+    const fallo = eventos.value?.find(e => !e.ok && e.tipo !== 'radius')
     if (fallo) {
         lista.push({ clave: 'fallo', titulo: 'Un comando reciente falló', detalle: `${resumenComando(fallo)} · ${formatearFechaHora(fallo.created_at)}`, tono: 'info', accion: { etiqueta: 'Bitácora', pestana: 'bitacora' } })
     }
@@ -513,7 +514,7 @@ const TEXTO_ATENDER: Record<Atender['tono'], string> = {
                             size="sm"
                         />
                         <span class="min-w-0 flex-1 truncate text-default">{{ resumenComando(evento) }}</span>
-                        <span class="shrink-0 text-xs text-muted">{{ formatearHora(evento.created_at) }} · {{ evento.ok ? 'aceptado' : 'falló' }}</span>
+                        <span class="shrink-0 text-xs text-muted">{{ formatearHora(evento.created_at) }} · {{ evento.tipo === 'radius' ? resultadoEventoRed(evento).etiqueta.toLowerCase() : evento.ok ? 'aceptado' : 'falló' }}</span>
                     </li>
                 </ul>
                 <p

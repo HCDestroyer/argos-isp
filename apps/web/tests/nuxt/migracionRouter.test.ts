@@ -64,7 +64,8 @@ describe('migración de router con la API de A2', () => {
         expect(resumen.ok && resumen.data.servicios).toBe(resumen.ok ? resumen.data.con_sesion_desde + resumen.data.sin_sesion_desde.length : -1)
 
         const errores = await useRed().eventos({ router_id: 1, resultado: 'error' })
-        expect(errores.ok && errores.data.data.map(e => e.id)).toEqual([3, 1])
+        // el 6 es un paquete `radius` ignorado (RADIUS-9): la API también lo cuenta como no ok
+        expect(errores.ok && errores.data.data.map(e => e.id)).toEqual([6, 3, 1])
     })
 
     it('pantalla sin fecha: lo dice, no cuenta, y muestra los fallos de red de los últimos 7 días', async () => {

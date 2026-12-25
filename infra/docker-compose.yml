@@ -61,6 +61,10 @@ x-api-env: &api-env
   DB_DATABASE: argosisp
   REDIS_HOST: redis
   REDIS_PORT: '6379'
+  # requirepass de Redis (INF-9); vacía en desarrollo (las pruebas del host usan 127.0.0.1:6379 sin clave)
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  # RADIUS-9: registrar (solo audit.red) o rechazar; la misma en aaa. Sin la variable: registrar
+  RADIUS_NAS_MODO: ${RADIUS_NAS_MODO:-registrar}
   SMTP_HOST: mailpit
   SMTP_PORT: '1025'
   MAIL_FROM: ${MAIL_FROM:-ArgosIsp <no-responder@argosisp.example>}
@@ -126,6 +130,11 @@ x-api-env: &api-env
   ROUTERS_SERVICIO_DNS_V6: ${ROUTERS_SERVICIO_DNS_V6:-}
   # Token de GET /internal/aaa/servicio; el mismo valor que usa services/aaa.
   INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+  # Token propio de aaa, coa y el agente WireGuard (INF-11): cada uno abre solo sus rutas de /internal.
+  # Vacío = ese servicio usa el compartido de arriba (vale hasta la próxima versión, con aviso).
+  INTERNAL_TOKEN_AAA: ${INTERNAL_TOKEN_AAA:-}
+  INTERNAL_TOKEN_COA: ${INTERNAL_TOKEN_COA:-}
+  INTERNAL_TOKEN_WIREGUARD: ${INTERNAL_TOKEN_WIREGUARD:-}
   # Bearer de GET /metrics (Prometheus, perfil monitoreo). Vacío = /metrics responde 404.
   METRICS_TOKEN: ${METRICS_TOKEN:-}
   AAA_PPP_KEY: ${AAA_PPP_KEY:-}
@@ -150,6 +159,8 @@ x-api-env: &api-env
   # diario de conciliación con estas mismas variables.
   PASARELA_PROVEEDOR: ${PASARELA_PROVEEDOR:-}
   PASARELA_FALSA_SECRETO: ${PASARELA_FALSA_SECRETO:-}
+  # La imagen de la API corre en producción: la falsa solo se enciende con si y un secreto propio (DINERO-4)
+  PASARELA_FALSA_PERMITIR_PRODUCCION: ${PASARELA_FALSA_PERMITIR_PRODUCCION:-}
   PASARELA_URL_PUBLICA: ${PASARELA_URL_PUBLICA:-${API_PUBLIC_URL:-http://localhost:3333}}
   # URL con que el cliente abre el portal (la misma del servicio portal): el pago en línea devuelve
   # al cliente a <PORTAL_URL_PUBLICA>/corte?pago=<id> (A5). Vacía = NOTIFY_PORTAL_URL.
@@ -235,22 +246,21 @@ services:
     restart: unless-stopped
     # Sin TTL ni expulsión: la caché se invalida por evento (CLAUDE.md, regla 5) y BullMQ exige
     # noeviction. maxmemory 0 = sin límite. AOF para no perder colas ni streams al reiniciar.
+    # --requirepass solo con REDIS_PASSWORD (INF-9); sin ella, como siempre.
     command:
-      - redis-server
-      - --appendonly
-      - 'yes'
-      - --appendfsync
-      - everysec
-      - --maxmemory
-      - '0'
-      - --maxmemory-policy
-      - noeviction
+      - sh
+      - -c
+      - >-
+        exec docker-entrypoint.sh redis-server --appendonly yes --appendfsync everysec --maxmemory 0
+        --maxmemory-policy noeviction $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     volumes:
       - redisdata:/data
     ports:
       - 127.0.0.1:${REDIS_PORT_HOST:-6379}:6379
     healthcheck:
-      test: [CMD, redis-cli, ping]
+      test: [CMD-SHELL, 'if [ -n "$$REDIS_PASSWORD" ]; then export REDISCLI_AUTH="$$REDIS_PASSWORD"; fi; redis-cli ping | grep -q PONG']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -735,13 +745,20 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       # Respaldo cuando Redis no tiene el servicio: api (GET /internal/aaa/servicio) o fixtures.
       AAA_RESPALDO: ${AAA_RESPALDO:-api}
       AAA_API_URL: ${AAA_API_URL:-http://api:3333/api/v1/}
       API_INTERNAL_URL: ${AAA_API_URL:-http://api:3333/api/v1/}
       # consultas simultáneas en un lote (POST internal/aaa/servicios); 0 = una GET por usuario
       AAA_API_LOTES: ${AAA_API_LOTES:-1}
-      AAA_INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+      AAA_INTERNAL_TOKEN: ${INTERNAL_TOKEN_AAA:-${AAA_INTERNAL_TOKEN:-}}
+      # Bearer que FreeRADIUS manda a /aaa/* (A2, services/aaa/src/autenticacion.ts); la misma variable en
+      # freeradius. Vacío = aaa sin credencial (lo generan instalar.sh y `argosisp actualizar`)
+      AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
+      # RADIUS-9 (services/aaa/src/nas.ts): registrar = otro NAS solo queda en audit.red; rechazar = Access-Reject.
+      # instalar.sh pone rechazar; `argosisp actualizar` deja registrar en las instalaciones que ya existían
+      RADIUS_NAS_MODO: ${RADIUS_NAS_MODO:-registrar}
       # Misma clave que el servicio api (cifra pass_ppp y radius_secret, formato v1).
       AAA_PPP_KEY: ${AAA_PPP_KEY:-}
       # Perfil de suspendido (verificado en RouterOS 7.24.5, ver infra/mikrotik/README.md)
@@ -809,6 +826,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       DB_HOST: postgres
       DB_PORT: '5432'
       DB_USER: ${DB_APP_USER:-argosisp_api}
@@ -834,7 +852,7 @@ services:
       # con Authorization: Bearer <AAA_INTERNAL_TOKEN> (= INTERNAL_TOKEN de la API y el de aaa).
       # Nombres de services/coa/.env.example.
       API_INTERNAL_URL: ${AAA_API_URL:-http://api:3333/api/v1/}
-      AAA_INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+      AAA_INTERNAL_TOKEN: ${INTERNAL_TOKEN_COA:-${AAA_INTERNAL_TOKEN:-}}
       COA_API_TIMEOUT_MS: ${COA_API_TIMEOUT_MS:-2000}
       COA_API_REINTENTOS: ${COA_API_REINTENTOS:-3}
       COA_API_ESPERA_MS: ${COA_API_ESPERA_MS:-500}
@@ -869,6 +887,8 @@ services:
     environment:
       TZ: UTC
       AAA_URL: http://aaa:3100
+      # Authorization: Bearer $ENV{AAA_REST_TOKEN} en cada llamada a aaa (sites-enabled/default)
+      AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
       RADIUS_LOCAL_SECRET: ${RADIUS_LOCAL_SECRET:-}
       RADIUS_LAB_NAS_IP: ${RADIUS_LAB_NAS_IP:-}
       RADIUS_LAB_SECRET: ${RADIUS_LAB_SECRET:-}
@@ -951,9 +971,10 @@ services:
     environment:
       TZ: UTC
       API_INTERNAL_URL: http://api:3333/api/v1/
-      INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN_WIREGUARD:-${AAA_INTERNAL_TOKEN:-}}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       ARGOSISP_WG_RED: ${ARGOSISP_WG_RED:-10.255.0.0/16}
       ARGOSISP_WG_ESTADO_CADA_S: ${ARGOSISP_WG_ESTADO_CADA_S:-60}
     volumes:

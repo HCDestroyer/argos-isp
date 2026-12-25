@@ -275,6 +275,21 @@ function menu(r: Respaldo): DropdownMenuItem[] {
                 </p>
             </template>
 
+            <!-- INF-7 (A6): hay destino remoto y no hay clave age: nada sale del servidor. -->
+            <UAlert
+                v-if="servicio.remoto_sin_cifrar"
+                color="warning"
+                variant="subtle"
+                icon="i-lucide-cloud-off"
+                data-prueba="respaldos-remoto-sin-cifrar"
+            >
+                <template #description>
+                    Los respaldos no se están copiando al almacenamiento externo: falta la clave de cifrado. En el servidor corre
+                    <code class="rounded bg-elevated px-1 py-0.5 font-mono text-xs text-highlighted">{{ COMANDO_CLAVE_RESPALDOS }}</code>
+                    y guarda la clave fuera del servidor.
+                </template>
+            </UAlert>
+
             <!-- Vacío: el primero lo hace el automático; antes de un cambio grande, uno ahora. -->
             <UEmpty
                 v-if="vacio"
@@ -325,6 +340,10 @@ function menu(r: Respaldo): DropdownMenuItem[] {
                                 {{ tipoRespaldo(row.original).tipo }}<template v-if="row.original.solicitado_por"> · {{ row.original.solicitado_por.nombre }}</template><template v-if="row.original.tamano_bytes"> · {{ formatearTamanoRespaldo(row.original.tamano_bytes) }}</template>
                             </span>
                             <span class="text-xs whitespace-normal text-muted sm:hidden">{{ estadoRespaldo(row.original).nota }}</span>
+                            <span
+                                v-if="motivoUbicacion(row.original)"
+                                class="text-xs whitespace-normal text-warning lg:hidden"
+                            >{{ motivoUbicacion(row.original) }}</span>
                         </div>
                     </template>
                     <template #tipo-cell="{ row }">
@@ -361,14 +380,23 @@ function menu(r: Respaldo): DropdownMenuItem[] {
                         </div>
                     </template>
                     <template #donde-cell="{ row }">
-                        <UBadge
+                        <div
                             v-if="ubicacionRespaldo(row.original.ubicacion)"
-                            :label="ubicacionRespaldo(row.original.ubicacion)?.etiqueta"
-                            :icon="ubicacionRespaldo(row.original.ubicacion)?.icono"
-                            :color="ubicacionRespaldo(row.original.ubicacion)?.color"
-                            variant="subtle"
-                            class="rounded-full"
-                        />
+                            class="flex max-w-56 flex-col items-start gap-1"
+                        >
+                            <UBadge
+                                :label="ubicacionRespaldo(row.original.ubicacion)?.etiqueta"
+                                :icon="ubicacionRespaldo(row.original.ubicacion)?.icono"
+                                :color="ubicacionRespaldo(row.original.ubicacion)?.color"
+                                variant="subtle"
+                                class="rounded-full"
+                            />
+                            <span
+                                v-if="motivoUbicacion(row.original)"
+                                class="text-xs whitespace-normal text-muted"
+                                :data-prueba="`motivo-ubicacion-${row.original.id}`"
+                            >{{ motivoUbicacion(row.original) }}</span>
+                        </div>
                         <span
                             v-else
                             class="text-muted"

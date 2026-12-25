@@ -72,6 +72,7 @@ function nuevoToken(nombre: string): { token: string, datos: Schema<'TokenApi'> 
         nombre,
         alcances: { permisos: ['ip.resolver', 'clientes.ver', 'servicios.ver', 'sso.emitir'] },
         ultimo_uso: null,
+        vence_en: null,
         revocado_en: null,
         created_at: ahora(),
     }

@@ -2,8 +2,9 @@
 import type { TableColumn } from '@nuxt/ui'
 
 /**
- * Tokens de API (A1, tarea 9): integraciones y agentes de IA. Lista con usuario, alcances, último
- * uso y estado; crear (`tokens.crear`, el valor se ve una sola vez y no se guarda en el navegador)
+ * Tokens de API (A1, tarea 9): integraciones y agentes de IA. Lista con usuario, alcances, vence,
+ * último uso y estado (Activo, Vencido o Revocado; NUC-3), con aviso de los activos que llevan más de
+ * 90 días sin usarse; crear (`tokens.crear`, el valor se ve una sola vez y no se guarda en el navegador)
  * y revocar (`tokens.revocar`). Los de Horus viven en Integraciones → Horus.
  */
 definePageMeta({ permiso: 'tokens.ver' })
@@ -54,6 +55,9 @@ function resumenAlcances(token: TokenApi): string {
     return partes.join(' · ')
 }
 
+/** Activos sin usarse hace más de 90 días (NUC-3): un aviso arriba y la marca en su fila. */
+const sinUso = computed(() => lista.filas.value.filter(t => tokenSinUsoLargo(t)))
+
 /* Crear */
 const crearAbierto = ref(false)
 const creado = shallowRef<TokenApiCreado | null>(null)
@@ -90,6 +94,7 @@ function alRevocar(token: TokenApi) {
 const columnas: TableColumn<TokenApi>[] = [
     { accessorKey: 'nombre', header: 'Token', meta: { class: { td: 'whitespace-normal' } } },
     { id: 'alcances', header: 'Alcance', meta: SOLO_ESCRITORIO },
+    { id: 'vence', header: 'Vence', meta: SOLO_ESCRITORIO },
     { id: 'uso', header: 'Último uso', meta: SOLO_ANCHO },
     { id: 'estado', header: 'Estado' },
     { id: 'acciones', header: '', meta: { class: { td: 'text-right w-0' } } },
@@ -126,6 +131,16 @@ const columnas: TableColumn<TokenApi>[] = [
                 />
             </div>
             <template v-else>
+                <UAlert
+                    v-if="sinUso.length"
+                    color="warning"
+                    variant="subtle"
+                    icon="i-lucide-clock-alert"
+                    :title="sinUso.length === 1 ? '1 token lleva más de 90 días sin usarse' : `${sinUso.length} tokens llevan más de 90 días sin usarse`"
+                    :description="`${sinUso.map(t => `«${t.nombre}»`).join(', ')}. Si ya nadie los usa, revócalos: un token olvidado sigue abriendo la puerta.`"
+                    class="m-4 mb-0 w-auto"
+                    data-prueba="aviso-tokens-sin-uso"
+                />
                 <UTable
                     :data="lista.filas.value"
                     :columns="columnas"
@@ -142,22 +157,51 @@ const columnas: TableColumn<TokenApi>[] = [
                             <span class="text-xs text-muted">{{ nombreUsuario(row.original.usuario_id) }} · creado {{ formatearFecha(row.original.created_at) }}</span>
                             <span class="text-xs text-muted lg:hidden">{{ resumenAlcances(row.original) }}</span>
                             <span class="text-xs text-muted sm:hidden">{{ row.original.ultimo_uso ? `Usado ${formatearFechaHora(row.original.ultimo_uso)}` : 'Sin usar' }}</span>
+                            <span class="text-xs text-muted lg:hidden">{{ row.original.vence_en ? `Vence ${textoVenceToken(row.original)}` : 'No vence' }}</span>
+                            <span
+                                v-if="tokenSinUsoLargo(row.original)"
+                                class="inline-flex items-center gap-1 text-xs text-warning sm:hidden"
+                            >
+                                <UIcon
+                                    name="i-lucide-clock-alert"
+                                    class="size-3.5 shrink-0"
+                                />Más de 90 días sin usarse
+                            </span>
                         </div>
+                    </template>
+                    <template #vence-cell="{ row }">
+                        <span
+                            class="whitespace-nowrap text-sm"
+                            :class="estadoTokenApi(row.original) === 'vencido' ? 'text-warning' : 'text-muted'"
+                            :data-prueba="`vence-token-${row.original.id}`"
+                        >{{ textoVenceToken(row.original) }}</span>
                     </template>
                     <template #alcances-cell="{ row }">
                         <span class="text-sm">{{ resumenAlcances(row.original) }}</span>
                     </template>
                     <template #uso-cell="{ row }">
-                        <span class="whitespace-nowrap text-sm text-muted">{{ row.original.ultimo_uso ? formatearFechaHora(row.original.ultimo_uso) : 'Sin usar' }}</span>
+                        <div class="flex flex-col gap-0.5">
+                            <span class="whitespace-nowrap text-sm text-muted">{{ row.original.ultimo_uso ? formatearFechaHora(row.original.ultimo_uso) : 'Sin usar' }}</span>
+                            <span
+                                v-if="tokenSinUsoLargo(row.original)"
+                                class="inline-flex items-center gap-1 whitespace-nowrap text-xs text-warning"
+                                :data-prueba="`sin-uso-token-${row.original.id}`"
+                            >
+                                <UIcon
+                                    name="i-lucide-clock-alert"
+                                    class="size-3.5 shrink-0"
+                                />Más de 90 días sin usarse
+                            </span>
+                        </div>
                     </template>
                     <template #estado-cell="{ row }">
                         <UBadge
-                            :label="row.original.revocado_en ? 'Revocado' : 'Activo'"
-                            :icon="row.original.revocado_en ? 'i-lucide-ban' : 'i-lucide-circle-check'"
-                            :color="row.original.revocado_en ? 'neutral' : 'success'"
+                            :label="ESTADOS_TOKEN_API[estadoTokenApi(row.original)].etiqueta"
+                            :icon="ESTADOS_TOKEN_API[estadoTokenApi(row.original)].icono"
+                            :color="ESTADOS_TOKEN_API[estadoTokenApi(row.original)].color"
                             variant="subtle"
                             size="sm"
-                            :title="row.original.revocado_en ? `Revocado ${formatearFechaHora(row.original.revocado_en)}` : undefined"
+                            :title="row.original.revocado_en ? `Revocado ${formatearFechaHora(row.original.revocado_en)}` : row.original.vence_en ? `${estadoTokenApi(row.original) === 'vencido' ? 'Venció' : 'Vence'} ${formatearFechaHora(row.original.vence_en)}` : undefined"
                             :data-prueba="`estado-token-${row.original.id}`"
                         />
                     </template>

@@ -11,6 +11,7 @@ import {
     type AsignacionRolEntrada,
 } from '#core/asignaciones_rol'
 import { verUsuario, type UsuarioVista } from '#core/consultas/acl'
+import { revocarCredencialesUsuario } from '#core/auth/credenciales_usuario'
 import { CODIGO_ROL_EXCEDE, coberturaDelActor, exigirCoberturaUsuario } from '#core/cobertura_permisos'
 
 export interface EntradaEditarUsuario {
@@ -25,7 +26,9 @@ export interface EntradaEditarUsuario {
 
 /**
  * Edita datos, contraseña, estado y roles de un usuario. Control optimista por `version` (409).
- * Desactivar o cambiar la contraseña revoca sus sesiones de login abiertas.
+ * Desactivar revoca sus sesiones de login abiertas. Cambiar la contraseña además revoca sus tokens de
+ * API `atk_` (NUC-3; salvo los de un usuario técnico de integración, `revocarCredencialesUsuario`);
+ * si el usuario se la cambia a sí mismo, conserva la sesión con la que lo hizo y se cierran las otras.
  *
  * Sin escalada (`#core/cobertura_permisos`, 403 `rol_excede_permisos`): no se edita a un usuario
  * que tiene permisos, alcances o empresas que el actor no cubre (cambiarle la contraseña o el
@@ -76,7 +79,12 @@ export default class EditarUsuario extends DomainAction<EntradaEditarUsuario, Us
         // con otro correo puede volverse el usuario técnico de Iris: sus roles no pueden ser de red
         else if (cambios.email !== undefined) await exigirRolesSinAlcanceDeRed(t.trx, input.id)
 
-        if (input.password !== undefined || input.activo === false) {
+        if (input.password !== undefined) {
+            const propia = usuarioDelActor(t.ctx.actor) === input.id && input.activo !== false
+            await revocarCredencialesUsuario(t, input.id, {
+                conservarSesionId: propia ? (t.ctx.sesionId ?? null) : null,
+            })
+        } else if (input.activo === false) {
             await t.trx.from('core.auth_access_tokens').where('tokenable_id', input.id).delete()
         }
 

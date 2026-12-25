@@ -52,8 +52,10 @@ export const roles: Schema<'Rol'>[] = [
     },
 ]
 
-/** Tokens de API (`GET /tokens`): uno activo recortado a la caja 1 y uno revocado. */
+/** Tokens de API (`GET /tokens`): uno activo recortado a la caja 1, uno revocado y uno vencido. */
 export const tokensApi: Schema<'TokenApi'>[] = [
-    { id: 1, usuario_id: meCajero.id, nombre: 'Agente de cobranza', alcances: { permisos: ['clientes.ver', 'pagos.ver', 'promesas.crear', 'promesas.ver'], cajas: [1] }, ultimo_uso: '2026-10-20T14:32:00.000Z', revocado_en: null, created_at: creado },
-    { id: 2, usuario_id: meAdmin.id, nombre: 'Script de importación', alcances: {}, ultimo_uso: '2026-09-02T10:00:00.000Z', revocado_en: '2026-09-03T16:00:00.000Z', created_at: creado },
+    { id: 1, usuario_id: meCajero.id, nombre: 'Agente de cobranza', alcances: { permisos: ['clientes.ver', 'pagos.ver', 'promesas.crear', 'promesas.ver'], cajas: [1] }, ultimo_uso: '2026-09-10T14:32:00.000Z', vence_en: null, revocado_en: null, created_at: creado },
+    { id: 2, usuario_id: meAdmin.id, nombre: 'Script de importación', alcances: {}, ultimo_uso: '2026-09-02T10:00:00.000Z', vence_en: null, revocado_en: '2026-09-03T16:00:00.000Z', created_at: creado },
+    // NUC-3: uno que venció sin revocarse (vence_en en el pasado: la API responde 401 `token_vencido`)
+    { id: 3, usuario_id: meAdmin.id, nombre: 'Prueba de integración', alcances: { permisos: ['clientes.ver'] }, ultimo_uso: '2026-11-28T16:10:00.000Z', vence_en: '2026-11-30T05:59:59.999Z', revocado_en: null, created_at: '2026-11-01T15:00:00.000Z' },
 ]

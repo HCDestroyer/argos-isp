@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { ReglaNegocio } from '#shared/errores'
 import { actualizarConVersion } from '#shared/version'
 import { EMPRESA_PRINCIPAL, verEmpresaCompleta, type EmpresaCompleta } from '#core/empresas'
@@ -23,6 +24,8 @@ export default class DesactivarEmpresa extends DomainAction<EntradaDesactivarEmp
     protected async handle(input: EntradaDesactivarEmpresa, t: Transaccion): Promise<EmpresaCompleta> {
         t.fijarEntidad('empresa', input.id)
         t.fijarEmpresa(input.id)
+        // multiempresa: solo una empresa del alcance del actor (403 `empresa_no_permitida`)
+        exigirAccesoEmpresa(t.ctx, input.id)
         const antes = await verEmpresaCompleta(input.id, t.trx)
         if (input.id === EMPRESA_PRINCIPAL) {
             throw new ReglaNegocio('La empresa principal no se puede desactivar', 'empresa_principal')

@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { isIP } from 'node:net'
 import { readdir, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
@@ -8,6 +9,7 @@ import { almacenamiento } from '#shared/almacenamiento/index'
 import { sqlContactoRouter } from '#network/contacto_router'
 import { COLAS, colasAbiertas, ultimaCorrida } from '#monitoreo/metricas'
 import { versionInstalada } from '#monitoreo/version'
+import { componenteSaludPasarelaFalsa } from '#billing/arranque_pasarelas'
 
 /**
  * Salud del sistema (`GET /api/v1/sistema/salud`, contrato `.claude/integration/contratos/salud.md`).
@@ -486,7 +488,43 @@ function estadoRespaldo(fecha: Date, archivo: string, tamano: number) {
     }
 }
 
+/**
+ * INF-7 (auditoría de seguridad 2026-12): hay destino remoto y no hay clave age, así que `respaldar.sh`
+ * no copia nada fuera del servidor. Lo dice el último respaldo `listo` que sincronizó el cron
+ * (`ubicacion_motivo = sin_cifrar`) o, si la API tiene las variables del servicio backup, ellas mismas.
+ */
+export async function respaldoRemotoSinCifrar(): Promise<boolean> {
+    if (process.env.BACKUP_RCLONE_DESTINO?.trim() && !process.env.BACKUP_AGE_RECIPIENTS?.trim()) return true
+    const fila = (await db
+        .from('core.respaldos')
+        .where('estado', 'listo')
+        .whereNotNull('fecha')
+        .orderBy('fecha', 'desc')
+        .select('ubicacion_motivo')
+        .first()
+        .catch(() => null)) as { ubicacion_motivo: string | null } | null
+    return fila?.ubicacion_motivo === 'sin_cifrar'
+}
+
+export const AVISO_REMOTO_SIN_CIFRAR =
+    'Sin clave de cifrado (age): los respaldos no se copian al almacenamiento remoto y quedan solo en este ' +
+    'servidor. Configúrala con «argosisp clave-respaldos generar» y guarda la clave privada fuera del servidor'
+
 async function chequeoRespaldos(): Promise<Componente> {
+    const componente = await chequeoRespaldosLocal()
+    if (!(await conTimeout(respaldoRemotoSinCifrar()).catch(() => false))) return componente
+    return {
+        ...componente,
+        estado:
+            componente.estado === 'ok' || componente.estado === 'desconocido'
+                ? 'degradado'
+                : componente.estado,
+        detalle: `${componente.detalle}. ${AVISO_REMOTO_SIN_CIFRAR}`,
+        metricas: { ...componente.metricas, remoto: 'sin_cifrar' },
+    }
+}
+
+async function chequeoRespaldosLocal(): Promise<Componente> {
     return chequear(
         { id: 'respaldos', grupo: 'procesos', nombre: 'Respaldos de la base' },
         async () => {
@@ -652,6 +690,73 @@ async function chequeoAlmacenamiento(): Promise<Componente[]> {
     ]
 }
 
+/**
+ * `PORTAL_PROXIES_CONFIABLES` contra las redes de clientes de los routers (auditoría de seguridad 2026-12,
+ * pedido PORTAL-8 de A5). La API cree el `X-Forwarded-For` de las IPs de esa lista: si una red de
+ * clientes (`network.redes_ipv4`) o un pool IPv6 (`network.ipv6_pools`) se solapa con ella, un cliente
+ * de esa red puede mandar la cabecera y hacerse pasar por otra IP (identificación del portal de corte,
+ * límites por IP). Degradado con las redes que chocan; sin la variable no sale el componente.
+ */
+export async function chequeoProxiesConfiables(
+    texto: string = process.env.PORTAL_PROXIES_CONFIABLES ?? '',
+): Promise<Componente | null> {
+    const entradas = texto
+        .split(',')
+        .map((e) => e.trim())
+        .filter((e) => {
+            const [ip, prefijo, ...resto] = e.split('/')
+            if (resto.length > 0 || !ip || isIP(ip) === 0) return false
+            if (prefijo === undefined) return true
+            const n = Number(prefijo)
+            return /^\d{1,3}$/.test(prefijo) && n <= (isIP(ip) === 4 ? 32 : 128)
+        })
+    if (entradas.length === 0) return null
+    return chequear(
+        { id: 'proxies_confiables', grupo: 'red', nombre: 'Proxies de confianza y redes de clientes' },
+        async () => {
+            const { rows } = (await db.rawQuery(
+                `SELECT DISTINCT red::text AS red, router_id::int AS router_id, router, proxy::text AS proxy
+                   FROM (SELECT r.cidr AS red, r.router_id, ro.nombre AS router, p AS proxy
+                           FROM network.redes_ipv4 r
+                           JOIN network.routers ro ON ro.id = r.router_id
+                           JOIN unnest(?::inet[]) AS p ON r.cidr && p
+                          WHERE r.gestion IS NOT TRUE
+                         UNION ALL
+                         SELECT i.prefijo, b.router_id, ro.nombre, p
+                           FROM network.ipv6_pools i
+                           JOIN network.ipv6_bloques b ON b.id = i.bloque_id
+                           JOIN network.routers ro ON ro.id = b.router_id
+                           JOIN unnest(?::inet[]) AS p ON i.prefijo && p) x
+                  ORDER BY red
+                  LIMIT 20`,
+                [entradas, entradas],
+            )) as {
+                rows: Array<{ red: string; router_id: number | null; router: string | null; proxy: string }>
+            }
+            const metricas = { entradas: entradas.length, solapes: rows.length }
+            if (rows.length === 0) {
+                return {
+                    estado: 'ok',
+                    detalle: 'Ninguna red de clientes cae en PORTAL_PROXIES_CONFIABLES',
+                    metricas,
+                }
+            }
+            const ejemplos = rows
+                .slice(0, 3)
+                .map((f) => `${f.red}${f.router ? ` (${f.router})` : ''} con ${f.proxy}`)
+                .join('; ')
+            return {
+                estado: 'degradado',
+                detalle:
+                    `PORTAL_PROXIES_CONFIABLES se solapa con redes de clientes: ${ejemplos}. Un cliente de esas ` +
+                    'redes podría suplantar otra IP con X-Forwarded-For; cambia COMPOSE_SUBNET o la red del router',
+                metricas,
+            }
+        },
+        'desconocido',
+    )
+}
+
 /** Estado general (contrato §2.1). */
 export function estadoGeneral(componentes: Componente[]): EstadoGeneral {
     const nucleo = componentes.filter((c) => ['api', 'postgres', 'redis'].includes(c.id))
@@ -684,6 +789,11 @@ export async function saludSistema(): Promise<SaludSistema> {
         chequeoDisco(),
     ])
     componentes.push(...(await chequeoAlmacenamiento()))
+    const proxies = await chequeoProxiesConfiables()
+    if (proxies) componentes.push(proxies)
+    // Pasarela falsa configurada en producción (DINERO-4 de A3): solo aparece cuando aplica
+    const pasarelaFalsa = componenteSaludPasarelaFalsa()
+    if (pasarelaFalsa) componentes.push(pasarelaFalsa)
     return {
         estado_general: estadoGeneral(componentes),
         generado_en: new Date().toISOString(),

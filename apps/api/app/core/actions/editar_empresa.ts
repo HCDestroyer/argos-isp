@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { Problema, ValidacionFallida } from '#shared/errores'
 import { actualizarConVersion } from '#shared/version'
 import {
@@ -31,6 +32,8 @@ export default class EditarEmpresa extends DomainAction<EntradaEditarEmpresa, Em
         const { id, version, ...resto } = input
         t.fijarEntidad('empresa', id)
         t.fijarEmpresa(id)
+        // multiempresa: solo una empresa del alcance del actor (403 `empresa_no_permitida`)
+        exigirAccesoEmpresa(t.ctx, id)
         const antes = await verEmpresaCompleta(id, t.trx)
         const datos = limpiarDatosEmpresa(resto)
         const soloLectura = CAMPOS_SOLO_LECTURA_EMPRESA.filter(

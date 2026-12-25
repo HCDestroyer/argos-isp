@@ -238,6 +238,58 @@ export function proveedorConfigurado(): string | null {
     return env.get('NODE_ENV') === 'production' ? null : 'falsa'
 }
 
+/*
+|--------------------------------------------------------------------------
+| Pasarela falsa en producción (auditoría 2026-12, DINERO-4)
+|--------------------------------------------------------------------------
+*/
+
+/** Secreto con el que firma la pasarela falsa sin `PASARELA_FALSA_SECRETO`: público (está en el repo). */
+export const SECRETO_FALSA_DE_EJEMPLO = 'secreto-de-la-pasarela-falsa-solo-laboratorio'
+
+/** Secretos que aparecen en el repositorio (código, ejemplos y pruebas): nunca valen en producción. */
+export const SECRETOS_FALSA_PUBLICOS: readonly string[] = [
+    SECRETO_FALSA_DE_EJEMPLO,
+    'secreto-de-prueba-del-proxy',
+    'secreto-de-prueba',
+]
+
+export const LARGO_MINIMO_SECRETO_FALSA = 32
+
+/**
+ * Motivo por el que la pasarela falsa está apagada, o `null` si puede usarse. Fuera de producción
+ * siempre puede (nada cambia en desarrollo, pruebas ni demo local). Con `NODE_ENV=production` la
+ * falsa deja pagar cualquier cobro con su página pública, así que exige las dos cosas:
+ * `PASARELA_FALSA_PERMITIR_PRODUCCION=si` y un `PASARELA_FALSA_SECRETO` propio de 32 caracteres o
+ * más que no sea uno de los del repositorio. Si falta algo la API arranca igual: los cobros con la
+ * falsa responden 503 `pasarela_no_configurada` con este motivo.
+ */
+export function motivoPasarelaFalsaApagada(): string | null {
+    if (env.get('NODE_ENV') !== 'production') return null
+    const faltan: string[] = []
+    if ((env.get('PASARELA_FALSA_PERMITIR_PRODUCCION') ?? '').trim().toLowerCase() !== 'si') {
+        faltan.push('PASARELA_FALSA_PERMITIR_PRODUCCION=si')
+    }
+    const secreto = env.get('PASARELA_FALSA_SECRETO') ?? ''
+    if (!secreto) {
+        faltan.push(`un PASARELA_FALSA_SECRETO propio (${LARGO_MINIMO_SECRETO_FALSA} caracteres o más)`)
+    } else if (SECRETOS_FALSA_PUBLICOS.includes(secreto)) {
+        faltan.push('un PASARELA_FALSA_SECRETO propio (el actual es el de ejemplo del repositorio)')
+    } else if (secreto.length < LARGO_MINIMO_SECRETO_FALSA) {
+        faltan.push(
+            `un PASARELA_FALSA_SECRETO de ${LARGO_MINIMO_SECRETO_FALSA} caracteres o más (tiene ${secreto.length})`,
+        )
+    }
+    if (faltan.length === 0) return null
+    return `La pasarela falsa (solo laboratorio) está apagada en producción: falta ${faltan.join(' y ')}`
+}
+
+/** 503 `pasarela_no_configurada` si la pasarela falsa está apagada (producción sin permiso). */
+export function exigirPasarelaFalsaPermitida(): void {
+    const motivo = motivoPasarelaFalsaApagada()
+    if (motivo) throw new PasarelaNoConfigurada(motivo)
+}
+
 const registro = new Map<string, () => Promise<DescriptorPasarela>>([
     [
         'falsa',
@@ -276,6 +328,8 @@ export async function pasarela(
     config?: ConfigCuenta,
 ): Promise<Pasarela> {
     const descriptor = await descriptorPasarela(nombre)
+    // DINERO-4: en producción la falsa (del entorno o de una cuenta) solo con permiso explícito
+    if (descriptor.laboratorio) exigirPasarelaFalsaPermitida()
     const base = config ?? descriptor.desdeEntorno()
     if (!base) throw new PasarelaNoConfigurada(`Faltan las variables de entorno de la pasarela ${nombre}`)
     return descriptor.construir(base)

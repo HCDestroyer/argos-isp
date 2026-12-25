@@ -128,6 +128,7 @@ async function buscar(
     const ruta = `/devices/?query=${encodeURIComponent(JSON.stringify(consulta))}&projection=${encodeURIComponent(PROYECCION)}&limit=2`
     const r = await llamar<unknown>({
         sistema: 'genieacs',
+        empresaId: config.empresaId ?? null,
         metodo: 'GET',
         base: config.url,
         ruta,
@@ -143,6 +144,7 @@ async function buscar(
 export async function probar(config: ConfigGenieAcs): Promise<{ dispositivos: number }> {
     const r = await llamar<unknown>({
         sistema: 'genieacs',
+        empresaId: config.empresaId ?? null,
         metodo: 'GET',
         base: config.url,
         ruta: `/devices/?query=${encodeURIComponent('{}')}&projection=_id&limit=1`,
@@ -173,6 +175,7 @@ export async function clasesDeProducto(config: ConfigGenieAcs): Promise<{
     const proyeccion = '_deviceId._ProductClass,_deviceId._Manufacturer'
     const r = await llamar<unknown>({
         sistema: 'genieacs',
+        empresaId: config.empresaId ?? null,
         metodo: 'GET',
         base: config.url,
         ruta: `/devices/?query=${encodeURIComponent('{}')}&projection=${encodeURIComponent(proyeccion)}&limit=${MUESTRA_CLASES + 1}`,
@@ -251,6 +254,7 @@ export async function tarea(
     const id = encodeURIComponent(dispositivo)
     const r = await llamar<Record<string, unknown> | null>({
         sistema: 'genieacs',
+        empresaId: config.empresaId ?? null,
         metodo: 'POST',
         base: config.url,
         ruta: `/devices/${id}/tasks?connection_request&timeout=${ESPERA_SESION_MS}`,
@@ -274,6 +278,7 @@ export async function tarea(
         ]) {
             await llamar({
                 sistema: 'genieacs',
+                empresaId: config.empresaId ?? null,
                 metodo: 'DELETE',
                 base: config.url,
                 ruta,
@@ -342,6 +347,7 @@ async function consultarParametro(
     const proyeccion = ['_id', '_deviceId', ruta].join(',')
     const r = await llamar<unknown>({
         sistema: 'genieacs',
+        empresaId: config.empresaId ?? null,
         metodo: 'GET',
         base: config.url,
         ruta: `/devices/?query=${encodeURIComponent(JSON.stringify(consulta))}&projection=${encodeURIComponent(proyeccion)}&limit=1`,

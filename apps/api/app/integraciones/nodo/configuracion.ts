@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import { errorDestinoProhibido } from '#integraciones/destino_seguro'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { descifrar } from '#shared/cifrado'
@@ -125,6 +126,8 @@ export function normalizarUrlNodo(
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return { url: null, error: 'Solo https://' }
     if (url.username || url.password) return { url: null, error: 'La URL no lleva usuario ni contraseña' }
     if (url.search || url.hash) return { url: null, error: 'La URL no lleva consulta ni fragmento' }
+    const destino = permiteHttpNodo() ? null : errorDestinoProhibido(url.hostname)
+    if (destino) return { url: null, error: destino }
     const ruta = url.pathname.replace(/\/+$/, '')
     return { url: `${url.origin}${ruta}`, error: null }
 }

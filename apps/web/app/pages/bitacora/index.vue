@@ -779,13 +779,21 @@ onMounted(async () => {
                                 </div>
                             </template>
                             <template #respuesta-cell="{ row }">
-                                <span class="line-clamp-2 max-w-72 font-mono text-xs whitespace-normal text-muted">{{ row.original.respuesta ?? '—' }}</span>
+                                <span
+                                    v-if="row.original.tipo === 'radius'"
+                                    class="line-clamp-2 max-w-72 text-xs whitespace-normal text-muted"
+                                >{{ resumenRespuesta(row.original) }}</span>
+                                <span
+                                    v-else
+                                    class="line-clamp-2 max-w-72 font-mono text-xs whitespace-normal text-muted"
+                                >{{ row.original.respuesta ?? '—' }}</span>
                             </template>
                             <template #ok-cell="{ row }">
                                 <UBadge
-                                    :label="row.original.ok ? 'Correcto' : 'Falló'"
-                                    :icon="row.original.ok ? 'i-lucide-circle-check' : 'i-lucide-circle-x'"
-                                    :color="row.original.ok ? 'success' : 'error'"
+                                    :label="resultadoEventoRed(row.original).etiqueta"
+                                    :icon="resultadoEventoRed(row.original).icono"
+                                    :color="resultadoEventoRed(row.original).color"
+                                    :title="row.original.tipo === 'radius' ? resumenRespuesta(row.original) : undefined"
                                     variant="subtle"
                                     size="sm"
                                 />
