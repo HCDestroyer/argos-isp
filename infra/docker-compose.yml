@@ -155,6 +155,8 @@ x-api-env: &api-env
   # diario de conciliación con estas mismas variables.
   PASARELA_PROVEEDOR: ${PASARELA_PROVEEDOR:-}
   PASARELA_FALSA_SECRETO: ${PASARELA_FALSA_SECRETO:-}
+  # La imagen de la API corre en producción: la falsa solo se enciende con si y un secreto propio (DINERO-4)
+  PASARELA_FALSA_PERMITIR_PRODUCCION: ${PASARELA_FALSA_PERMITIR_PRODUCCION:-}
   PASARELA_URL_PUBLICA: ${PASARELA_URL_PUBLICA:-${API_PUBLIC_URL:-http://localhost:3333}}
   # URL con que el cliente abre el portal (la misma del servicio portal): el pago en línea devuelve
   # al cliente a <PORTAL_URL_PUBLICA>/corte?pago=<id> (A5). Vacía = NOTIFY_PORTAL_URL.

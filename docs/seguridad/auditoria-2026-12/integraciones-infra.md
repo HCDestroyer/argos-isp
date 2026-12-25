@@ -204,6 +204,10 @@ Con Docker anterior a 28, un host de la misma LAN (o un router comprometido) que
 
 `nuxt` pasa de 4.6.1 a 4.6.4 en `apps/web` y `apps/portal`, y `vite` (transitiva de `@nuxt/vite-builder`, `^8.3.5`) de 8.3.4 a 8.4.6. Se hizo con `pnpm update nuxt@4.6.4` y `pnpm-lock.yaml` regenerado, sin editarlo a mano. Arrastra las dependencias de nitro y nuxt dentro de sus rangos (`archiver` 8, `glob` 14, `croner` 11…). `vite` 5.4.21 de `apps/docs` (vitepress 1.6.4) no se tocó: pasar a 8 rompe vitepress y el sitio de documentación no se sirve a clientes. Pasaron con las versiones nuevas: Vitest de web y portal (incluido `vitest.servidor.config.ts`), `typecheck`, `lint`, el build de los dos y `pnpm install --frozen-lockfile`.
 
+### Apoyo a DINERO-4 de A3 (pasarela falsa en producción)
+
+Pedido de A3 (`agente/a3-seguridad-2`, mezclada en esta rama): `PASARELA_FALSA_PERMITIR_PRODUCCION` llega al contenedor de la API en los dos compose y está documentada en `infra/.env.example` e `infra/README.md`; sin ella, un laboratorio con la imagen de producción quedaba con la falsa apagada aunque la variable estuviera en su `.env`. `saludSistema` agrega `componenteSaludPasarelaFalsa()` (componente `pasarela_falsa`, `degradado`, solo cuando aplica), con su fila en `contratos/salud.md` §2.2. Prueba: `tests/monitoreo/salud.spec.ts` (con `NODE_ENV=production` y la falsa aparece degradado; fuera de producción no aparece).
+
 ## Lo que se revisó y está bien
 
 - **Webhooks entrantes:** Horus, Iris y Nodo usan `verificarFirma` (`horus/firma.ts`): HMAC-SHA256 comparado con `timingSafeEqual`, ventana de ±5 min, rotación con varias firmas, 401 sin firma o con timestamp viejo y 503 con el conector apagado. Horus e Iris deduplican por id. Telegram compara `X-Telegram-Bot-Api-Secret-Token` en tiempo constante. Recurrente usa Svix con `timingSafeEqual` y ventana de 5 min.
@@ -221,7 +225,7 @@ Con Docker anterior a 28, un host de la misma LAN (o un router comprometido) que
 - **A2 (`network/sesiones/eventos_red.ts`, `GET /red/eventos`):** el resto de INF-12 (columna `empresa_id` en `audit.red` para las filas de equipos sin servicio).
 - **A2 (`services/aaa`, `services/coa`):** INF-9 (contraseña de Redis) e INF-15 (red de Docker aparte).
 - **Dueño de `inventario`:** INF-16 quedó corregido; una tabla de solo agregar nueva necesita su `REVOKE UPDATE` en la misma migración.
-- **A4 (panel, respaldos):** mostrar `ubicacion_motivo` en la fila del respaldo («Solo local · sin cifrar: falta la clave» o «copia pendiente») y `servicio.remoto_sin_cifrar` como aviso arriba de la lista, con el comando `argosisp clave-respaldos generar`. Los campos ya están en `packages/contracts`.
+- **A4 (panel, respaldos):** para que `typecheck` pase se agregó `ubicacion_motivo` y `remoto_sin_cifrar` a los fixtures `apps/web/fixtures/respaldos/datos.ts` y `rutas.ts` (solo los campos nuevos, con los valores que da la API). Falta mostrar `ubicacion_motivo` en la fila del respaldo («Solo local · sin cifrar: falta la clave» o «copia pendiente») y `servicio.remoto_sin_cifrar` como aviso arriba de la lista, con el comando `argosisp clave-respaldos generar`. Los campos ya están en `packages/contracts`.
 - **A2 (`services/aaa`, `services/coa`, `infra/wireguard`):** nada que cambiar en el código por INF-11; en los README conviene decir que `AAA_INTERNAL_TOKEN` es ahora el token propio del servicio (`INTERNAL_TOKEN_AAA`/`_COA` del central).
 - **A5 (portal):** si quiere el aviso de INF-14 también en la pantalla de diagnóstico del corte, puede leer el componente `proxies_confiables` de `GET /sistema/salud`.
 

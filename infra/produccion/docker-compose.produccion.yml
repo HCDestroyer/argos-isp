@@ -141,6 +141,8 @@ x-api-env: &api-env
   SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
   PASARELA_PROVEEDOR: ${PASARELA_PROVEEDOR:-}
   PASARELA_FALSA_SECRETO: ${PASARELA_FALSA_SECRETO:-}
+  # Solo para un laboratorio con la imagen de producción (DINERO-4): si + un secreto propio de 32 o más
+  PASARELA_FALSA_PERMITIR_PRODUCCION: ${PASARELA_FALSA_PERMITIR_PRODUCCION:-}
   PASARELA_URL_PUBLICA: ${PASARELA_URL_PUBLICA:-https://${DOMINIO_API}}
   PASARELA_RETORNO_ORIGENES: ${PASARELA_RETORNO_ORIGENES:-https://${DOMINIO_PORTAL},http://${DOMINIO_PORTAL}}
   # Recurrente (PASARELA_PROVEEDOR=recurrente, contratos/pago-en-linea.md § Recurrente). URL y horas

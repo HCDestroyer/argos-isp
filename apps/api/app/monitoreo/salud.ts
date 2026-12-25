@@ -9,6 +9,7 @@ import { almacenamiento } from '#shared/almacenamiento/index'
 import { sqlContactoRouter } from '#network/contacto_router'
 import { COLAS, colasAbiertas, ultimaCorrida } from '#monitoreo/metricas'
 import { versionInstalada } from '#monitoreo/version'
+import { componenteSaludPasarelaFalsa } from '#billing/arranque_pasarelas'
 
 /**
  * Salud del sistema (`GET /api/v1/sistema/salud`, contrato `.claude/integration/contratos/salud.md`).
@@ -790,6 +791,9 @@ export async function saludSistema(): Promise<SaludSistema> {
     componentes.push(...(await chequeoAlmacenamiento()))
     const proxies = await chequeoProxiesConfiables()
     if (proxies) componentes.push(proxies)
+    // Pasarela falsa configurada en producción (DINERO-4 de A3): solo aparece cuando aplica
+    const pasarelaFalsa = componenteSaludPasarelaFalsa()
+    if (pasarelaFalsa) componentes.push(pasarelaFalsa)
     return {
         estado_general: estadoGeneral(componentes),
         generado_en: new Date().toISOString(),
