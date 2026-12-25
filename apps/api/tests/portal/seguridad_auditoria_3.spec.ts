@@ -3,14 +3,17 @@ import type { ApiClient, ApiResponse } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
-import { estado, unico } from '#tests/ayudas'
+import { estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { servicioCortado } from '#tests/billing/ayudas_billing'
 import {
     EnviadorFalso,
     crearServicio,
     nitAleatorio,
     procesarCodigosEncolados,
+    sesionDirecta,
     usarEnviadorCodigo,
 } from '#tests/portal/ayudas_portal'
+import { CSP_BASE, CSP_HTML } from '#shared/cabeceras_seguridad'
 import { colaCodigosPortal, encolarEnvioCodigo, jobIdCodigo, procesarEnvioCodigo } from '#portal/cola_codigos'
 import { MOTIVO_CODIGO_ACCESO } from '#portal/actions/solicitar_codigo'
 
@@ -22,6 +25,9 @@ import { MOTIVO_CODIGO_ACCESO } from '#portal/actions/solicitar_codigo'
  *   `portal-codigos` (solo si el cliente existe) y lo hace el worker (`portal.enviar_codigo`), que
  *   deja el fallo en la cola y en la auditoría. Sin el arreglo, el cliente existente con el canal
  *   caído respondía 503 y el inexistente 202.
+ * - Páginas HTML de la API (índice de la auditoría): toda respuesta de `apps/api` lleva
+ *   `X-Frame-Options: DENY` y `frame-ancestors 'none'`, y una página HTML (la pasarela de prueba) una CSP
+ *   sin scripts ni recursos. Sin el arreglo ninguna respuesta traía esas cabeceras.
  */
 
 const VARIABLES = ['PORTAL_PROXIES_CONFIABLES', 'PORTAL_REDIS_PREFIJO', 'PORTAL_LIMITE_PETICIONES'] as const
@@ -223,5 +229,90 @@ test.group('Portal: auditoría de seguridad, 3.ª ronda (PORTAL-6)', (group) => 
         const diferencia = Math.abs(mediana(tiempos.existe) - mediana(tiempos.noExiste))
         assert.isBelow(diferencia, 150, JSON.stringify(tiempos))
         await procesarCodigosEncolados()
+    })
+})
+
+/** Lo que toda respuesta de la API debe traer contra iframes ajenos. */
+function sinIframes(
+    assert: {
+        equal: (a: unknown, b: unknown, m?: string) => void
+        include: (a: string, b: string, m?: string) => void
+    },
+    respuesta: ApiResponse,
+    ruta: string,
+) {
+    assert.equal(respuesta.header('x-frame-options'), 'DENY', ruta)
+    assert.include(String(respuesta.header('content-security-policy')), "frame-ancestors 'none'", ruta)
+}
+
+test.group('Portal: auditoría de seguridad, 3.ª ronda (páginas HTML de la API)', (group) => {
+    group.each.setup(() => {
+        const previo = process.env.PORTAL_PROXIES_CONFIABLES
+        process.env.PORTAL_PROXIES_CONFIABLES = '127.0.0.1/32, ::1'
+        return () => {
+            if (previo === undefined) delete process.env.PORTAL_PROXIES_CONFIABLES
+            else process.env.PORTAL_PROXIES_CONFIABLES = previo
+        }
+    })
+
+    test('GET /pasarela/falsa/:cobro (página HTML): DENY y CSP sin scripts ni recursos', async ({
+        client,
+        assert,
+    }) => {
+        const { token } = await usuarioConRoles(['cajero'])
+        const cortado = await servicioCortado()
+        const cobro = await estado(
+            client.post('/api/v1/pasarela/cobros').bearerToken(token).json({ cliente_id: cortado.clienteId }),
+            201,
+        )
+        const ruta = `/api/v1/pasarela/falsa/${cobro.body().id_proveedor}`
+        const pagina = await estado(client.get(ruta), 200)
+        assert.match(String(pagina.header('content-type')), /^text\/html/)
+        sinIframes(assert, pagina, ruta)
+        const csp = String(pagina.header('content-security-policy'))
+        assert.equal(csp, CSP_HTML)
+        assert.include(csp, "default-src 'none'")
+        assert.notInclude(csp, 'script-src')
+        assert.notInclude(csp, 'unsafe-eval')
+        // El formulario sigue funcionando: el 303 al portal no lo bloquea form-action.
+        assert.notInclude(csp, 'form-action')
+        assert.include(pagina.text(), 'Pagar (simulado)')
+    })
+
+    test('PDF del aviso de cobro (portal y panel), JSON y 404: DENY y frame-ancestors', async ({
+        client,
+        assert,
+    }) => {
+        const s = await crearServicio({ nit: nitAleatorio() })
+        const factura = await db
+            .from('billing.facturas')
+            .where('servicio_id', s.servicioId)
+            .orderBy('id')
+            .select('id')
+            .firstOrFail()
+        const { cookie } = await sesionDirecta(s.clienteId)
+
+        const portalPdf = `/api/v1/portal/facturas/${factura.id}/pdf`
+        const pdf = await estado(client.get(portalPdf).header('Cookie', cookie), 200)
+        assert.equal(pdf.header('content-type'), 'application/pdf')
+        sinIframes(assert, pdf, portalPdf)
+        // Un PDF no es HTML: solo frame-ancestors (el visor del navegador no se toca).
+        assert.equal(pdf.header('content-security-policy'), CSP_BASE)
+
+        const { token } = await usuarioConRoles(['admin'])
+        const panelPdf = `/api/v1/documentos/aviso-cobro/${factura.id}`
+        const aviso = await estado(client.get(panelPdf).bearerToken(token), 200)
+        sinIframes(assert, aviso, panelPdf)
+
+        const quien = await estado(
+            client.get('/api/v1/portal/quien-soy').header('X-Forwarded-For', ipNueva()),
+            200,
+        )
+        sinIframes(assert, quien, '/api/v1/portal/quien-soy')
+
+        const noExiste = await client.get('/api/v1/portal/no-existe-ninguna-ruta')
+        assert.equal(noExiste.status(), 404)
+        sinIframes(assert, noExiste, '404')
+        assert.equal(noExiste.header('content-security-policy'), CSP_BASE)
     })
 })

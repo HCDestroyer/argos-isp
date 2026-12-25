@@ -269,7 +269,38 @@ para A6: que el diagnóstico de corte avise si alguna red de `network.redes_ipv4
 `docs/seguridad/portal.md` actualizado: HSTS (Caddy), límite antes del validador, `Idempotency-Key`
 acotada, actor `cliente` y la regla nueva de PORTAL-1.
 
+### Páginas HTML de la API (pendiente del índice y de NUC-4) · Corregido (3.ª ronda)
+
+`apps/api` no ponía `X-Frame-Options` ni `frame-ancestors`: en un despliegue sin el Caddy del instalador (el
+Caddyfile de producción sí pone `X-Frame-Options: DENY` en el dominio de la API) la página de la pasarela de
+prueba (`GET /pasarela/falsa/:cobro`, la única respuesta HTML de la API) y los PDF (aviso de cobro, recibo,
+nota de crédito) podían meterse en un iframe ajeno. Se revisó quién los muestra en un iframe: el panel
+muestra los PDF y los comprobantes desde una URL `blob:` (`FacturaImpresion`, `ComprobanteArchivo`,
+plantillas, libros) y el portal no usa iframes, así que `DENY` no rompe nada.
+
+**Arreglo.** `app/shared/cabeceras_seguridad.ts` (el middleware de NUC-4) pone en toda respuesta
+`X-Frame-Options: DENY` y `Content-Security-Policy: frame-ancestors 'none'` (si el handler pone su propia CSP,
+como los logos SVG y los adjuntos con `sandbox`, se respeta), y al terminar el handler, si la respuesta es
+`text/html`, cambia la CSP por `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;
+base-uri 'none'; frame-ancestors 'none'` (sin scripts ni recursos; sin `form-action` porque el formulario de
+la pasarela de prueba termina en un 303 al portal y Chrome aplica `form-action` a esa redirección). Los PDF
+solo llevan `frame-ancestors` para no tocar el visor del navegador.
+
+**Prueba.** `tests/portal/seguridad_auditoria_3.spec.ts`, grupo «páginas HTML de la API»: la pasarela de
+prueba (CSP HTML completa y el formulario sigue ahí), el PDF del aviso de cobro del portal y del panel, un
+JSON del portal y un 404 llevan `DENY` y `frame-ancestors 'none'`. Sin el arreglo fallan las dos. Se
+corrieron sin cambios las suites que miran cabeceras propias: `core/seguridad_nucleo`, `core/empresas`,
+`core/apariencia`, `portal/marca_empresas`, `portal/soporte_iris`, `portal/anuncios`, `billing/pasarela` y
+`portal/documentos`.
+
 ## Verificación automática
+
+`apps/api/tests/portal/seguridad_auditoria_3.spec.ts` corre en CI con `tests/portal`: falla si la respuesta
+de `POST /portal/codigo` por identificador vuelve a depender de si el cliente existe o si una respuesta de la
+API pierde `X-Frame-Options`. En el portal, `tests/nuxt/seguridad.test.ts` y `tests/servidor/portal.test.ts`
+(CI) fallan si un script que no es de Nuxt recibe el nonce o si la CSP vuelve a hashes;
+`pnpm test:e2e:csp` revisa las cuatro páginas en el navegador (no está en CI: los e2e del portal no corren
+ahí).
 
 `apps/api/tests/portal/seguridad_auditoria.spec.ts` corre en CI con el resto de `tests/portal`: si una ruta
 vuelve a dejar cambiar los canales con la sesión de `/corte`, o una plantilla vuelve a admitir delimitadores

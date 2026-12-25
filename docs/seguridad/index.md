@@ -54,4 +54,4 @@ Pedido del PM (25 dic 2026): «Audita seguridad, implementa, parchea y estructur
 - **A2:** el resto de INF-12 (`empresa_id` en `audit.red` de equipos sin servicio); `destino_seguro` en la URL REST del router; INF-9 (contraseña de Redis) e INF-15, junto con `aaa` y `coa`.
 - **Dueño de inventario:** INF-16 (`REVOKE UPDATE` en seis tablas).
 - **Contratos con Iris, Horus y Nodo:** INF-5 (firmar el id del webhook) e INF-6 (repetición de Nodo).
-- **A5:** PORTAL-5 (CSP con hashes en el portal), PORTAL-6 (tiempo de respuesta de `POST /portal/codigo`) y `X-Frame-Options`/CSP de las páginas HTML de la API.
+- **A5:** ~~PORTAL-5 (CSP con hashes en el portal), PORTAL-6 (tiempo de respuesta de `POST /portal/codigo`) y `X-Frame-Options`/CSP de las páginas HTML de la API~~: corregidos en la rama `agente/a5-seguridad-3` (`auditoria-2026-12/portal.md`, 3.ª ronda).
