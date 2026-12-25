@@ -246,6 +246,13 @@ watch(() => filtros.q, () => {
     temporizador = setTimeout(() => void aplicarFiltros('replace'), 300)
 })
 onBeforeUnmount(() => clearTimeout(temporizador))
+// Al salir (clic en un cliente a menos de 300 ms de escribir) la búsqueda pendiente no debe
+// escribirse en la URL: `router.replace({ query })` sobre `/clientes` cancelaba la navegación a la
+// ficha, que en `nuxt dev` tarda en cargar sus módulos (`tests/e2e/lealtad.spec.ts` en CI).
+// `onBeforeUnmount` llega tarde: la lista sigue montada hasta que la ficha termina de cargar.
+onBeforeRouteLeave(() => {
+    clearTimeout(temporizador)
+})
 
 function poner(nuevos: EstadoFiltrosClientes) {
     clearTimeout(temporizador)
