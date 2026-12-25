@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 import { Queue, type ConnectionOptions } from 'bullmq'
+import { identificadorValido } from './autenticacion.ts'
 import type { AtributosPeticion } from './radius.ts'
 
 /**
@@ -116,6 +117,11 @@ export function normalizarAccounting(atributos: AtributosPeticion, ahora = new D
     const usuario = atributos.get('User-Name') ?? ''
     if (!general && (!sesion || !usuario)) {
         throw new ErrorAccounting(`${tipo} sin Acct-Session-Id o User-Name`)
+    }
+    // Más de 253 bytes o caracteres de control: imposible desde un NAS. Un Acct-Session-Id enorme
+    // además no cabe en el índice único de network.sesiones y el job fallaría en cada reintento.
+    if (!general && (!identificadorValido(sesion) || !identificadorValido(usuario))) {
+        throw new ErrorAccounting(`${tipo} con Acct-Session-Id o User-Name inválido`)
     }
 
     const duracion = Number(atributos.get('Acct-Session-Time'))

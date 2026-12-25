@@ -969,7 +969,7 @@ const sesiones: Ruta[] = [
         permiso: 'sesiones.ver',
         query: v.listarSesionesValidator,
         respuesta: { status: 200, descripcion: 'Página de sesiones', esquema: pagina(Sesion) },
-        handler: (ctx, { query }) => listarSesiones(query, ctx.alcance),
+        handler: (ctx, { query }) => listarSesiones(query, ctx.alcance, empresasDeLaLista(ctx.empresa)),
     }),
     definirRuta({
         metodo: 'get',
@@ -988,7 +988,7 @@ const sesiones: Ruta[] = [
         handler: (ctx, { query, params }) => {
             const id = Number(params.id)
             exigirAlcance(ctx.alcance, { router: [id] })
-            return resumenSesionesRouter(id, query.desde, ctx.alcance)
+            return resumenSesionesRouter(id, query.desde, ctx.alcance, empresasDeLaLista(ctx.empresa))
         },
     }),
     definirRuta({
@@ -1067,7 +1067,7 @@ const red: Ruta[] = [
         permiso: 'red.ver',
         query: v.listarEventosRedValidator,
         respuesta: { status: 200, descripcion: 'Página de eventos de red', esquema: pagina(EventoRed) },
-        handler: (ctx, { query }) => listarEventosRed(query, ctx.alcance),
+        handler: (ctx, { query }) => listarEventosRed(query, ctx.alcance, empresasDeLaLista(ctx.empresa)),
     }),
 ]
 
