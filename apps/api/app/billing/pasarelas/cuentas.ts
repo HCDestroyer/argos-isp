@@ -10,6 +10,7 @@ import {
     FirmaInvalida,
     PasarelaNoConfigurada,
     pasarela,
+    motivoPasarelaFalsaApagada,
     proveedorConfigurado,
     type ConfigCuenta,
     type Pasarela,
@@ -282,7 +283,12 @@ export async function fuenteDeWebhook(
 export async function idsCuentasAConciliar(
     cliente: QueryClientContract = db.connection(),
 ): Promise<Array<number | null>> {
-    if (!(await hayCuentasPasarela(cliente))) return proveedorConfigurado() ? [null] : []
+    if (!(await hayCuentasPasarela(cliente))) {
+        const proveedor = proveedorConfigurado()
+        // DINERO-4: la falsa apagada en producción no se concilia (respondería 503 cada día)
+        if (proveedor === 'falsa' && motivoPasarelaFalsaApagada()) return []
+        return proveedor ? [null] : []
+    }
     const filas = await cliente
         .from('billing.pasarela_cuentas')
         .where('activa', true)
