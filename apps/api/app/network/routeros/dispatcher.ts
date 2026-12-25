@@ -41,6 +41,7 @@ import {
 import type { Estrategia } from '#network/estrategia_velocidad'
 import {
     claveTexto,
+    colasSueltasTrasRouter,
     MENUS_VELOCIDAD,
     objetoAlDia,
     porQuitar,
@@ -372,6 +373,57 @@ export async function limpiarVelocidad(
         cambios.push({ ruta, comment: objeto.comment ?? objeto.name ?? objeto['.id'], accion: 'borrado' })
     }
     return cambios
+}
+
+/**
+ * Orden de las colas simples que el target amplio exige (`contratos/control-velocidad.md` §14.4, probado en
+ * un CHR 7.24.5; cada `move` queda en `audit.red`):
+ *
+ * 1. `alFinal` (padres heredados con las redes del router en el target) al final de la lista, para que los
+ *    grupos y los demás planes, con su target exacto, tomen primero lo suyo.
+ * 2. Las colas de servicio sin padre que quedaron después de `argosisp-router` (se crean al final con `PUT`),
+ *    justo antes de él (`colasSueltasTrasRouter`): detrás del techo del router, RouterOS no las aplica si su IP
+ *    cae en su `target`.
+ *
+ * `avisos` recibe las colas del operador que quedan detrás del router y caen en su target (no se tocan).
+ */
+export async function ordenarColasSueltas(
+    cliente: ClienteRouterOS,
+    ctx: ContextoRed,
+    avisos?: string[],
+    alFinal: readonly string[] = [],
+): Promise<Cambio[]> {
+    const hechos: Cambio[] = []
+    let tabla = await cliente.listar(COLAS)
+    if (alFinal.length > 0) {
+        const estaticas = tabla.filter((o) => o.dynamic !== 'true')
+        const presentes = alFinal.filter((c) => estaticas.some((o) => o.comment === c))
+        const cola = estaticas.slice(estaticas.length - presentes.length).map((o) => o.comment)
+        if (presentes.some((c, i) => cola[i] !== c)) {
+            for (const comment of presentes) {
+                const id = estaticas.find((o) => o.comment === comment)!['.id']
+                await cliente.mover(COLAS, id, null, ctx)
+                hechos.push({ ruta: COLAS, comment, accion: 'movido' })
+            }
+            tabla = await cliente.listar(COLAS)
+        }
+    }
+    const { movimientos: moves, ajenas } = colasSueltasTrasRouter(tabla)
+    for (const m of moves) {
+        await cliente.mover(COLAS, m.id, m.destino, ctx)
+        hechos.push({
+            ruta: COLAS,
+            comment: tabla.find((o) => o['.id'] === m.id)?.comment ?? m.id,
+            accion: 'movido',
+        })
+    }
+    for (const nombre of ajenas) {
+        avisos?.push(
+            `la cola ${nombre} está después de argosisp-router y su target cae en el de él: RouterOS no la ` +
+                'aplica (el paquete se queda en el techo del router sin cola). Muévela antes de argosisp-router',
+        )
+    }
+    return hechos
 }
 
 /** Espacio de los advisory locks por router (`pg_advisory_xact_lock(LOCK_ROUTEROS, router_id)`). */

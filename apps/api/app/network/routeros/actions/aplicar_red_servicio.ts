@@ -37,6 +37,7 @@ import {
     aplicarEstado,
     liberarAccesoProxy,
     ordenarAccesoProxy,
+    ordenarColasSueltas,
     cortarConexionesSiSuspendio,
     asegurarVelocidad,
     enTransicion,
@@ -344,6 +345,10 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
                     ]
                     if (hechos.some((c) => c.ruta === '/ip/proxy/access' && c.accion === 'creado')) {
                         hechos.push(...(await ordenarAccesoProxy(cliente, ctx)))
+                    }
+                    // Una cola sin padre (WISP suspendido) detrás de argosisp-router no se aplica (§14.4).
+                    if (hechos.some((c) => c.ruta === '/queue/simple' && c.accion !== 'borrado')) {
+                        hechos.push(...(await ordenarColasSueltas(cliente, ctx, fila.avisos)))
                     }
                     return hechos
                 }

@@ -468,11 +468,18 @@ export class ClienteRouterOS {
 
     /**
      * Mueve una regla antes de otra (`POST /rest/<menú>/move`, `numbers` y `destination`), como
-     * `/ip firewall filter move`. Queda en `audit.red` como cualquier escritura.
+     * `/ip firewall filter move`; con `destino = null`, al final. Queda en `audit.red` como cualquier escritura.
      */
-    async mover(ruta: RutaOrdenada, id: string, destino: string, ctx: ContextoRed = {}): Promise<void> {
+    async mover(
+        ruta: RutaOrdenada,
+        id: string,
+        destino: string | null,
+        ctx: ContextoRed = {},
+    ): Promise<void> {
+        // Sin destino, RouterOS lo lleva al final (probado en 7.24.5).
+        const cuerpo: Propiedades = destino === null ? { numbers: id } : { numbers: id, destination: destino }
         await this.#conReintentos((intento) =>
-            this.#escribir('POST', ruta, null, { numbers: id, destination: destino }, ctx, intento, {
+            this.#escribir('POST', ruta, null, cuerpo, ctx, intento, {
                 comando: 'move',
             }),
         )
