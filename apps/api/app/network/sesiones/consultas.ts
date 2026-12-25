@@ -1,4 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
+import { filtrarPorEmpresa } from '#shared/empresa_activa'
+import { filtrarPorEmpresaDeRed } from '#network/sesiones/empresa'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { NoEncontrado, ValidacionFallida } from '#shared/errores'
 import { verMigracionAaa } from '#network/sesiones/migracion_aaa'
@@ -81,6 +83,8 @@ export const dimensionesSesion: FiltrosDimension = {
 export async function listarSesiones(
     filtros: FiltrosSesiones,
     alcance?: Alcance,
+    /** `empresasDeLaLista` (null = sin filtro): solo sesiones de esas empresas o compartidas (`empresa.ts`) */
+    empresas: number[] | null = null,
 ): Promise<Pagina<SesionVista>> {
     const cliente = db.connection()
     const consulta = cliente.from('network.sesiones as ses').select(columnas(cliente))
@@ -95,6 +99,7 @@ export async function listarSesiones(
     }
     if (filtros.hasta) consulta.where('ses.inicio', '<', filtros.hasta)
     filtrarPorAlcance(consulta, alcance, dimensionesSesion)
+    filtrarPorEmpresa(consulta, empresas, (q, ids) => filtrarPorEmpresaDeRed(q, 'ses', ids))
     return paginar<SesionVista>(consulta, filtros, { columna: 'ses.id' })
 }
 
@@ -174,6 +179,8 @@ export async function resumenSesionesRouter(
     routerId: number,
     desdeConsulta: Date | undefined,
     alcance?: Alcance,
+    /** `empresasDeLaLista` (null = sin filtro): solo servicios de esas empresas */
+    empresas: number[] | null = null,
 ): Promise<ResumenSesionesRouter> {
     const cliente = db.connection()
     const migracion = await verMigracionAaa(routerId, cliente)
@@ -220,6 +227,7 @@ export async function resumenSesionesRouter(
         )
         .orderBy('s.id', 'asc')
     filtrarPorAlcance(consulta, alcance, dimensionesServicio)
+    filtrarPorEmpresa(consulta, empresas, (q, ids) => q.whereIn('s.empresa_id', ids))
     const filas = (await consulta) as Array<{
         servicio_id: number
         cliente_id: number
