@@ -662,6 +662,11 @@ if command -v systemctl > /dev/null && [ -d /run/systemd/system ]; then
     install -m 0644 "$DIR/actual/systemd/argosisp-actualizar.service" "$DIR/actual/systemd/argosisp-actualizar.timer" /etc/systemd/system/
     systemctl daemon-reload < /dev/null
 fi
+# Docker anterior a 28: la red de compose se cierra a la LAN antes de levantar nada (INF-15; cadena
+# ARGOSISP-LAN en DOCKER-USER y la unidad argosisp-firewall-lan.service para los reinicios). Con Docker 28
+# o más nuevo no hace nada. `argosisp levantar` y `actualizar` lo vuelven a aplicar.
+ARGOSISP_DIR="$DIR" "$DIR/actual/argosisp" firewall-lan aplicar < /dev/null ||
+    aviso "no pude cerrar la red de compose a la LAN: después, argosisp firewall-lan estado"
 
 # ---------------------------------------------------------------------------
 # 7. WireGuard en el host

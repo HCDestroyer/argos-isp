@@ -24,6 +24,11 @@
 #                                         red de compose no coincide con el .env, la rehace antes)
 #   argosisp reparar-red [--si]           baja todo el proyecto (sin tocar volúmenes), borra la red de
 #                                         compose (y las duplicadas o huérfanas) y vuelve a levantar
+#   argosisp firewall-lan aplicar|quitar|estado
+#                                         con Docker anterior a 28, cierra la red de compose a la LAN
+#                                         (cadena ARGOSISP-LAN en DOCKER-USER y unidad de systemd);
+#                                         levantar y actualizar lo aplican solos. Interfaces: las de la
+#                                         ruta por defecto o ARGOSISP_FIREWALL_INTERFACES del .env
 #   argosisp auto activar|desactivar|estado
 #                                         parches automáticos (timer de systemd, apagado por defecto)
 #   argosisp radius-clientes              regenera los clientes de FreeRADIUS desde network.routers
@@ -1238,6 +1243,7 @@ cmd_levantar() {
     fijar_tokens_servicio
     fijar_redis_password
     fijar_radius_nas_modo
+    asegurar_firewall_lan
     if ! es_nodo_portal; then
         local dns velocidad remoto
         dns="$(avisos_dns)"
@@ -1307,6 +1313,7 @@ cmd_actualizar() {
     [ -z "$aviso_remoto" ] || log "$aviso_remoto"
     fijar_redis_password
     fijar_radius_nas_modo
+    asegurar_firewall_lan
 
     local instalada tipo respaldo
     instalada="$(version_instalada)"
@@ -1883,6 +1890,8 @@ cmd_desinstalar() {
         rm -f /etc/systemd/system/argosisp-actualizar.timer /etc/systemd/system/argosisp-actualizar.service
         systemctl daemon-reload < /dev/null || true
     fi
+    quitar_firewall_lan
+    quitar_unidad_firewall_lan
     # El comando solo si es de esta instalación (otro proyecto en el mismo servidor puede usarlo)
     case "$(readlink -f /usr/local/bin/argosisp 2> /dev/null || true)" in
         "$(readlink -f "$ARGOSISP_DIR")"/*) rm -f /usr/local/bin/argosisp ;;
@@ -2006,6 +2015,195 @@ cmd_almacenamiento() {
     esac
 }
 
+# ---------------------------------------------------------------------------
+# Red de compose cerrada a la LAN con Docker anterior a 28 (auditoría de seguridad 2026-12, INF-15)
+# ---------------------------------------------------------------------------
+# Docker < 28 deja ip_forward encendido y no filtra lo que llega a la subred de compose sin pasar por un
+# puerto publicado: un equipo de la LAN que agregue una ruta a COMPOSE_SUBNET_V4 por la IP del servidor
+# llega a aaa:3100 o redis:6379. La cadena ARGOSISP-LAN (saltada desde DOCKER-USER) tira lo que entra por
+# la interfaz externa hacia la subred de compose, salvo lo publicado (Docker lo traduce con DNAT: Caddy,
+# RADIUS 1812/1813, el corte) y el tráfico de vuelta (ESTABLISHED,RELATED; así sale el CoA a 3799).
+# WireGuard (wg-argos) y los puentes de Docker no son la interfaz externa. Docker 28 ya bloquea ese acceso:
+# no se hace nada. La unidad argosisp-firewall-lan.service la vuelve a poner cada vez que arranca Docker.
+CADENA_LAN=ARGOSISP-LAN
+DOCKER_AISLA_DESDE=28
+UNIDAD_FIREWALL_LAN=argosisp-firewall-lan.service
+
+# Versión mayor del daemon de Docker (vacía si no se puede leer)
+docker_mayor() {
+    local v
+    v="$(docker version --format '{{.Server.Version}}' 2> /dev/null || true)"
+    v="${v%%.*}"
+    if [[ "$v" =~ ^[0-9]+$ ]]; then printf '%s' "$v"; fi
+}
+
+firewall_lan_necesario() {
+    local m
+    m="$(docker_mayor)"
+    [ -n "$m" ] && [ "$m" -lt "$DOCKER_AISLA_DESDE" ]
+}
+
+# Subredes de la red de compose: la v4 siempre; la v6 si el .env activa IPv6 o fija su subred
+subredes_compose() {
+    local v4 v6 ipv6 por4=172.30.0.0/24 por6=fd00:a6:30::/64
+    if es_nodo_portal; then por4=172.31.0.0/24; por6=fd00:a6:31::/64; fi
+    v4="$(leer_env COMPOSE_SUBNET_V4)"
+    printf '4 %s\n' "${v4:-$por4}"
+    v6="$(leer_env COMPOSE_SUBNET_V6)"
+    ipv6="$(leer_env COMPOSE_IPV6)"
+    case "${ipv6,,}" in
+        true | 1 | yes | si) printf '6 %s\n' "${v6:-$por6}" ;;
+        *) [ -z "$v6" ] || printf '6 %s\n' "$v6" ;;
+    esac
+}
+
+# Interfaces externas: ARGOSISP_FIREWALL_INTERFACES del .env (separadas por espacio) o las de las rutas
+# por defecto (IPv4 e IPv6). Nunca lo, los puentes de Docker, los veth ni WireGuard.
+interfaces_externas() {
+    local i
+    local -a fijas
+    read -ra fijas <<< "$(leer_env ARGOSISP_FIREWALL_INTERFACES)"
+    if [ "${#fijas[@]}" -gt 0 ]; then
+        printf '%s\n' "${fijas[@]}"
+    else
+        { ip -o -4 route show default 2> /dev/null || true; ip -o -6 route show default 2> /dev/null || true; } |
+            awk '{for (n = 1; n < NF; n++) if ($n == "dev") print $(n + 1)}'
+    fi | sort -u | while read -r i; do
+        i="${i%%@*}"
+        [[ "$i" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] || continue
+        case "$i" in lo | docker* | br-* | veth* | wg*) continue ;; esac
+        printf '%s\n' "$i"
+    done
+}
+
+# El mismo backend que las reglas de Docker (iptables-nft o iptables-legacy), como infra/wireguard/servidor.sh
+elegir_iptables_lan() {
+    IPT=iptables
+    IPT6=ip6tables
+    if [[ "$(iptables-legacy -S 2> /dev/null || true)" == *"-N DOCKER"* ]]; then
+        IPT=iptables-legacy
+        IPT6=ip6tables-legacy
+    elif [[ "$(iptables-nft -S 2> /dev/null || true)" == *"-N DOCKER"* ]]; then
+        IPT=iptables-nft
+        IPT6=ip6tables-nft
+    fi
+}
+
+# cadena_lan <iptables> <subred> <interfaces...>: rehace ARGOSISP-LAN y deja un solo salto desde DOCKER-USER
+cadena_lan() {
+    local ipt="$1" subred="$2" i
+    shift 2
+    $ipt -S DOCKER-USER > /dev/null 2>&1 || { log "AVISO: $ipt no tiene la cadena DOCKER-USER: $subred queda sin la regla (INF-15)"; return 0; }
+    $ipt -N "$CADENA_LAN" 2> /dev/null || $ipt -F "$CADENA_LAN" || return 1
+    for i in "$@"; do
+        $ipt -A "$CADENA_LAN" -i "$i" -d "$subred" -m conntrack --ctstate ESTABLISHED,RELATED,DNAT -j RETURN || return 1
+        $ipt -A "$CADENA_LAN" -i "$i" -d "$subred" -j DROP || return 1
+    done
+    $ipt -C DOCKER-USER -j "$CADENA_LAN" 2> /dev/null || $ipt -I DOCKER-USER 1 -j "$CADENA_LAN" || return 1
+    log "red de compose $subred cerrada a la LAN por $* ($ipt, cadena $CADENA_LAN)"
+}
+
+aplicar_firewall_lan() {
+    local m familia subred
+    m="$(docker_mayor)"
+    if ! firewall_lan_necesario; then
+        [ -z "$m" ] || log "Docker $m: ya aísla la red de compose de la LAN; no hace falta la cadena $CADENA_LAN"
+        return 0
+    fi
+    command -v iptables > /dev/null || { log "AVISO: Docker $m sin iptables: no pude cerrar la red de compose a la LAN (INF-15)"; return 0; }
+    elegir_iptables_lan
+    local -a ifs
+    mapfile -t ifs < <(interfaces_externas)
+    if [ "${#ifs[@]}" = 0 ]; then
+        log "AVISO: no encontré la interfaz externa (sin ruta por defecto): pon ARGOSISP_FIREWALL_INTERFACES en el .env (INF-15)"
+        return 0
+    fi
+    while read -r familia subred; do
+        if [ "$familia" = 6 ]; then
+            command -v "$IPT6" > /dev/null || { log "AVISO: sin $IPT6: $subred queda sin la regla (INF-15)"; continue; }
+            cadena_lan "$IPT6" "$subred" "${ifs[@]}" || return 1
+        else
+            cadena_lan "$IPT" "$subred" "${ifs[@]}" || return 1
+        fi
+    done < <(subredes_compose)
+}
+
+quitar_firewall_lan() {
+    local ipt
+    elegir_iptables_lan
+    for ipt in "$IPT" "$IPT6"; do
+        command -v "$ipt" > /dev/null || continue
+        while $ipt -D DOCKER-USER -j "$CADENA_LAN" 2> /dev/null; do :; done
+        if $ipt -F "$CADENA_LAN" 2> /dev/null; then $ipt -X "$CADENA_LAN" 2> /dev/null || true; fi
+    done
+}
+
+contenido_unidad_firewall_lan() {
+    cat << EOF2
+# ArgosIsp (auditoría de seguridad 2026-12, INF-15): con Docker anterior a 28, cierra la red de compose a la
+# LAN cada vez que arranca Docker (la cadena ARGOSISP-LAN no sobrevive a un reinicio). La instala
+# \`argosisp levantar\` o \`argosisp actualizar\`; con Docker 28 o más nuevo no hace nada.
+[Unit]
+Description=ArgosIsp: red de compose cerrada a la LAN (Docker anterior a 28)
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=ARGOSISP_DIR=$ARGOSISP_DIR
+ExecStart=/usr/local/bin/argosisp firewall-lan aplicar
+
+[Install]
+WantedBy=docker.service
+EOF2
+}
+
+# Aplica la cadena y deja la unidad de systemd para los reinicios. Nunca detiene el arranque.
+asegurar_firewall_lan() {
+    aplicar_firewall_lan || log "AVISO: no pude cerrar la red de compose a la LAN (INF-15): argosisp firewall-lan estado"
+    firewall_lan_necesario || return 0
+    command -v systemctl > /dev/null && [ -d /run/systemd/system ] || return 0
+    local destino="/etc/systemd/system/$UNIDAD_FIREWALL_LAN" nuevo
+    nuevo="$(contenido_unidad_firewall_lan)"
+    if [ "$(cat "$destino" 2> /dev/null || true)" != "$nuevo" ]; then
+        if ! { printf '%s\n' "$nuevo" > "$destino" && chmod 644 "$destino"; } 2> /dev/null; then
+            log "AVISO: no pude escribir $destino: tras un reinicio corre argosisp firewall-lan aplicar"
+            return 0
+        fi
+        systemctl daemon-reload < /dev/null || true
+    fi
+    systemctl is-enabled "$UNIDAD_FIREWALL_LAN" > /dev/null 2>&1 ||
+        systemctl enable "$UNIDAD_FIREWALL_LAN" < /dev/null > /dev/null 2>&1 ||
+        log "AVISO: no pude activar $UNIDAD_FIREWALL_LAN: tras un reinicio corre argosisp firewall-lan aplicar"
+}
+
+quitar_unidad_firewall_lan() {
+    command -v systemctl > /dev/null && [ -d /run/systemd/system ] || return 0
+    systemctl disable "$UNIDAD_FIREWALL_LAN" < /dev/null > /dev/null 2>&1 || true
+    rm -f "/etc/systemd/system/$UNIDAD_FIREWALL_LAN"
+    systemctl daemon-reload < /dev/null || true
+}
+
+cmd_firewall_lan() {
+    requiere_instalacion
+    case "${1:-estado}" in
+        aplicar) asegurar_firewall_lan ;;
+        quitar) quitar_firewall_lan; quitar_unidad_firewall_lan; log "cadena $CADENA_LAN y $UNIDAD_FIREWALL_LAN quitadas" ;;
+        estado)
+            local m
+            m="$(docker_mayor)"
+            echo "Docker: ${m:-desconocido} ($(firewall_lan_necesario && echo "anterior a $DOCKER_AISLA_DESDE: hace falta la cadena $CADENA_LAN" || echo "aísla la red de compose por sí mismo"))"
+            echo "Interfaces externas: $(interfaces_externas | tr '\n' ' ')"
+            echo "Subredes de compose: $(subredes_compose | awk '{print $2}' | tr '\n' ' ')"
+            elegir_iptables_lan
+            $IPT -S "$CADENA_LAN" 2> /dev/null || echo "(sin la cadena $CADENA_LAN en $IPT)"
+            ;;
+        -h | --help) uso 0 ;;
+        *) morir "uso: argosisp firewall-lan aplicar|quitar|estado" ;;
+    esac
+}
+
 principal() {
     local comando="${1:-}"
     [ $# -gt 0 ] && shift
@@ -2027,6 +2225,7 @@ principal() {
         demo) cmd_demo "$@" ;;
         nodo-portal) cmd_nodo_portal "$@" ;;
         almacenamiento) cmd_almacenamiento "$@" ;;
+        firewall-lan) cmd_firewall_lan "$@" ;;
         logs) requiere_instalacion; dc logs -f --tail 100 "$@" ;;
         compose) requiere_instalacion; DC_CON_STDIN=1 dc "$@" ;;
         '' | -h | --help | ayuda) uso 0 ;;
