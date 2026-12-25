@@ -105,6 +105,7 @@ import {
     clienteDeLaSesion,
     clienteDeLaSesionSiHay,
     exigirSesionPortal,
+    exigirSesionVerificada,
     ponerCookieSesion,
 } from '#portal/acceso/sesion'
 import { cuentaPortal, facturaPortal, facturasPortal, pagosPortal, promesasPortal } from '#portal/cuenta'
@@ -267,6 +268,10 @@ const SOBRE_EL_CODIGO =
     'Con un código de corte (`?c=` o cabecera `X-Argos-Corte`, lo pone el proxy del router en modo `codigo`, ' +
     '`contratos/corte-identificacion.md`) identifica por el código y no por la IP, y el límite se cuenta por ' +
     'código; un código que no existe o venció cuenta además en `PORTAL_LIMITE_CODIGOS_FALLIDOS` por IP.'
+
+const SOBRE_SESION_VERIFICADA =
+    'Exige una sesión abierta con código o contraseña: con la de «Ver mi cuenta» en /corte (origen `corte`) ' +
+    'responde 403 `sesion_insuficiente` (cambiar los canales de la cuenta no se hace solo con la IP o el código de corte).'
 
 /** Código de corte de la petición: cabecera `X-Argos-Corte` o `?c=` (la cabecera manda). */
 function codigoDeLaPeticion(ctx: HttpContext): { codigo: string | null; trajo: boolean } {
@@ -647,7 +652,8 @@ const autenticadas: Ruta[] = [
         resumen: 'El cliente edita su correo, teléfonos y canal preferido',
         descripcion:
             `${SOBRE_LA_SESION} Acción \`portal.editar_contacto\` (canal portal) sobre \`clientes.editar\`: ` +
-            'diff en audit.cambios, 409 si `version` cambió, 422 `telegram_no_vinculado`.',
+            'diff en audit.cambios, 409 si `version` cambió, 422 `telegram_no_vinculado`. ' +
+            SOBRE_SESION_VERIFICADA,
         etiqueta: 'portal',
         seguridad: 'portal',
         permiso: null,
@@ -658,7 +664,7 @@ const autenticadas: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Contacto actualizado', esquema: PortalContacto },
         handler: async (ctx, { cuerpo }) => {
             await ipDelCliente(ctx, 'contacto')
-            const sesion = await exigirSesionPortal(ctx)
+            const sesion = exigirSesionVerificada(await exigirSesionPortal(ctx))
             return new EditarContactoPortal().execute(
                 { ...cuerpo, clienteId: sesion.clienteId },
                 ctx.contextoCliente(sesion.clienteId),
@@ -693,7 +699,7 @@ const telegram: Ruta[] = [
             'portal): vence a los `TELEGRAM_CODIGO_VIGENCIA_S` y reemplaza el código pendiente anterior de ese ' +
             'bot. Con `empresa_id` (una de `GET /portal/telegram` → `empresas`), el bot de esa empresa; 404 si ' +
             'el cliente no tiene servicios en ella. 503 ' +
-            `\`telegram_no_configurado\` sin bot. ${SOBRE_LA_IP} ${SOBRE_TELEGRAM}`,
+            `\`telegram_no_configurado\` sin bot. ${SOBRE_SESION_VERIFICADA} ${SOBRE_LA_IP} ${SOBRE_TELEGRAM}`,
         etiqueta: 'portal',
         seguridad: 'portal',
         limitada: true,
@@ -703,7 +709,7 @@ const telegram: Ruta[] = [
         respuesta: { status: 201, descripcion: 'Enlace al bot', esquema: PortalVinculoTelegram },
         handler: async (ctx, { cuerpo }) => {
             await ipDelCliente(ctx, 'telegram-vincular')
-            const sesion = await exigirSesionPortal(ctx)
+            const sesion = exigirSesionVerificada(await exigirSesionPortal(ctx))
             try {
                 return await new GenerarCodigoTelegram().execute(
                     { cliente_id: sesion.clienteId, empresa_id: cuerpo.empresa_id ?? null },
@@ -728,7 +734,7 @@ const telegram: Ruta[] = [
         resumen: 'Quita el chat de Telegram del cliente de la sesión',
         descripcion:
             `${SOBRE_LA_SESION} Acción \`portal.desvincular_telegram\` sobre \`clientes.desvincular_telegram\`. ` +
-            'Si el canal preferido era Telegram pasa a correo. Idempotente.',
+            `Si el canal preferido era Telegram pasa a correo. Idempotente. ${SOBRE_SESION_VERIFICADA}`,
         etiqueta: 'portal',
         seguridad: 'portal',
         permiso: null,
@@ -736,7 +742,7 @@ const telegram: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Estado de Telegram', esquema: PortalTelegram },
         handler: async (ctx) => {
             await ipDelCliente(ctx, 'telegram-desvincular')
-            const sesion = await exigirSesionPortal(ctx)
+            const sesion = exigirSesionVerificada(await exigirSesionPortal(ctx))
             return new DesvincularTelegramPortal().execute(
                 { clienteId: sesion.clienteId },
                 ctx.contextoCliente(sesion.clienteId),
@@ -776,7 +782,7 @@ const whatsapp: Ruta[] = [
             '`notificaciones.registrar_consentimiento` de A6 con `origen: argos_portal`, una vez por empresa con ' +
             'WhatsApp encendido; queda en la cola hacia Iris (sale al activarse el conector). Una `baja` deja de ' +
             'pedir avisos por WhatsApp al instante. 422 `whatsapp_no_disponible` si ninguna empresa del cliente ' +
-            `lo tiene encendido. Acepta \`Idempotency-Key\`. ${SOBRE_WHATSAPP}`,
+            `lo tiene encendido. Acepta \`Idempotency-Key\`. ${SOBRE_SESION_VERIFICADA} ${SOBRE_WHATSAPP}`,
         etiqueta: 'portal',
         seguridad: 'portal',
         permiso: null,
@@ -791,7 +797,7 @@ const whatsapp: Ruta[] = [
         },
         handler: async (ctx, { cuerpo }) => {
             await ipDelCliente(ctx, 'whatsapp-registrar')
-            const sesion = await exigirSesionPortal(ctx)
+            const sesion = exigirSesionVerificada(await exigirSesionPortal(ctx))
             await new RegistrarWhatsappPortal().execute(
                 { clienteId: sesion.clienteId, estado: cuerpo.estado },
                 ctx.contextoCliente(sesion.clienteId),

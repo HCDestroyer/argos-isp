@@ -117,6 +117,10 @@ Reglas:
   (abierto o en la gracia) o IP de cliente que además esté en una sesión PPPoE **vigente** del servicio (una
   asignación sin sesión no basta). Sesión `origen: corte`, con `servicio_id`, de `PORTAL_SESION_CORTE_MAX_S`
   (900 s) como máximo. Actor `cliente`, canal `portal`; el código de corte queda `***`.
+  Con ella se ve la cuenta, pero no se cambian los canales de la cuenta: `PUT /portal/contacto`,
+  `POST /portal/telegram/vincular|desvincular` y `POST /portal/whatsapp` responden 403 `sesion_insuficiente`
+  (`exigirSesionVerificada`; quien tuviera el Wi-Fi o el enlace `/corte?c=` cambiaría el correo y se quedaría con
+  la cuenta). Auditoría de seguridad dic. 2026, `docs/seguridad/auditoria-2026-12/portal.md`.
 - **Restaurar** es idempotente, cierra las sesiones abiertas y avisa con `defecto_configurada: false` si su
   empresa no tiene contraseña por defecto (el cliente solo podría entrar con código).
 - **Eventos:** ninguno. Son credenciales de acceso, no hechos de negocio del catálogo; quedan en la auditoría.

@@ -238,19 +238,44 @@ const TABLA_LINEAS = `<table>
 {{^lineas}}<tr><td colspan="4" class="tenue">Sin detalle de líneas</td></tr>{{/lineas}}</tbody>
 </table>`
 
-/** Revisa la plantilla: Mustache válido y sin `{{{ }}}` ni `{{& }}`. Lanza 422 con `field: html`. */
-export function validarPlantilla(html: string): void {
-    if (/\{\{\{|\{\{\s*&/.test(html)) {
-        throw new ValidacionFallida([
-            {
-                field: 'html',
-                message: 'No se permite {{{ }}} ni {{& }}: usa {{variable}}',
-                rule: 'plantilla',
-            },
-        ])
+/**
+ * Etiquetas de Mustache que no se admiten: `&` (sin escapar: `{{& x}}` y `{{{x}}}`, que Mustache
+ * convierte en `&`), `=` (cambio de delimitadores: con `{{=<% %>=}}` la regla de texto de abajo no ve
+ * `<%& x %>` y un dato del cliente saldría sin escapar; auditoría dic. 2026, PORTAL-3) y `>` (parciales:
+ * no hay ninguno, y así una plantilla no depende de algo que no se ve en el editor).
+ */
+const ETIQUETAS_PROHIBIDAS = new Set(['&', '{', '=', '>'])
+
+type TokenMustache = [string, string, number, number, TokenMustache[]?, ...unknown[]]
+
+function etiquetaProhibida(tokens: TokenMustache[]): string | null {
+    for (const token of tokens) {
+        if (ETIQUETAS_PROHIBIDAS.has(token[0])) return token[0]
+        const hijos = token[4]
+        if (Array.isArray(hijos)) {
+            const interna = etiquetaProhibida(hijos)
+            if (interna) return interna
+        }
     }
+    return null
+}
+
+/**
+ * Revisa la plantilla: Mustache válido y sin `{{{ }}}`, `{{& }}`, cambio de delimitadores (`{{= =}}`)
+ * ni parciales (`{{> }}`). Lanza 422 con `field: html`.
+ */
+export function validarPlantilla(html: string): void {
+    const sinEscapar = new ValidacionFallida([
+        {
+            field: 'html',
+            message: 'No se permite {{{ }}}, {{& }}, {{= =}} ni {{> }}: usa {{variable}}',
+            rule: 'plantilla',
+        },
+    ])
+    if (/\{\{\{|\{\{\s*[&=>]/.test(html)) throw sinEscapar
+    let tokens: TokenMustache[]
     try {
-        Mustache.parse(html)
+        tokens = Mustache.parse(html) as unknown as TokenMustache[]
     } catch (error) {
         throw new ValidacionFallida([
             {
@@ -260,6 +285,7 @@ export function validarPlantilla(html: string): void {
             },
         ])
     }
+    if (etiquetaProhibida(tokens)) throw sinEscapar
 }
 
 export function renderizarHtml(html: string, vista: VistaDocumento): string {
