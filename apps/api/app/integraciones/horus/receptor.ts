@@ -1,12 +1,12 @@
 import { Problema, SolicitudInvalida } from '#shared/errores'
 import { configHorus } from '#integraciones/horus/configuracion'
-import { verificarFirma } from '#integraciones/horus/firma'
+import { idWebhookFirmado, verificarFirma } from '#integraciones/horus/firma'
 import type { EntradaRecibirWebhook } from '#integraciones/horus/actions/recibir_webhook_horus'
 
 /**
  * Autenticación del receptor `POST /integraciones/horus/webhook` (§1.3): conector activo, firma
- * HMAC-SHA256 con el secreto que generó Argos y timestamp dentro de ±5 min. Devuelve la entrada
- * de `RecibirWebhookHorus`.
+ * HMAC-SHA256 con el secreto que generó Argos y timestamp dentro de ±5 min, y `id` del cuerpo igual
+ * a `X-Webhook-Id` (INF-5). Devuelve la entrada de `RecibirWebhookHorus`.
  */
 
 export class HorusApagado extends Problema {
@@ -53,9 +53,9 @@ export async function autenticarWebhook(
         throw new SolicitudInvalida('El cuerpo debe ser un objeto JSON')
     }
     const datos = json as Record<string, unknown>
-    const id = typeof datos.id === 'string' && datos.id ? datos.id : cabeceras.id
+    // el `id` del cuerpo (firmado) es la clave de deduplicación e igual a `X-Webhook-Id` (INF-5)
+    const id = idWebhookFirmado(cabeceras.id, datos.id)
     const evento = typeof datos.event === 'string' ? datos.event : null
-    if (!id || id.length > 200) throw new SolicitudInvalida('Falta el id del webhook')
     if (!evento) throw new SolicitudInvalida('Falta event')
     const data = datos.data && typeof datos.data === 'object' && !Array.isArray(datos.data) ? datos.data : {}
     return {
