@@ -124,7 +124,12 @@ import { readFile } from 'node:fs/promises'
 import CrearCobroPasarela from '#billing/actions/crear_cobro_pasarela'
 import ProcesarWebhookPasarela from '#billing/actions/procesar_webhook_pasarela'
 import ConciliarPasarela from '#billing/actions/conciliar_pasarela'
-import { descriptorPasarela, nombresProveedores, proveedorConfigurado } from '#billing/pasarelas/pasarela'
+import {
+    descriptorPasarela,
+    exigirPasarelaFalsaPermitida,
+    nombresProveedores,
+    proveedorConfigurado,
+} from '#billing/pasarelas/pasarela'
 import {
     configDeCuenta,
     empresaDeCuentaPasarela,
@@ -476,6 +481,7 @@ const facturas: Ruta[] = [
             ctx.response.header('Content-Disposition', `inline; filename="${pdf.nombre}"`)
             ctx.response.header('Cache-Control', 'private, no-store')
             ctx.response.header('X-Documento', pdf.documento)
+            ctx.response.header('X-Content-Type-Options', 'nosniff')
             ctx.response.send(pdf.contenido)
         },
     }),
@@ -1873,11 +1879,14 @@ async function pasarelaFalsa(idProveedor?: string) {
             .select('c.*')
             .first()) as FilaCuentaPasarela | null
         if (cuenta) {
+            exigirPasarelaFalsaPermitida()
             const secreto = configDeCuenta(cuenta).webhookSecreto ?? secretoFalsa()
             return { falsa: new PasarelaFalsa(secreto), clave: cuenta.clave_publica as string | null }
         }
     }
     if (proveedorConfigurado() !== 'falsa') throw new NoEncontrado('La pasarela falsa no está activa')
+    // DINERO-4: en producción, 503 con el motivo si falta el permiso o el secreto propio
+    exigirPasarelaFalsaPermitida()
     return { falsa: new PasarelaFalsa(), clave: null as string | null }
 }
 
@@ -2036,7 +2045,8 @@ const pasarelaRutas: Ruta[] = [
         seguridad: 'publico',
         permiso: null,
         parametros: { cobro: { type: 'string' } },
-        descripcion: 'Solo con PASARELA_PROVEEDOR=falsa (404 si no). HTML con el botón "Pagar (simulado)".',
+        descripcion:
+            'Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). HTML con el botón "Pagar (simulado)".',
         respuesta: { status: 200, descripcion: 'Página HTML', esquema: { type: 'string' } },
         handler: async (ctx, { params }) => {
             const { falsa } = await pasarelaFalsa(String(params.cobro))
@@ -2065,7 +2075,7 @@ const pasarelaRutas: Ruta[] = [
         parametros: { cobro: { type: 'string' } },
         cuerpo: v.simularPagoFalsaValidator,
         descripcion:
-            'Solo con PASARELA_PROVEEDOR=falsa (404 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).',
+            'Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).',
         respuesta: { status: 200, descripcion: 'Resultado del webhook', esquema: ResultadoWebhookPasarela },
         handler: (ctx, { cuerpo, params }) => simularEnFalsa(ctx, String(params.cobro), cuerpo),
     }),
@@ -2080,7 +2090,7 @@ const pasarelaRutas: Ruta[] = [
         parametros: { cobro: { type: 'string' } },
         cuerpo: v.simularPagoFalsaValidator,
         descripcion:
-            'Solo con PASARELA_PROVEEDOR=falsa (404 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.',
+            'Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.',
         respuesta: { status: 303, descripcion: 'Al retorno del cobro o a la página de la pasarela' },
         handler: async (ctx, { cuerpo, params }) => {
             const idProveedor = String(params.cobro)

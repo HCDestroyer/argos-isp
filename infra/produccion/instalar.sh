@@ -21,6 +21,12 @@
 #                     (volumen `comprobantes`, por defecto) o el MinIO incluido (S3 en este servidor,
 #                     listo para varias instancias de la API). Un S3 externo se activa después con
 #                     `argosisp almacenamiento s3` (contratos/almacenamiento.md). También ARGOSISP_ALMACENAMIENTO
+#   --clave-respaldos age1…
+#                     clave PÚBLICA de age (de `age-keygen` en otra máquina) con la que se cifran los
+#                     respaldos; se puede repetir. Sin ella, al final ofrece generar una (la privada se
+#                     muestra una vez y se guarda FUERA del servidor) y, si no, los respaldos quedan sin
+#                     cifrar: no se copian al almacenamiento remoto ni se descargan desde el panel.
+#                     Después: argosisp clave-respaldos generar|cargar. También ARGOSISP_BACKUP_AGE_RECIPIENTS
 #   --si              no preguntar nada (requiere --dominio y --correo)
 #
 # Nodo portal remoto (solo el portal y su proxy; habla únicamente con la API central por HTTPS):
@@ -73,6 +79,8 @@ ALMACENAMIENTO="${ARGOSISP_ALMACENAMIENTO:-local}"
 WG_RED="${ARGOSISP_WG_RED:-10.255.0.0/16}"
 WG_PUERTO="${ARGOSISP_WG_PUERTO:-51820}"
 WG_ENDPOINT="${ARGOSISP_WG_ENDPOINT:-}"
+# Claves públicas de age para cifrar los respaldos (INF-7): separadas por espacio
+CLAVES_AGE="${ARGOSISP_BACKUP_AGE_RECIPIENTS:-}"
 DISCO_MINIMO_GB=10
 DOCKER_MINIMO=25
 COMPOSE_MINIMO=2.24
@@ -93,10 +101,17 @@ while [ $# -gt 0 ]; do
         --token) TOKEN="${2:-}"; shift 2 ;;
         --wireguard) WIREGUARD="${2:-}"; shift 2 ;;
         --almacenamiento) ALMACENAMIENTO="${2:-}"; shift 2 ;;
+        --clave-respaldos) CLAVES_AGE="${CLAVES_AGE:+$CLAVES_AGE }${2:-}"; shift 2 ;;
         -h | --help) sed -n '2,/^set -E/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) morir "opción desconocida: $1 (--help)" ;;
     esac
 done
+
+for clave_age in $CLAVES_AGE; do
+    [[ "$clave_age" =~ ^age1[02-9ac-hj-np-z]{58}$ ]] ||
+        morir "--clave-respaldos debe ser una clave PÚBLICA de age (age1…, de age-keygen); nunca la privada AGE-SECRET-KEY-…"
+done
+[ "$ROL" != portal ] || [ -z "$CLAVES_AGE" ] || morir "--clave-respaldos es del servidor principal, no de un nodo portal"
 
 case "$ALMACENAMIENTO" in
     local | minio) ;;
@@ -462,6 +477,12 @@ APP_KEY=$(aleatorio 48)
 # Cifra contraseñas PPPoE y secrets RADIUS: sin ella no se pueden leer. Guárdala fuera del servidor.
 AAA_PPP_KEY=$(head -c 32 /dev/urandom | base64 -w0)
 AAA_INTERNAL_TOKEN=$(aleatorio 48)
+# Token propio de aaa, coa y el agente WireGuard hacia /api/v1/internal (cada uno abre solo sus rutas)
+INTERNAL_TOKEN_AAA=$(aleatorio 48)
+INTERNAL_TOKEN_COA=$(aleatorio 48)
+INTERNAL_TOKEN_WIREGUARD=$(aleatorio 48)
+# Bearer de FreeRADIUS hacia aaa (/aaa/*): sin él aaa responde a cualquiera que alcance su puerto
+AAA_REST_TOKEN=$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 RADIUS_LOCAL_SECRET=$(aleatorio 32)
 METRICS_TOKEN=$(aleatorio 40)
 TELEGRAM_WEBHOOK_SECRET=$(aleatorio 48)
@@ -478,8 +499,9 @@ BACKUP_HOST_DIR=$DIR/respaldos
 BACKUP_CONFIG_DIR=$DIR/respaldos-config
 BACKUP_HORA=03:13
 BACKUP_RETENCION_DIAS=14
-# Cifrado con age (claves públicas) y copia remota con rclone: opcionales
-BACKUP_AGE_RECIPIENTS=
+# Cifrado con age (claves públicas; la privada vive FUERA del servidor) y copia remota con rclone.
+# Sin clave no se copia nada al remoto ni se descarga desde el panel: argosisp clave-respaldos generar
+BACKUP_AGE_RECIPIENTS=$CLAVES_AGE
 BACKUP_RCLONE_DESTINO=
 # Agente del servicio backup: la API le pide los respaldos del panel con este token (no lo compartas)
 BACKUP_AGENTE_TOKEN=$(aleatorio 48)
@@ -664,6 +686,13 @@ else
   esa LAN (ahora 0.0.0.0, todas) y argosisp levantar. Para activar el túnel: ARGOSISP_WIREGUARD=1."
 fi
 
+if [ -n "$CLAVES_AGE" ]; then
+    nota_respaldos="  Respaldos cifrados con age para la(s) clave(s) que diste: guarda la privada fuera del servidor."
+else
+    nota_respaldos="  Respaldos SIN cifrar todavía: argosisp clave-respaldos generar (muestra la clave privada una vez;
+  guárdala fuera del servidor). Sin clave no se copian al almacenamiento remoto ni se descargan del panel."
+fi
+
 cat > "$DIR/credenciales-iniciales.txt" << EOF
 Panel:    https://$DOMINIO_PANEL$sufijo
 Usuario:  $CORREO
@@ -684,12 +713,26 @@ ArgosIsp $VERSION instalado.
 $nota
 $nota_wg
   Guarda una copia de $DIR/.env fuera del servidor: AAA_PPP_KEY descifra las contraseñas PPPoE.
+$nota_respaldos
 
   argosisp estado        versión y salud
   argosisp actualizar    actualizar (respaldo y reversión automáticos)
   argosisp auto activar  parches automáticos diarios (apagado)
 
 EOF
+
+# Clave de los respaldos (INF-7): se ofrece al final, con la terminal, para que la clave privada no
+# quede mezclada con lo de arriba. Con --si o sin terminal solo queda la nota.
+if [ -z "$CLAVES_AGE" ] && ! $SI && { : < /dev/tty; } 2> /dev/null; then
+    printf '¿Generar ahora la clave de cifrado de los respaldos? [S/n]: ' > /dev/tty
+    respuesta=""
+    read -r respuesta < /dev/tty || true
+    case "$respuesta" in
+        n | N | no | NO) log "sin clave: cuando quieras, argosisp clave-respaldos generar" ;;
+        *) ARGOSISP_DIR="$DIR" "$DIR/actual/argosisp" clave-respaldos generar < /dev/null ||
+            aviso "la clave no quedó configurada: argosisp clave-respaldos generar" ;;
+    esac
+fi
 }
 
 main "$@"

@@ -81,7 +81,8 @@ export function generarOpenApi(rutas: Ruta[], info: InfoOpenApi): EsquemaJson {
                 interno: {
                     type: 'http',
                     scheme: 'bearer',
-                    description: 'INTERNAL_TOKEN compartido con los servicios aaa y coa',
+                    description:
+                        'Token propio de cada servicio (INTERNAL_TOKEN_AAA, _COA, _WIREGUARD), que abre solo sus rutas, o INTERNAL_TOKEN (consola; para los servicios vale hasta la próxima versión)',
                 },
                 portal: {
                     type: 'apiKey',

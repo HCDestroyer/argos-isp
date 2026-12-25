@@ -57,8 +57,15 @@ export const Respaldo = definirEsquema(
         ubicacion: {
             ...nulable(enumerado(['local', 'local_y_remoto', 'solo_local'])),
             description:
-                '`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia ' +
-                'remota falló (se reintenta en la siguiente corrida)',
+                '`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` no está ' +
+                'en el remoto (ver `ubicacion_motivo`)',
+        },
+        ubicacion_motivo: {
+            ...nulable(enumerado(['sin_cifrar', 'copia_pendiente'])),
+            description:
+                'Solo con `solo_local`: `sin_cifrar` no se sube porque falta la clave age (al remoto solo sale lo ' +
+                'cifrado; se configura con `argosisp clave-respaldos`); `copia_pendiente` la copia falló y se ' +
+                'reintenta en la siguiente corrida',
         },
         version_argosisp: nulable(texto),
         ultima_migracion: nulable(texto),
@@ -84,9 +91,15 @@ export const ServicioRespaldos = definirEsquema(
         error: { ...nulable(texto), description: 'Por qué no respondió' },
         cifrado: {
             ...nulable(booleano),
-            description: 'Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan',
+            description:
+                'Hay destinatarios age: sin ellos los respaldos salen sin cifrar, no se descargan y no se copian al remoto',
         },
         remoto: { ...nulable(booleano), description: 'Hay destino remoto (rclone)' },
+        remoto_sin_cifrar: {
+            ...nulable(booleano),
+            description:
+                'Hay destino remoto y no hay clave age: ningún respaldo se copia fuera del servidor hasta configurarla',
+        },
         retencion_dias: nulable(entero),
         hora_diaria: {
             ...nulable(texto),

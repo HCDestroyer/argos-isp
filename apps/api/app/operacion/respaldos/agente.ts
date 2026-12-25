@@ -12,6 +12,11 @@ import { Problema } from '#shared/errores'
 
 export type OrigenRespaldo = 'manual' | 'programado'
 export type UbicacionRespaldo = 'local' | 'local_y_remoto' | 'solo_local'
+/**
+ * Por qué un respaldo quedó `solo_local` (INF-7): `sin_cifrar` nunca se sube (falta la clave age);
+ * `copia_pendiente` está cifrado y la copia falló (se reintenta). null en los demás casos.
+ */
+export type MotivoUbicacionRespaldo = 'sin_cifrar' | 'copia_pendiente'
 
 export interface ComprobantesAgente {
     archivo: string
@@ -32,6 +37,8 @@ export interface RespaldoAgente {
     sha256: string | null
     verificado: boolean
     ubicacion: UbicacionRespaldo
+    /** ausente en agentes anteriores a la auditoría 2026-12 */
+    ubicacion_motivo?: MotivoUbicacionRespaldo | null
     version: string | null
     ultima_migracion: string | null
     filas_total: number | null
@@ -55,6 +62,8 @@ export interface SaludAgente {
     /** hay destinatarios age (BACKUP_AGE_RECIPIENTS): sin ellos no se descarga nada */
     cifrado: boolean
     remoto: boolean
+    /** hay destino remoto y no hay clave age: no se sube nada (INF-7); ausente en agentes anteriores */
+    remoto_sin_cifrar?: boolean
     retencion_dias: number
     /** BACKUP_HORA del servicio (HH:MM UTC); null si no es válida; ausente en agentes anteriores a 1.40 */
     hora_diaria_utc?: string | null

@@ -64,7 +64,10 @@ export async function despertarNodo(empresaId: number, clave: string): Promise<v
             },
         )
     } catch (error) {
-        logger.warn({ err: error, empresa_id: empresaId, clave }, 'nodo: no se pudo despertar al worker')
+        logger.warn(
+            { err: error, empresa_id: empresaId, trabajo: clave },
+            'nodo: no se pudo despertar al worker',
+        )
     }
 }
 

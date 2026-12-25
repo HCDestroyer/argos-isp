@@ -11519,7 +11519,7 @@ export interface paths {
         };
         /**
          * Laboratorio: página de pago de la pasarela falsa
-         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no). HTML con el botón "Pagar (simulado)".
+         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). HTML con el botón "Pagar (simulado)".
          */
         get: operations["pasarelaFalsaPagina"];
         put?: never;
@@ -11541,7 +11541,7 @@ export interface paths {
         put?: never;
         /**
          * Laboratorio: botones de la página de la pasarela falsa (pagar o rechazar y volver)
-         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.
+         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.
          */
         post: operations["pasarelaFalsaFormulario"];
         delete?: never;
@@ -11561,7 +11561,7 @@ export interface paths {
         put?: never;
         /**
          * Laboratorio: simular el pago en la pasarela falsa (envía el webhook firmado)
-         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).
+         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).
          */
         post: operations["pasarelaFalsaPagar"];
         delete?: never;
@@ -32527,10 +32527,15 @@ export interface components {
             /** @description El servicio leyó el dump completo (`pg_restore --list`) antes de darlo por bueno */
             verificado: boolean | null;
             /**
-             * @description `local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia remota falló (se reintenta en la siguiente corrida)
+             * @description `local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` no está en el remoto (ver `ubicacion_motivo`)
              * @enum {string|null}
              */
             ubicacion: "local" | "local_y_remoto" | "solo_local" | null;
+            /**
+             * @description Solo con `solo_local`: `sin_cifrar` no se sube porque falta la clave age (al remoto solo sale lo cifrado; se configura con `argosisp clave-respaldos`); `copia_pendiente` la copia falló y se reintenta en la siguiente corrida
+             * @enum {string|null}
+             */
+            ubicacion_motivo: "sin_cifrar" | "copia_pendiente" | null;
             version_argosisp: string | null;
             ultima_migracion: string | null;
             filas_total: number | null;
@@ -33933,10 +33938,12 @@ export interface components {
             disponible: boolean;
             /** @description Por qué no respondió */
             error: string | null;
-            /** @description Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan */
+            /** @description Hay destinatarios age: sin ellos los respaldos salen sin cifrar, no se descargan y no se copian al remoto */
             cifrado: boolean | null;
             /** @description Hay destino remoto (rclone) */
             remoto: boolean | null;
+            /** @description Hay destino remoto y no hay clave age: ningún respaldo se copia fuera del servidor hasta configurarla */
+            remoto_sin_cifrar: boolean | null;
             retencion_dias: number | null;
             /**
              * @description Hora del respaldo diario, `HH:MM` (24 h) en hora de Guatemala (UTC−6), convertida de BACKUP_HORA (UTC) del servicio backup. null si el servicio no respondió, no la informa o no es válida (sin respaldo automático).

@@ -95,6 +95,17 @@ async function leerJson(ruta) {
     }
 }
 
+/**
+ * Dónde está un respaldo. Con destino remoto y sin la marca `.dump.remoto`, queda `solo_local`: si no
+ * está cifrado nunca se sube (`sin_cifrar`, INF-7 de la auditoría 2026-12); si lo está, la copia falló
+ * y respaldar.sh la reintenta en la siguiente corrida (`copia_pendiente`).
+ */
+export function ubicacion(cfg, hay, clave, cifrado) {
+    if (!cfg.remoto) return { ubicacion: 'local', motivo: null }
+    if (hay.has(`${clave}.dump.remoto`)) return { ubicacion: 'local_y_remoto', motivo: null }
+    return { ubicacion: 'solo_local', motivo: cifrado ? 'copia_pendiente' : 'sin_cifrar' }
+}
+
 /** Respaldos completos de la carpeta, del más nuevo al más viejo (los `.parcial` no cuentan). */
 export async function listarRespaldos(cfg) {
     const nombres = await readdir(cfg.dir).catch(() => [])
@@ -126,6 +137,7 @@ export async function listarRespaldos(cfg) {
                 archivos: Number.isFinite(conteo) ? conteo : null,
             }
         }
+        const donde = ubicacion(cfg, hay, clave, cifrado)
         salida.push({
             clave,
             origen: clave.endsWith('-manual') ? 'manual' : 'programado',
@@ -136,11 +148,9 @@ export async function listarRespaldos(cfg) {
             sha256: await leerSha(join(cfg.dir, `${nombre}.sha256`)),
             // respaldar.sh escribe los conteos (y el .meta) solo después de que pg_restore --list leyó el dump
             verificado: hay.has(`${clave}.dump.conteos`) || meta?.verificado === true,
-            ubicacion: cfg.remoto
-                ? hay.has(`${clave}.dump.remoto`)
-                    ? 'local_y_remoto'
-                    : 'solo_local'
-                : 'local',
+            ubicacion: donde.ubicacion,
+            // solo_local: `sin_cifrar` (no se sube en claro, INF-7) o `copia_pendiente` (falló, se reintenta)
+            ubicacion_motivo: donde.motivo,
             version: typeof meta?.version === 'string' ? meta.version : null,
             ultima_migracion: typeof meta?.ultima_migracion === 'string' ? meta.ultima_migracion : null,
             filas_total: Number.isFinite(meta?.filas_total) ? meta.filas_total : null,
@@ -313,6 +323,8 @@ export function crearServidor(cfg) {
                 version: cfg.version,
                 cifrado: cfg.cifrado,
                 remoto: Boolean(cfg.remoto),
+                // hay destino remoto y no hay clave age: no se sube nada (INF-7)
+                remoto_sin_cifrar: Boolean(cfg.remoto) && !cfg.cifrado,
                 retencion_dias: cfg.retencionDias,
                 hora_diaria_utc: cfg.hora,
                 en_curso: actual ? actual.id : bloqueoOcupado(cfg) ? 'otro' : null,

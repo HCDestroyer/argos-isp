@@ -126,6 +126,11 @@ x-api-env: &api-env
   ROUTERS_SERVICIO_DNS_V6: ${ROUTERS_SERVICIO_DNS_V6:-}
   # Token de GET /internal/aaa/servicio; el mismo valor que usa services/aaa.
   INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+  # Token propio de aaa, coa y el agente WireGuard (INF-11): cada uno abre solo sus rutas de /internal.
+  # Vacío = ese servicio usa el compartido de arriba (vale hasta la próxima versión, con aviso).
+  INTERNAL_TOKEN_AAA: ${INTERNAL_TOKEN_AAA:-}
+  INTERNAL_TOKEN_COA: ${INTERNAL_TOKEN_COA:-}
+  INTERNAL_TOKEN_WIREGUARD: ${INTERNAL_TOKEN_WIREGUARD:-}
   # Bearer de GET /metrics (Prometheus, perfil monitoreo). Vacío = /metrics responde 404.
   METRICS_TOKEN: ${METRICS_TOKEN:-}
   AAA_PPP_KEY: ${AAA_PPP_KEY:-}
@@ -150,6 +155,8 @@ x-api-env: &api-env
   # diario de conciliación con estas mismas variables.
   PASARELA_PROVEEDOR: ${PASARELA_PROVEEDOR:-}
   PASARELA_FALSA_SECRETO: ${PASARELA_FALSA_SECRETO:-}
+  # La imagen de la API corre en producción: la falsa solo se enciende con si y un secreto propio (DINERO-4)
+  PASARELA_FALSA_PERMITIR_PRODUCCION: ${PASARELA_FALSA_PERMITIR_PRODUCCION:-}
   PASARELA_URL_PUBLICA: ${PASARELA_URL_PUBLICA:-${API_PUBLIC_URL:-http://localhost:3333}}
   # URL con que el cliente abre el portal (la misma del servicio portal): el pago en línea devuelve
   # al cliente a <PORTAL_URL_PUBLICA>/corte?pago=<id> (A5). Vacía = NOTIFY_PORTAL_URL.
@@ -741,7 +748,10 @@ services:
       API_INTERNAL_URL: ${AAA_API_URL:-http://api:3333/api/v1/}
       # consultas simultáneas en un lote (POST internal/aaa/servicios); 0 = una GET por usuario
       AAA_API_LOTES: ${AAA_API_LOTES:-1}
-      AAA_INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+      AAA_INTERNAL_TOKEN: ${INTERNAL_TOKEN_AAA:-${AAA_INTERNAL_TOKEN:-}}
+      # Bearer que FreeRADIUS manda a /aaa/* (A2, services/aaa/src/autenticacion.ts); la misma variable en
+      # freeradius. Vacío = aaa sin credencial (lo generan instalar.sh y `argosisp actualizar`)
+      AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
       # Misma clave que el servicio api (cifra pass_ppp y radius_secret, formato v1).
       AAA_PPP_KEY: ${AAA_PPP_KEY:-}
       # Perfil de suspendido (verificado en RouterOS 7.24.5, ver infra/mikrotik/README.md)
@@ -834,7 +844,7 @@ services:
       # con Authorization: Bearer <AAA_INTERNAL_TOKEN> (= INTERNAL_TOKEN de la API y el de aaa).
       # Nombres de services/coa/.env.example.
       API_INTERNAL_URL: ${AAA_API_URL:-http://api:3333/api/v1/}
-      AAA_INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+      AAA_INTERNAL_TOKEN: ${INTERNAL_TOKEN_COA:-${AAA_INTERNAL_TOKEN:-}}
       COA_API_TIMEOUT_MS: ${COA_API_TIMEOUT_MS:-2000}
       COA_API_REINTENTOS: ${COA_API_REINTENTOS:-3}
       COA_API_ESPERA_MS: ${COA_API_ESPERA_MS:-500}
@@ -869,6 +879,8 @@ services:
     environment:
       TZ: UTC
       AAA_URL: http://aaa:3100
+      # Authorization: Bearer $ENV{AAA_REST_TOKEN} en cada llamada a aaa (sites-enabled/default)
+      AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
       RADIUS_LOCAL_SECRET: ${RADIUS_LOCAL_SECRET:-}
       RADIUS_LAB_NAS_IP: ${RADIUS_LAB_NAS_IP:-}
       RADIUS_LAB_SECRET: ${RADIUS_LAB_SECRET:-}
@@ -951,7 +963,7 @@ services:
     environment:
       TZ: UTC
       API_INTERNAL_URL: http://api:3333/api/v1/
-      INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN_WIREGUARD:-${AAA_INTERNAL_TOKEN:-}}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
       ARGOSISP_WG_RED: ${ARGOSISP_WG_RED:-10.255.0.0/16}

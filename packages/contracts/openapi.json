@@ -84340,7 +84340,7 @@
       "get": {
         "operationId": "pasarelaFalsaPagina",
         "summary": "Laboratorio: página de pago de la pasarela falsa",
-        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no). HTML con el botón \"Pagar (simulado)\".",
+        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). HTML con el botón \"Pagar (simulado)\".",
         "tags": [
           "pagos"
         ],
@@ -84383,7 +84383,7 @@
       "post": {
         "operationId": "pasarelaFalsaFormulario",
         "summary": "Laboratorio: botones de la página de la pasarela falsa (pagar o rechazar y volver)",
-        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.",
+        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.",
         "tags": [
           "pagos"
         ],
@@ -84472,7 +84472,7 @@
       "post": {
         "operationId": "pasarelaFalsaPagar",
         "summary": "Laboratorio: simular el pago en la pasarela falsa (envía el webhook firmado)",
-        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).",
+        "description": "Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).",
         "tags": [
           "pagos"
         ],
@@ -132081,7 +132081,7 @@
       "interno": {
         "type": "http",
         "scheme": "bearer",
-        "description": "INTERNAL_TOKEN compartido con los servicios aaa y coa"
+        "description": "Token propio de cada servicio (INTERNAL_TOKEN_AAA, _COA, _WIREGUARD), que abre solo sus rutas, o INTERNAL_TOKEN (consola; para los servicios vale hasta la próxima versión)"
       },
       "portal": {
         "type": "apiKey",
@@ -190816,6 +190816,7 @@
           "sha256",
           "verificado",
           "ubicacion",
+          "ubicacion_motivo",
           "version_argosisp",
           "ultima_migracion",
           "filas_total",
@@ -190947,7 +190948,18 @@
               "local_y_remoto",
               "solo_local"
             ],
-            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia remota falló (se reintenta en la siguiente corrida)"
+            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` no está en el remoto (ver `ubicacion_motivo`)"
+          },
+          "ubicacion_motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sin_cifrar",
+              "copia_pendiente"
+            ],
+            "description": "Solo con `solo_local`: `sin_cifrar` no se sube porque falta la clave age (al remoto solo sale lo cifrado; se configura con `argosisp clave-respaldos`); `copia_pendiente` la copia falló y se reintenta en la siguiente corrida"
           },
           "version_argosisp": {
             "type": [
@@ -197180,6 +197192,7 @@
           "error",
           "cifrado",
           "remoto",
+          "remoto_sin_cifrar",
           "retencion_dias",
           "hora_diaria",
           "en_curso"
@@ -197205,7 +197218,7 @@
               "boolean",
               "null"
             ],
-            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan"
+            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar, no se descargan y no se copian al remoto"
           },
           "remoto": {
             "type": [
@@ -197213,6 +197226,13 @@
               "null"
             ],
             "description": "Hay destino remoto (rclone)"
+          },
+          "remoto_sin_cifrar": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay destino remoto y no hay clave age: ningún respaldo se copia fuera del servidor hasta configurarla"
           },
           "retencion_dias": {
             "type": [

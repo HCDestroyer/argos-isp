@@ -16,7 +16,21 @@
 	storage_clean_interval {$PROXY_LIMPIEZA_ALMACEN:24h}
 }
 
+# Cabeceras de seguridad de la API y el panel (auditoría de seguridad 2026-12, INF-2; igual que el
+# Caddyfile de producción). Los dos sitios son HTTPS (certificado interno de Caddy): HSTS de un año, sin
+# preload ni includeSubDomains (pedido de A4). `?`: no pisa la cabecera que mande la aplicación.
+(cabeceras_seguridad) {
+	header {
+		?Strict-Transport-Security "max-age={$ARGOSISP_HSTS_MAX_AGE:31536000}"
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options {args[0]}
+		?Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
 {$PROXY_DOMINIO_API:api.localhost} {
+	import cabeceras_seguridad DENY
 	# Webhook de la pasarela (A3, a3.md): la firma HMAC va sobre el cuerpo CRUDO. Aquí el cuerpo
 	# pasa byte a byte: sin `encode` (solo comprime respuestas, pero se deja fuera por claridad), sin
 	# `request_body` que lo cambie, sin reescribir Content-Type ni Content-Encoding, y sin buffer
@@ -39,6 +53,7 @@
 }
 
 {$PROXY_DOMINIO_PANEL:panel.localhost} {
+	import cabeceras_seguridad SAMEORIGIN
 	encode zstd gzip
 	reverse_proxy web:3000
 }
