@@ -30,7 +30,7 @@ suspendidos, que solo ven el walled garden). Atacantes considerados:
 | PORTAL-2 | Media | `GET /portal/destino-corte` entrega el código de corte a una IP identificada solo por asignación (sin PPPoE), y con ese código «Ver mi cuenta» abre la sesión que por IP se negaba | Corregido (2.ª ronda) |
 | PORTAL-3 | Baja | Las plantillas de documentos podían sacar datos sin escapar cambiando los delimitadores de Mustache (`{{=<% %>=}}<%& x %>`) | Corregido (mejorado) |
 | PORTAL-4 | Alta (diseño) | Contraseña por defecto común a todos los clientes de una empresa + documento = entrar como otro cliente que no la cambió, y fijarle una contraseña | Corregido (2.ª ronda) |
-| PORTAL-5 | Baja | La CSP del portal calcula el hash de **todos** los scripts en línea del HTML, así que no protege contra una inyección de HTML | Pendiente (recomendación) |
+| PORTAL-5 | Baja | La CSP del portal calcula el hash de **todos** los scripts en línea del HTML, así que no protege contra una inyección de HTML | Corregido (3.ª ronda) |
 | PORTAL-6 | Baja | `POST /portal/codigo` por identificador: el tiempo de respuesta (y un 503 si el canal falla) dice si el NIT o usuario PPPoE existe | Pendiente (recomendación) |
 | PORTAL-7 | Baja | `POST /portal/anuncios/:id/eventos` acepta cualquier `visitante`: con 30 peticiones por minuto por IP se inflan vistas y clics | Aceptado |
 | PORTAL-8 | Baja | Si `PORTAL_PROXIES_CONFIABLES` se solapa con la red de los clientes, un cliente escribe su `X-Forwarded-For` y suplanta otra IP | Pendiente (recomendación, A6) |
@@ -194,7 +194,7 @@ la acertada no suma fallos; límite de códigos; la sesión de `/corte` no fija 
 `acceso_contrasena.spec.ts` actualizado. Portal: `tests/nuxt/contrasena.test.ts` y `tests/e2e/acceso.spec.ts`
 (paso del código y caso sin canal, 390 y 1280 px, claro y oscuro, axe).
 
-### PORTAL-5 · Baja · Pendiente (recomendación)
+### PORTAL-5 · Baja · Corregido (3.ª ronda)
 
 `apps/portal/server/utils/cabecerasSeguridad.ts` (`cspDeHtml`) calcula el hash de cada `<script>` en línea
 del HTML ya renderizado, venga de Nuxt o no. Hoy no hay inyección posible (Vue escapa todo y no hay
@@ -203,6 +203,23 @@ una segunda barrera. `docs/seguridad/portal.md` dice «el hash de cada script en
 Recomendación: hashear solo los scripts que emite Nuxt (estado, modo de color, importmap), reconocidos por
 sus atributos o su contenido fijo, o pasar a `nonce`; necesita una prueba en navegador de las cuatro
 páginas, por eso no va en esta tanda.
+
+**Arreglo (3.ª ronda, rama `agente/a5-seguridad-3`).** `nonce` por petición (128 bits de `randomBytes`). El
+plugin `server/plugins/seguridad.ts` lo pone en el hook `render:html` solo en las partes que arma Nuxt
+(`head`: modo de color e importmap; `bodyAppend`: `window.__NUXT__.config` y el payload) con
+`marcarScriptsDeNuxt`, y `render:response` manda `script-src 'self' 'nonce-…'`. Lo que renderizan los
+componentes (`body`, con `#teleports`) y los teleports a `body` (`bodyPrepend`) nunca reciben el nonce: un
+`<script>` inyectado ahí no corre. `cspDeHtml` y los hashes desaparecen. Nuxt reconoce ese nonce en el
+`head` (`extractCspNonce`) y lo reutiliza en sus scripts de streaming. `docs/seguridad/portal.md` corregido.
+
+**Prueba.** `apps/portal/tests/nuxt/seguridad.test.ts` (PORTAL-5: un `<script>` ajeno en el cuerpo o en un
+teleport no recibe el nonce y la CSP no tiene ni su hash ni `unsafe-inline`; con el código anterior ese
+script entraba por su hash), `tests/servidor/portal.test.ts` (servidor de producción: cada script de
+`/corte`, `/entrar`, `/cuenta` y `/contacto` lleva el nonce de la cabecera y cambia en cada petición) y
+`tests/e2e/csp.spec.ts` (`pnpm test:e2e:csp`, servidor de producción en Chromium: entrada, código, corte y
+cuenta, 390 y 1280 px, claro y oscuro, sin evento `securitypolicyviolation` ni mensaje de CSP en consola, la
+página hidrata y el modo de color se aplica). Sin el nonce en `head` la prueba de navegador falla (el
+importmap queda bloqueado y la página no hidrata).
 
 ### PORTAL-6 · Baja · Pendiente (recomendación)
 

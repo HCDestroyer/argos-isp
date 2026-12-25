@@ -14,6 +14,8 @@ const BASE_URL = process.env.PW_BASE_URL ?? `http://127.0.0.1:${PUERTO}`
 export default defineConfig({
     testDir: './tests/e2e',
     testMatch: '**/*.spec.ts',
+    // La CSP solo existe en producción: `playwright.csp.config.ts`.
+    testIgnore: '**/csp.spec.ts',
     fullyParallel: false,
     workers: 1,
     retries: process.env.CI ? 1 : 0,

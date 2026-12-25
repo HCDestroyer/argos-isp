@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CABECERAS_BASE, cspDeHtml, hashScript, politicaCsp, scriptsEnLinea } from '~~/server/utils/cabecerasSeguridad'
+import { CABECERAS_BASE, crearNonce, cspConNonce, marcarScriptsDeNuxt, politicaCsp, scriptsEnLinea, type PartesHtml } from '~~/server/utils/cabecerasSeguridad'
 import { destinoReenvio, origenPermitido } from '~~/server/utils/reenvioApi'
 
 const API = 'http://api:3333'
@@ -55,21 +55,64 @@ describe('cabeceras de seguridad', () => {
         const html = [
             '<script type="importmap">{"imports":{}}</script>',
             '<script type="module" src="/_nuxt/a.js" crossorigin></script>',
-            '<script>window.__NUXT__={}</script>',
+            '<script nonce="abc=">window.__NUXT__={}</script>',
             '<script type="application/json" id="__NUXT_DATA__">[1]</script>',
             '<script type="text/javascript">uno()</script>',
         ].join('')
-        expect(scriptsEnLinea(html)).toEqual(['{"imports":{}}', 'window.__NUXT__={}', 'uno()'])
+        expect(scriptsEnLinea(html)).toEqual([
+            { nonce: null, contenido: '{"imports":{}}' },
+            { nonce: 'abc=', contenido: 'window.__NUXT__={}' },
+            { nonce: null, contenido: 'uno()' },
+        ])
     })
 
-    it('CSP: solo el mismo origen, hashes en vez de unsafe-inline, sin iframes', () => {
-        const csp = cspDeHtml('<script>window.__NUXT__={}</script>')
-        expect(csp).toContain(`script-src 'self' ${hashScript('window.__NUXT__={}')}`)
+    it('CSP: solo el mismo origen, el nonce en vez de unsafe-inline, sin iframes', () => {
+        const csp = cspConNonce('abc=')
+        expect(csp).toContain('script-src \'self\' \'nonce-abc=\';')
         expect(csp).toContain('frame-ancestors \'none\'')
         expect(csp).toContain('connect-src \'self\'')
         expect(csp).toContain('object-src \'none\'')
         expect(csp).not.toMatch(/script-src[^;]*unsafe-(inline|eval)/)
+        expect(csp).not.toMatch(/script-src[^;]*sha256-/)
         expect(csp).not.toMatch(/https?:\/\//)
         expect(politicaCsp(['a', 'a'])).toContain('script-src \'self\' a;')
+    })
+
+    it('nonce: 128 bits en base64, distinto en cada petición', () => {
+        const uno = crearNonce()
+        expect(uno).toMatch(/^[\w+/]{22}==$/)
+        expect(crearNonce()).not.toBe(uno)
+    })
+
+    // PORTAL-5: antes `cspDeHtml` hasheaba todo script en línea del HTML, también uno inyectado.
+    it('PORTAL-5: un <script> ajeno en el HTML (componentes o teleports) no recibe el nonce', () => {
+        const ajeno = '<script>fetch("/robar?"+document.cookie)</script>'
+        const partes: PartesHtml = {
+            head: ['<script type="importmap">{"imports":{"#entry":"/_nuxt/a.js"}}</script><script type="module" src="/_nuxt/a.js" crossorigin></script>', '<script>"use strict";/* modo de color */</script>'],
+            bodyPrepend: [`<div class="teleport">${ajeno}</div>`],
+            body: [`<div id="__nuxt"><p>Hola ${ajeno}</p></div>`, `<div id="teleports">${ajeno}</div>`],
+            bodyAppend: ['<script type="application/json" id="__NUXT_DATA__">[1]</script><script>window.__NUXT__={};window.__NUXT__.config={}</script>'],
+        }
+        marcarScriptsDeNuxt(partes, 'abc=')
+        const html = [...partes.head, ...partes.bodyPrepend, ...partes.body, ...partes.bodyAppend].join('')
+        const scripts = scriptsEnLinea(html)
+        const deNuxt = scripts.filter(s => s.nonce === 'abc=').map(s => s.contenido)
+        const sinNonce = scripts.filter(s => s.nonce === null).map(s => s.contenido)
+        expect(deNuxt).toEqual([
+            '{"imports":{"#entry":"/_nuxt/a.js"}}',
+            '"use strict";/* modo de color */',
+            'window.__NUXT__={};window.__NUXT__.config={}',
+        ])
+        expect(sinNonce).toEqual(Array(3).fill('fetch("/robar?"+document.cookie)'))
+        // La CSP no tiene nada que permita el ajeno: ni unsafe-inline ni su hash.
+        const csp = cspConNonce('abc=')
+        expect(csp).not.toContain('sha256-')
+        expect(csp.split('; ').find(d => d.startsWith('script-src'))).toBe('script-src \'self\' \'nonce-abc=\'')
+    })
+
+    it('PORTAL-5: un script que ya trae nonce no se marca dos veces', () => {
+        const partes: PartesHtml = { head: ['<script nonce="otro">x()</script>'], bodyPrepend: [], body: [], bodyAppend: [] }
+        marcarScriptsDeNuxt(partes, 'abc=')
+        expect(partes.head[0]).toBe('<script nonce="otro">x()</script>')
     })
 })
