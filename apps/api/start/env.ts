@@ -160,6 +160,13 @@ export default await Env.create(new URL('../', import.meta.url), {
     */
     INTERNAL_TOKEN: Env.schema.string(),
     /**
+     * Token propio de cada servicio para `/internal/*` (INF-11): cada uno abre solo sus rutas
+     * (`#middleware/interno_middleware`). Vacíos = el servicio aún usa INTERNAL_TOKEN.
+     */
+    INTERNAL_TOKEN_AAA: Env.schema.string.optional(),
+    INTERNAL_TOKEN_COA: Env.schema.string.optional(),
+    INTERNAL_TOKEN_WIREGUARD: Env.schema.string.optional(),
+    /**
      * 32 bytes en base64: cifra pass_ppp, secretos de routers y de integraciones (formato v1, la
      * comparten aaa y coa). Obligatoria: sin ella la API no arranca (`#shared/clave_aaa_ppp`).
      */

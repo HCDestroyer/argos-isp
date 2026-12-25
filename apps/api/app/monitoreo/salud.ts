@@ -487,7 +487,43 @@ function estadoRespaldo(fecha: Date, archivo: string, tamano: number) {
     }
 }
 
+/**
+ * INF-7 (auditoría de seguridad 2026-12): hay destino remoto y no hay clave age, así que `respaldar.sh`
+ * no copia nada fuera del servidor. Lo dice el último respaldo `listo` que sincronizó el cron
+ * (`ubicacion_motivo = sin_cifrar`) o, si la API tiene las variables del servicio backup, ellas mismas.
+ */
+export async function respaldoRemotoSinCifrar(): Promise<boolean> {
+    if (process.env.BACKUP_RCLONE_DESTINO?.trim() && !process.env.BACKUP_AGE_RECIPIENTS?.trim()) return true
+    const fila = (await db
+        .from('core.respaldos')
+        .where('estado', 'listo')
+        .whereNotNull('fecha')
+        .orderBy('fecha', 'desc')
+        .select('ubicacion_motivo')
+        .first()
+        .catch(() => null)) as { ubicacion_motivo: string | null } | null
+    return fila?.ubicacion_motivo === 'sin_cifrar'
+}
+
+export const AVISO_REMOTO_SIN_CIFRAR =
+    'Sin clave de cifrado (age): los respaldos no se copian al almacenamiento remoto y quedan solo en este ' +
+    'servidor. Configúrala con «argosisp clave-respaldos generar» y guarda la clave privada fuera del servidor'
+
 async function chequeoRespaldos(): Promise<Componente> {
+    const componente = await chequeoRespaldosLocal()
+    if (!(await conTimeout(respaldoRemotoSinCifrar()).catch(() => false))) return componente
+    return {
+        ...componente,
+        estado:
+            componente.estado === 'ok' || componente.estado === 'desconocido'
+                ? 'degradado'
+                : componente.estado,
+        detalle: `${componente.detalle}. ${AVISO_REMOTO_SIN_CIFRAR}`,
+        metricas: { ...componente.metricas, remoto: 'sin_cifrar' },
+    }
+}
+
+async function chequeoRespaldosLocal(): Promise<Componente> {
     return chequear(
         { id: 'respaldos', grupo: 'procesos', nombre: 'Respaldos de la base' },
         async () => {

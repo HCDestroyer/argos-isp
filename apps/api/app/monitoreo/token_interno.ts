@@ -47,3 +47,33 @@ export function avisarTokenInternoDebil(
     }
     return motivo
 }
+
+/** Variables del token propio de cada servicio de `/internal/*` (INF-11; `#middleware/interno_middleware`). */
+export const TOKENS_POR_SERVICIO = {
+    aaa: 'INTERNAL_TOKEN_AAA',
+    coa: 'INTERNAL_TOKEN_COA',
+    wireguard: 'INTERNAL_TOKEN_WIREGUARD',
+} as const
+
+/**
+ * Servicios sin token propio (o con uno débil o igual al compartido): siguen con `INTERNAL_TOKEN`, que
+ * deja de valer para ellos en la próxima versión. Aviso al arrancar; nunca incluye valores.
+ */
+export function avisarTokensPorServicio(entorno: NodeJS.ProcessEnv = process.env): string[] {
+    const compartido = (entorno.INTERNAL_TOKEN ?? '').trim()
+    const faltan = Object.entries(TOKENS_POR_SERVICIO)
+        .filter(([, variable]) => {
+            const valor = (entorno[variable] ?? '').trim()
+            return debilidadTokenInterno(valor) !== null || valor === compartido
+        })
+        .map(([servicio]) => servicio)
+    if (faltan.length > 0) {
+        logger.warn(
+            { servicios: faltan },
+            `${faltan.join(', ')} usan el token interno compartido (INTERNAL_TOKEN): cada servicio debe tener el ` +
+                'suyo (INTERNAL_TOKEN_AAA, _COA, _WIREGUARD). `argosisp actualizar` los genera; el compartido deja ' +
+                'de valer para ellos en la próxima versión',
+        )
+    }
+    return faltan
+}

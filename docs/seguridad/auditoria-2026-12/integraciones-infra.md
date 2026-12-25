@@ -27,16 +27,16 @@ Se descartó lo que no se puede trazar desde una entrada real.
 | INF-4 | Baja | Las URLs de integraciones aceptan `https://127.0.0.1`, `https://[::1]`, `localhost` y `169.254.x.x` (SSRF al propio servidor y a los metadatos de la nube) | Mejorado |
 | INF-5 | Baja | Si el cuerpo no trae `id`, el id de deduplicación del webhook queda fuera de la firma (Iris y Horus) | Pendiente (contrato) |
 | INF-6 | Baja | Una llamada firmada de Nodo se puede repetir dentro de la ventana de 5 min | Pendiente (contrato) |
-| INF-7 | Media | Sin `BACKUP_AGE_RECIPIENTS` y con `BACKUP_RCLONE_DESTINO`, el respaldo sale sin cifrar al almacenamiento remoto | Pendiente (decisión del PM) |
+| INF-7 | Media | Sin `BACKUP_AGE_RECIPIENTS` y con `BACKUP_RCLONE_DESTINO`, el respaldo sale sin cifrar al almacenamiento remoto | Corregido (segunda ronda) |
 | INF-8 | Baja | `/api/v1/internal/*` se puede alcanzar desde internet a través del proxy (lo protege solo `INTERNAL_TOKEN`) | Corregido (con NUC-5 de A1) |
 | INF-9 | Baja | Redis no tiene contraseña dentro de la red de compose | Pendiente (decisión del PM) |
 | INF-10 | Baja | La suma `.sha256` del paquete se baja del mismo origen que el paquete: comprueba la integridad, no la autoría | Aceptado (recomendación) |
-| INF-11 | Baja | `aaa`, `coa` y el agente WireGuard usan el mismo token interno | Pendiente (diseño) |
+| INF-11 | Baja | `aaa`, `coa` y el agente WireGuard usan el mismo token interno | Corregido (segunda ronda; el compartido vale hasta la próxima versión) |
 | INF-12 | Media | `GET /red/eventos` devuelve también las filas `smartolt` y `genieacs` de `audit.red` de todas las empresas | Corregido en parte por A2 (RADIUS-5); queda un resto |
 | INF-13 | Alta (de A2) | `aaa` responde en `/aaa/*` sin credencial: quien llegue al puerto 3100 recibe la contraseña PPPoE en claro | Corregido junto con A2 (infra de `AAA_REST_TOKEN`) |
 | INF-14 | Baja (PORTAL-8 de A5) | Si `PORTAL_PROXIES_CONFIABLES` se solapa con una red de clientes, un cliente puede suplantar otra IP con `X-Forwarded-For` | Mejorado (aviso en la salud) |
 | INF-15 | Baja | Con Docker anterior a 28, un equipo de la LAN que agregue una ruta a la subred de compose llega a `aaa:3100` y `redis:6379` sin pasar por un puerto publicado | Pendiente (recomendación) |
-| INF-16 | Baja | Seis tablas de `inventario` con trigger contra UPDATE y DELETE conservan el GRANT de UPDATE a la aplicación | Pendiente (dueño de `inventario`) |
+| INF-16 | Baja | Seis tablas de `inventario` con trigger contra UPDATE y DELETE conservan el GRANT de UPDATE a la aplicación | Corregido (segunda ronda) |
 | INF-17 | Baja (NUC-5 de A1) | `INTERNAL_TOKEN` vacío, de ejemplo o corto pasa sin aviso, y `argosisp actualizar` no lo corrige | Mejorado |
 | INF-18 | Media (DINERO-5/6 de A3) | ¿Puede la API desactivar los triggers de inmutabilidad o truncar particiones de `audit`? | Verificado: no puede; queda vigilado en CI |
 
@@ -91,9 +91,18 @@ La firma v1 cubre `timestamp.cuerpo` y no `X-Webhook-Id`. Iris usa la cabecera c
 
 `firma_entrante.ts` verifica la firma y la ventana de ±5 min, pero no lleva un nonce. Repetir una llamada exige además el token de sesión de Nodo y la `Idempotency-Key` de la ruta, que devuelve la misma respuesta. **Recomendación:** en el contrato `nodo-iptv.md`, firmar con un `X-Webhook-Id` y guardarlo 10 min en Redis.
 
-### INF-7 · Respaldo remoto sin cifrar (media, pendiente: decisión del PM)
+### INF-7 · Respaldo remoto sin cifrar (media, corregido en la segunda ronda)
 
-`infra/backups/respaldar.sh`: `BACKUP_AGE_RECIPIENTS` vacío significa sin cifrar (`instalar.sh` lo deja vacío). Si además se configura `BACKUP_RCLONE_DESTINO`, `copiar_remoto` sube el `.dump` en claro (clientes, NIT, teléfonos, facturas) a S3 u otro remoto. Las contraseñas PPPoE no se leen sin la `AAA_PPP_KEY`, pero los datos personales sí. La descarga desde el panel ya exige cifrado. **Recomendación:** que `respaldar.sh` no copie al remoto sin destinatarios `age`, salvo con `BACKUP_REMOTO_SIN_CIFRAR=1`, y que el panel muestre un aviso. No se implementó porque las instalaciones que hoy copian sin cifrar dejarían de copiar.
+- **Ruta de ataque:** quien lee el almacenamiento remoto (una credencial de S3 filtrada, un bucket mal compartido) se llevaba el `.dump` en claro: clientes, NIT, teléfonos y facturas. Las contraseñas PPPoE no, porque van cifradas con `AAA_PPP_KEY`.
+- **Arreglo (decisión del PM: el remoto exige cifrado, sin interruptor para subir en claro):**
+    - `respaldar.sh`: con `BACKUP_RCLONE_DESTINO` y sin `BACKUP_AGE_RECIPIENTS` no corre `rclone` (ni la copia ni la retención remota, para no borrar las copias que ya hay allá mientras no llegan nuevas). El respaldo local queda completo y el trabajo termina `listo` con el aviso «Sin clave de cifrado (age): el respaldo no se copió…». Con clave, `copiar_remoto` solo sube el `.dump.age`, el `.tar.gz.age`, sus sumas, los conteos y el `.meta`; un respaldo viejo sin cifrar nunca se sube aunque después haya clave.
+    - `agente.mjs`: cada respaldo `solo_local` trae `ubicacion_motivo` (`sin_cifrar` o `copia_pendiente`) y `/salud` trae `remoto_sin_cifrar`.
+    - API: columna `core.respaldos.ubicacion_motivo` (migración `1798191665831`), en `GET /respaldos` y en el OpenAPI; `servicio.remoto_sin_cifrar`; el componente `respaldos` de `GET /sistema/salud` queda `degradado` con el aviso y `metricas.remoto: sin_cifrar`.
+    - `argosisp clave-respaldos estado|generar|cargar`: `generar` crea el par con `age-keygen` (el del servidor o el de la imagen de backup), muestra la privada **una vez** en la terminal (nunca en el registro ni en un archivo), pide escribir `GUARDADA` y solo entonces agrega la pública a `BACKUP_AGE_RECIPIENTS` y recrea `backup`. `cargar age1…` agrega una pública hecha en otra máquina y rechaza una privada. `levantar`, `actualizar` y `estado` avisan si hay remoto sin clave.
+    - `instalar.sh`: `--clave-respaldos age1…` (o `ARGOSISP_BACKUP_AGE_RECIPIENTS`); sin ella, al final pregunta si genera la clave ahora (no con `--si` ni sin terminal) y la nota final lo explica.
+- **Instalación existente con remoto y sin clave:** al actualizar deja de subir en claro y avisa en la salud, en el respaldo, en `argosisp estado`, `levantar` y `actualizar`. Los respaldos locales no se tocan y la retención local sigue igual. Las copias en claro que ya están en el remoto quedan allá hasta que la retención las borre (cuando vuelva a haber clave) o el operador las borre a mano; está en `docs/runbooks/respaldos.md`.
+- **Visible para el usuario:** el panel ya muestra «Solo local» y el aviso del trabajo; la salud pasa a «degradado» con el texto «Sin clave de cifrado (age): los respaldos no se copian al almacenamiento remoto…». Mostrar `ubicacion_motivo` en la fila del respaldo es de A4 (abajo).
+- **Pruebas:** `infra/backups/agente.test.mjs` (3 nuevas: sin clave no corre rclone y el respaldo queda `solo_local`/`sin_cifrar` con aviso; con clave el viejo en claro no sube y nada en claro sale; copia fallida = `copia_pendiente`; salud del agente), `tests/operacion/respaldos.spec.ts` (INF-7: lista, servicio y salud) e `infra/produccion/clave_respaldos.test.mjs` (9). Sin el arreglo fallan las nuevas.
 
 ### INF-8 · Endpoints internos alcanzables desde internet (baja, corregido)
 
@@ -129,9 +138,14 @@ El punto 3 encontró INF-16.
 
 **Lo que queda del pedido (recomendación):** los respaldos (`pg_dump`) usan el superusuario, y `restaurar.sh` restaura con el dueño. Está bien así, pero conviene documentar en `docs/runbooks/respaldos.md` que nunca se restaure con `DB_APP_USER`.
 
-### INF-16 · UPDATE concedido en tablas append-only de inventario (baja, pendiente)
+### INF-16 · UPDATE concedido en tablas append-only de inventario (baja, corregido en la segunda ronda)
 
-`inventario.alertas_tecnico`, `avisos_recuperacion`, `cambios_equipo`, `contactos_recuperacion`, `intentos_recuperacion` y `unidades_historial` tienen un trigger `BEFORE DELETE OR UPDATE` → `rechazar_modificacion`, así que hoy nadie las puede modificar. Pero el `ALTER DEFAULT PRIVILEGES` de `inventario` le deja UPDATE a `argosisp_app`. Como la aplicación no es dueña, no puede quitar el trigger, así que no es explotable; es una capa menos. **Arreglo (dueño de `inventario`):** una migración con `REVOKE UPDATE ON … FROM argosisp_app`, y quitar esas tablas de `PENDIENTES_INF16` en `tests/operacion/roles_base_datos.spec.ts`.
+`inventario.alertas_tecnico`, `avisos_recuperacion`, `cambios_equipo`, `contactos_recuperacion`, `intentos_recuperacion` y `unidades_historial` tienen un trigger `BEFORE DELETE OR UPDATE` → `rechazar_modificacion`, pero el `ALTER DEFAULT PRIVILEGES` de `inventario` le dejaba UPDATE a `argosisp_app`. No era explotable (la aplicación no es dueña y no puede quitar el trigger); era una capa menos.
+
+- **Arreglo:** migración `1798191671384_revocar_update_inventario_append_only` (`REVOKE UPDATE … FROM argosisp_app`, sin hacer nada si el rol no existe) y `PENDIENTES_INF16` fuera de `tests/operacion/roles_base_datos.spec.ts`: ya no hay excepciones.
+- **Antes se comprobó** que ningún camino de la API las actualiza: solo hacen INSERT (los `ON CONFLICT … DO NOTHING` de `alertas_tecnico` y `avisos_recuperacion` no piden UPDATE) y SELECT sin `FOR UPDATE` ni `FOR SHARE`, que sí lo pedirían. Las 69 pruebas de `tests/inventario` pasan; como el trigger rechaza cualquier UPDATE para todos los roles, un camino que actualizara ya fallaría ahí.
+- **Prueba:** con la migración sin el `REVOKE`, `roles_base_datos.spec.ts` falla con las seis tablas; con ella pasa.
+- **Queda (recomendación al dueño de `inventario`):** el `ALTER DEFAULT PRIVILEGES IN SCHEMA inventario` sigue dando UPDATE a cada tabla nueva. Una tabla de solo agregar nueva necesita su `REVOKE UPDATE` en la misma migración; la prueba lo detecta.
 
 ### INF-9 · Redis sin contraseña (baja, pendiente)
 
@@ -141,9 +155,18 @@ Redis no se publica en el host (bien), pero dentro de la red de compose cualquie
 
 `instalar.sh` verifica `sha256sum -c` con una suma que baja del mismo release de GitHub, así que detecta corrupción pero no un release alterado. El `.env` queda en 600 (`instalar.sh` y `fijar_env` en `argosisp`), y `curl | sudo bash` se ejecuta desde stdin, con los hijos sin stdin. **Recomendación:** firmar el paquete con `cosign` o `minisign` en `imagenes.yml` y verificar la firma con una clave pública fija en `instalar.sh`.
 
-### INF-11 · Token interno compartido (baja, pendiente)
+### INF-11 · Token interno compartido (baja, corregido en la segunda ronda)
 
-`aaa`, `coa` y `wireguard-agente` usan el mismo `AAA_INTERNAL_TOKEN`, así que comprometer cualquiera de los tres da acceso a todo `/internal`. **Recomendación:** un token por servicio, cada uno limitado a sus rutas.
+`aaa`, `coa` y `wireguard-agente` usaban el mismo `AAA_INTERNAL_TOKEN`, así que comprometer cualquiera de los tres daba acceso a todo `/internal` (las contraseñas PPPoE de `/internal/aaa/*`, los peers de WireGuard y la gestión de nodos portal).
+
+- **Arreglo:**
+    - `app/middleware/interno_middleware.ts`: `INTERNAL_TOKEN_AAA`, `INTERNAL_TOKEN_COA` e `INTERNAL_TOKEN_WIREGUARD` abren solo sus rutas (por patrón y método de la ruta): `aaa` → `GET /internal/aaa/servicio` y `POST /internal/aaa/servicios`; `coa` → `GET /internal/aaa/servicio` y `GET /internal/corte/configuracion`; WireGuard → `GET /internal/wireguard/peers` y `POST /internal/wireguard/estado`. En otra ruta, 403. Comparación en tiempo constante. Un token de servicio igual al compartido no cuenta como propio.
+    - **Compatibilidad:** `INTERNAL_TOKEN` (el compartido) sigue abriendo todo hasta la próxima versión. En una ruta de servicio deja un aviso en el log (una vez por ruta y proceso), y la API avisa al arrancar qué servicios no tienen token propio (`avisarTokensPorServicio`). La consola (`argosisp nodo-portal`, dentro del contenedor de la API) sigue usando el compartido, que ya no llega a los contenedores de `aaa`, `coa` ni del agente cuando tienen el suyo.
+    - Compose (producción y desarrollo): la API recibe los tres; `aaa` y `coa` reciben el suyo en `AAA_INTERNAL_TOKEN` y el agente en `INTERNAL_TOKEN`, con `${INTERNAL_TOKEN_X:-${AAA_INTERNAL_TOKEN}}`: un `.env` sin los nuevos sigue igual que antes. No hubo que tocar el código de `aaa`, `coa` ni del agente.
+    - `instalar.sh` genera los tres; `argosisp levantar` y `actualizar` generan el que falte (`fijar_tokens_servicio`) y nunca reemplazan uno existente.
+- **Instalación existente:** `argosisp actualizar` genera los tres y recrea api, aaa, coa y el agente con ellos a la vez. Un `aaa` o `coa` en otro servidor (regla 14) sigue con el compartido y funciona, con aviso; para pasarlo a su token, poner `INTERNAL_TOKEN_AAA` del central en el `AAA_INTERNAL_TOKEN` de ese servidor.
+- **Próxima versión (pendiente):** que el compartido deje de abrir las rutas de servicio (403) y quede solo para la consola.
+- **Pruebas:** `tests/monitoreo/token_interno_servicios.spec.ts` (5: alcance de cada token, compartido con aviso, 401, igual al compartido, aviso al arrancar) y `infra/produccion/tokens.test.mjs` (2 nuevas: generación y compose). Con el middleware anterior fallan.
 
 ### INF-12 · `audit.red` de equipos visible entre empresas (media, pendiente para A2)
 
@@ -197,7 +220,9 @@ Con Docker anterior a 28, un host de la misma LAN (o un router comprometido) que
 - **A3 (`billing/pasarelas`):** nada que corregir; verificado.
 - **A2 (`network/sesiones/eventos_red.ts`, `GET /red/eventos`):** el resto de INF-12 (columna `empresa_id` en `audit.red` para las filas de equipos sin servicio).
 - **A2 (`services/aaa`, `services/coa`):** INF-9 (contraseña de Redis) e INF-15 (red de Docker aparte).
-- **Dueño de `inventario`:** INF-16 (migración `REVOKE UPDATE`).
+- **Dueño de `inventario`:** INF-16 quedó corregido; una tabla de solo agregar nueva necesita su `REVOKE UPDATE` en la misma migración.
+- **A4 (panel, respaldos):** mostrar `ubicacion_motivo` en la fila del respaldo («Solo local · sin cifrar: falta la clave» o «copia pendiente») y `servicio.remoto_sin_cifrar` como aviso arriba de la lista, con el comando `argosisp clave-respaldos generar`. Los campos ya están en `packages/contracts`.
+- **A2 (`services/aaa`, `services/coa`, `infra/wireguard`):** nada que cambiar en el código por INF-11; en los README conviene decir que `AAA_INTERNAL_TOKEN` es ahora el token propio del servicio (`INTERNAL_TOKEN_AAA`/`_COA` del central).
 - **A5 (portal):** si quiere el aviso de INF-14 también en la pantalla de diagnóstico del corte, puede leer el componente `proxies_confiables` de `GET /sistema/salud`.
 
 ## Pruebas
@@ -213,5 +238,10 @@ Con Docker anterior a 28, un host de la misma LAN (o un router comprometido) que
 | `tests/operacion/roles_base_datos.spec.ts` (4) | Pasa |
 | `node --test infra/produccion/tokens.test.mjs` (4) | Pasa |
 | `services/aaa` (`pnpm test`, con el código de A2 mezclado) | 124 pasan, 1 se omite |
+| Segunda ronda: `node --test infra/backups/agente.test.mjs` (13) | Pasa. Sin el arreglo fallan las 3 de INF-7 |
+| Segunda ronda: `node --test infra/produccion/clave_respaldos.test.mjs infra/produccion/tokens.test.mjs` (15) | Pasa |
+| Segunda ronda: `tests/operacion/respaldos.spec.ts`, `roles_base_datos.spec.ts`, `tests/monitoreo/salud.spec.ts` | Pasa. Sin la migración de INF-16 falla la de roles con las seis tablas |
+| Segunda ronda: `tests/inventario` (69) | Pasa con la migración de INF-16 |
+| Segunda ronda: `tests/monitoreo/token_interno_servicios.spec.ts` (5) y `token_interno.spec.ts` (2) | Pasa |
 | `shellcheck -x` de `instalar.sh` y `argosisp` | Sin advertencias nuevas (las 3 de antes siguen) |
 | Regresión de `tests/integraciones`, `notify`, `operacion`, `monitoreo` y las de Iris y Nodo en `core` | Ver la entrega |

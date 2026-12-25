@@ -132073,7 +132073,7 @@
       "interno": {
         "type": "http",
         "scheme": "bearer",
-        "description": "INTERNAL_TOKEN compartido con los servicios aaa y coa"
+        "description": "Token propio de cada servicio (INTERNAL_TOKEN_AAA, _COA, _WIREGUARD), que abre solo sus rutas, o INTERNAL_TOKEN (consola; para los servicios vale hasta la próxima versión)"
       },
       "portal": {
         "type": "apiKey",
@@ -190800,6 +190800,7 @@
           "sha256",
           "verificado",
           "ubicacion",
+          "ubicacion_motivo",
           "version_argosisp",
           "ultima_migracion",
           "filas_total",
@@ -190931,7 +190932,18 @@
               "local_y_remoto",
               "solo_local"
             ],
-            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia remota falló (se reintenta en la siguiente corrida)"
+            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` no está en el remoto (ver `ubicacion_motivo`)"
+          },
+          "ubicacion_motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sin_cifrar",
+              "copia_pendiente"
+            ],
+            "description": "Solo con `solo_local`: `sin_cifrar` no se sube porque falta la clave age (al remoto solo sale lo cifrado; se configura con `argosisp clave-respaldos`); `copia_pendiente` la copia falló y se reintenta en la siguiente corrida"
           },
           "version_argosisp": {
             "type": [
@@ -197164,6 +197176,7 @@
           "error",
           "cifrado",
           "remoto",
+          "remoto_sin_cifrar",
           "retencion_dias",
           "hora_diaria",
           "en_curso"
@@ -197189,7 +197202,7 @@
               "boolean",
               "null"
             ],
-            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan"
+            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar, no se descargan y no se copian al remoto"
           },
           "remoto": {
             "type": [
@@ -197197,6 +197210,13 @@
               "null"
             ],
             "description": "Hay destino remoto (rclone)"
+          },
+          "remoto_sin_cifrar": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay destino remoto y no hay clave age: ningún respaldo se copia fuera del servidor hasta configurarla"
           },
           "retencion_dias": {
             "type": [

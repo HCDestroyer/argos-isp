@@ -119,6 +119,11 @@ x-api-env: &api-env
   ROUTERS_SERVICIO_DNS_V4: ${ROUTERS_SERVICIO_DNS_V4:-}
   ROUTERS_SERVICIO_DNS_V6: ${ROUTERS_SERVICIO_DNS_V6:-}
   INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:?Falta AAA_INTERNAL_TOKEN en .env}
+  # Token propio de aaa, coa y el agente WireGuard (INF-11; argosisp los genera): cada uno abre solo sus
+  # rutas de /internal. Vacío = ese servicio usa AAA_INTERNAL_TOKEN (vale hasta la próxima versión, con aviso).
+  INTERNAL_TOKEN_AAA: ${INTERNAL_TOKEN_AAA:-}
+  INTERNAL_TOKEN_COA: ${INTERNAL_TOKEN_COA:-}
+  INTERNAL_TOKEN_WIREGUARD: ${INTERNAL_TOKEN_WIREGUARD:-}
   METRICS_TOKEN: ${METRICS_TOKEN:-}
   AAA_PPP_KEY: ${AAA_PPP_KEY:?Falta AAA_PPP_KEY en .env}
   # El portal (detrás del proxy) reenvía /api/v1/portal/**: se confía en el X-Forwarded-For que
@@ -540,7 +545,7 @@ services:
       API_INTERNAL_URL: http://api:3333/api/v1/
       # consultas simultáneas en un lote (POST internal/aaa/servicios); 0 = una GET por usuario
       AAA_API_LOTES: ${AAA_API_LOTES:-1}
-      AAA_INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN}
+      AAA_INTERNAL_TOKEN: ${INTERNAL_TOKEN_AAA:-${AAA_INTERNAL_TOKEN}}
       # Bearer que FreeRADIUS manda a /aaa/* (A2, services/aaa/src/autenticacion.ts); la misma variable en
       # freeradius. Vacío = aaa sin credencial (lo generan instalar.sh y `argosisp actualizar`)
       AAA_REST_TOKEN: ${AAA_REST_TOKEN:-}
@@ -603,7 +608,7 @@ services:
       COA_SUSPENDER_CON_IPV6: ${COA_SUSPENDER_CON_IPV6:-disconnect}
       AAA_REDIS_PREFIJO: ${AAA_REDIS_PREFIJO:-aaa:user:}
       API_INTERNAL_URL: http://api:3333/api/v1/
-      AAA_INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN}
+      AAA_INTERNAL_TOKEN: ${INTERNAL_TOKEN_COA:-${AAA_INTERNAL_TOKEN}}
       COA_API_TIMEOUT_MS: ${COA_API_TIMEOUT_MS:-2000}
       COA_API_REINTENTOS: ${COA_API_REINTENTOS:-3}
       COA_API_ESPERA_MS: ${COA_API_ESPERA_MS:-500}
@@ -705,7 +710,7 @@ services:
     environment:
       TZ: UTC
       API_INTERNAL_URL: http://api:3333/api/v1/
-      INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN_WIREGUARD:-${AAA_INTERNAL_TOKEN}}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
       ARGOSISP_WG_RED: ${ARGOSISP_WG_RED:-10.255.0.0/16}

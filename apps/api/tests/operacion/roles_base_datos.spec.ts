@@ -11,22 +11,6 @@ import db from '@adonisjs/lucid/services/db'
 
 const ROL = 'argosisp_app'
 
-/**
- * Pendientes conocidos (INF-16, para el dueño de `inventario`): tienen trigger contra UPDATE y DELETE,
- * así que hoy nadie puede modificarlas, pero el GRANT por defecto de `inventario` le deja UPDATE a la
- * aplicación. Falta una migración con `REVOKE UPDATE`. Quítalas de aquí cuando esté.
- */
-const PENDIENTES_INF16 = new Set(
-    [
-        'alertas_tecnico',
-        'avisos_recuperacion',
-        'cambios_equipo',
-        'contactos_recuperacion',
-        'intentos_recuperacion',
-        'unidades_historial',
-    ].map((t) => `inventario.${t} UPDATE`),
-)
-
 async function hayRol(): Promise<boolean> {
     return Boolean(await db.from('pg_roles').where('rolname', ROL).first())
 }
@@ -119,10 +103,9 @@ test.group('operacion · roles de la base (inmutabilidad del libro y la auditor�
             ...(r.eventos & 8 && r.borrar ? [`${r.tabla} DELETE`] : []),
             ...(r.eventos & 32 && r.truncar ? [`${r.tabla} TRUNCATE`] : []),
         ])
-        assert.deepEqual(
-            malas.filter((m) => !PENDIENTES_INF16.has(m)),
-            [],
-        )
+        // INF-16 (inventario) quedó corregido con `1798191671384_revocar_update_inventario_append_only`:
+        // ya no hay excepciones
+        assert.deepEqual(malas, [])
     })
 
     test('con el rol de la aplicación no se puede truncar una partición ni desactivar un trigger', async ({

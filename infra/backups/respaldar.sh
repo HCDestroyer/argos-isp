@@ -30,6 +30,10 @@
 #   BACKUP_AGE_RECIPIENTS  claves públicas de age separadas por espacio (vacío = sin cifrar)
 #   BACKUP_RCLONE_DESTINO  destino de rclone (p. ej. s3:argosisp-respaldos/prod); vacío = solo local.
 #                          La configuración del remoto va en RCLONE_CONFIG_* o rclone.conf montado.
+#                          Al remoto solo sale lo cifrado (INF-7, auditoría 2026-12): sin
+#                          BACKUP_AGE_RECIPIENTS el respaldo queda solo local, con aviso, y no se
+#                          sube nada; un respaldo viejo sin cifrar nunca se sube aunque después haya
+#                          clave. La clave se genera o se carga con `argosisp clave-respaldos`.
 #   ARGOSISP_VERSION       versión instalada (la trae la imagen `backup`); va al .meta
 #   AAA_PPP_KEY            solo para calcular la huella del .meta; sin ella la huella queda en null
 #   COMPROBANTES_DIR       carpeta de los comprobantes de depósito (los archivos no están en Postgres).
@@ -245,21 +249,37 @@ find "$DIR" -maxdepth 1 -type f \( -name "$BASE-*.dump*" -o -name "$BASE-*.compr
 
 # Copia remota del juego <clave>.*: si falla, el respaldo queda «solo local» (sin .dump.remoto) y la
 # siguiente corrida la reintenta junto con los demás que estén solo en local.
+# Solo sale lo cifrado (INF-7): el dump y el tar .age con sus sumas, y los conteos y el .meta, que no
+# llevan datos de clientes (nombres de tabla, filas, versión y huella de la clave). Nunca un .dump ni
+# un .tar.gz en claro.
 copiar_remoto() { # clave
-    for f in "$DIR/$1".dump "$DIR/$1".dump.age "$DIR/$1".dump.sha256 "$DIR/$1".dump.age.sha256 \
-        "$DIR/$1".dump.conteos "$DIR/$1".dump.meta "$DIR/$1".comprobantes.*; do
+    for f in "$DIR/$1".dump.age "$DIR/$1".dump.age.sha256 "$DIR/$1".dump.conteos "$DIR/$1".dump.meta \
+        "$DIR/$1".comprobantes.tar.gz.age "$DIR/$1".comprobantes.tar.gz.age.sha256 \
+        "$DIR/$1".comprobantes.conteo; do
         [ -f "$f" ] || continue
         rclone copy "$f" "$REMOTO" || return 1
     done
     printf '%s %s\n' "$(ahora)" "$REMOTO" > "$DIR/$1.dump.remoto"
 }
-if [ -n "$REMOTO" ]; then
+if [ -n "$REMOTO" ] && [ -z "$RECIPIENTES" ]; then
+    # Antes de la auditoría 2026-12 se copiaba en claro: ahora se avisa y no se sube nada. Los respaldos
+    # locales siguen igual y la retención remota no corre (no borra las copias que ya hay allá mientras
+    # no llegan nuevas).
+    log "aviso: hay destino remoto pero no hay clave age (BACKUP_AGE_RECIPIENTS): el respaldo NO se copia a $REMOTO y queda solo en este servidor. Configura la clave con: argosisp clave-respaldos generar"
+    aviso_json='"Sin clave de cifrado (age): el respaldo no se copió al almacenamiento remoto y quedó solo en este servidor. Configúrala con argosisp clave-respaldos generar"'
+elif [ -n "$REMOTO" ]; then
     fase="copia remota"
     log "copiando a $REMOTO"
     fallidas=0
+    sin_cifrar=0
     for f in $(respaldos_en_dir todos); do
         c="${f%%.dump*}"
         [ ! -f "$DIR/$c.dump.remoto" ] || continue
+        # Un respaldo de antes de tener clave nunca sale en claro: queda solo local
+        if [ ! -f "$DIR/$c.dump.age" ]; then
+            sin_cifrar=$((sin_cifrar + 1))
+            continue
+        fi
         if copiar_remoto "$c"; then
             [ "$c" = "$clave" ] || log "copia remota reintentada: $c"
         else
@@ -267,6 +287,8 @@ if [ -n "$REMOTO" ]; then
             log "aviso: la copia remota de $c falló (queda solo local; se reintenta en la siguiente corrida)"
         fi
     done
+    [ "$sin_cifrar" -eq 0 ] ||
+        log "aviso: $sin_cifrar respaldo(s) anteriores sin cifrar quedan solo en este servidor: no se suben en claro"
     if [ "$fallidas" -gt 0 ]; then
         aviso_json='"La copia remota falló: el respaldo quedó solo local y se reintenta en la siguiente corrida"'
     fi

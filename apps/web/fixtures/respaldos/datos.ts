@@ -21,6 +21,7 @@ function respaldo(datos: Partial<Respaldo> & Pick<Respaldo, 'id' | 'origen' | 'e
         sha256: null,
         verificado: null,
         ubicacion: null,
+        ubicacion_motivo: null,
         version_argosisp: null,
         ultima_migracion: null,
         filas_total: null,
@@ -71,7 +72,7 @@ export function respaldosIniciales(): Respaldo[] {
     return [
         listo(7, 'manual', '2026-12-13T15:15:02.000Z', { solicitado_por: ANA }),
         listo(6, 'programado', '2026-12-13T03:14:00.000Z'),
-        listo(5, 'programado', '2026-12-12T03:13:00.000Z', { tamano_bytes: 1.83 * GB, ubicacion: 'solo_local', aviso: 'Copia remota falló; se reintenta sola' }),
+        listo(5, 'programado', '2026-12-12T03:13:00.000Z', { tamano_bytes: 1.83 * GB, ubicacion: 'solo_local', ubicacion_motivo: 'copia_pendiente', aviso: 'Copia remota falló; se reintenta sola' }),
         respaldo({ id: 4, origen: 'programado', estado: 'fallido', solicitado_en: '2026-12-11T03:13:00.000Z', iniciado_en: '2026-12-11T03:13:00.000Z', terminado_en: '2026-12-11T03:13:40.000Z', causa: 'Sin espacio libre en el servidor de respaldos' }),
         listo(3, 'manual', '2026-12-10T22:05:00.000Z', { solicitado_por: LUIS, tamano_bytes: 1.82 * GB }),
         listo(2, 'programado', '2026-12-10T03:13:00.000Z', { tamano_bytes: 1.82 * GB }),
@@ -81,5 +82,5 @@ export function respaldosIniciales(): Respaldo[] {
 
 /** El servicio `backup` respondiendo, con age y copia remota (`servicio` de `GET /respaldos`). */
 export function servicioRespaldosInicial(): Schema<'ServicioRespaldos'> {
-    return { configurado: true, disponible: true, error: null, cifrado: true, remoto: true, retencion_dias: 14, hora_diaria: '21:13', en_curso: false }
+    return { configurado: true, disponible: true, error: null, cifrado: true, remoto: true, remoto_sin_cifrar: false, retencion_dias: 14, hora_diaria: '21:13', en_curso: false }
 }

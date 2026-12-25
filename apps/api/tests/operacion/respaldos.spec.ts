@@ -29,6 +29,7 @@ class AgenteSimulado {
     respaldos: RespaldoAgente[] = []
     trabajos: TrabajoAgente[] = []
     cifrado = true
+    remoto = false
     ocupado = false
     /** BACKUP_HORA que informa el agente; undefined = agente anterior al campo */
     horaUtc: string | null | undefined = '03:13'
@@ -53,6 +54,7 @@ class AgenteSimulado {
         this.respaldos = []
         this.trabajos = []
         this.cifrado = true
+        this.remoto = false
         this.ocupado = false
         this.horaUtc = '03:13'
         this.peticiones = []
@@ -104,7 +106,7 @@ class AgenteSimulado {
             return this.json(res, 200, {
                 version: '1.38.0',
                 cifrado: this.cifrado,
-                remoto: false,
+                remoto: this.remoto,
                 retencion_dias: 14,
                 ...(this.horaUtc === undefined ? {} : { hora_diaria_utc: this.horaUtc }),
                 en_curso: this.ocupado ? 'otro' : null,
@@ -784,6 +786,58 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
             const c = salud.componentes.find((x: { id: string }) => x.id === 'respaldos')!
             assert.equal(c.estado, 'ok')
             assert.equal(c.metricas.archivo, `${clave}.dump.age`)
+        } finally {
+            if (previoDir !== undefined) process.env.BACKUP_DIR = previoDir
+        }
+    })
+
+    test('seguridad INF-7: remoto sin clave age → solo_local con motivo, aviso en el servicio y en la salud', async ({
+        client,
+        assert,
+    }) => {
+        const previoDir = process.env.BACKUP_DIR
+        delete process.env.BACKUP_DIR
+        try {
+            simulado.cifrado = false
+            simulado.remoto = true
+            const marca = new Date(Date.now() - 3600_000)
+            const clave = `argosisp-${marca.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`
+            simulado.archivo(clave, {
+                archivo: `${clave}.dump`,
+                cifrado: false,
+                ubicacion: 'solo_local',
+                ubicacion_motivo: 'sin_cifrar',
+            })
+            const lista = await estado(client.get('/api/v1/respaldos').bearerToken(admin), 200)
+            assert.deepInclude(lista.body().servicio, {
+                cifrado: false,
+                remoto: true,
+                remoto_sin_cifrar: true,
+            })
+            assert.include(lista.body().data[0], {
+                clave,
+                ubicacion: 'solo_local',
+                ubicacion_motivo: 'sin_cifrar',
+                descargable: false,
+            })
+            const salud = await saludSistema()
+            const c = salud.componentes.find((x: { id: string }) => x.id === 'respaldos')!
+            assert.equal(c.estado, 'degradado')
+            assert.match(c.detalle, /Sin clave de cifrado \(age\).*argosisp clave-respaldos generar/)
+            assert.equal(c.metricas.remoto, 'sin_cifrar')
+
+            // con la clave puesta y el respaldo nuevo ya copiado, el aviso se va
+            simulado.cifrado = true
+            const nueva = new Date(Date.now() - 60_000)
+            const clave2 = `argosisp-${nueva.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`
+            simulado.archivo(clave2, { ubicacion: 'local_y_remoto' })
+            const lista2 = await estado(client.get('/api/v1/respaldos').bearerToken(admin), 200)
+            assert.equal(lista2.body().servicio.remoto_sin_cifrar, false)
+            assert.include(lista2.body().data[0], { clave: clave2, ubicacion_motivo: null })
+            const salud2 = await saludSistema()
+            const c2 = salud2.componentes.find((x: { id: string }) => x.id === 'respaldos')!
+            assert.equal(c2.estado, 'ok')
+            assert.notMatch(c2.detalle, /Sin clave/)
         } finally {
             if (previoDir !== undefined) process.env.BACKUP_DIR = previoDir
         }

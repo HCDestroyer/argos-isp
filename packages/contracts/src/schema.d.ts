@@ -32523,10 +32523,15 @@ export interface components {
             /** @description El servicio leyó el dump completo (`pg_restore --list`) antes de darlo por bueno */
             verificado: boolean | null;
             /**
-             * @description `local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia remota falló (se reintenta en la siguiente corrida)
+             * @description `local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` no está en el remoto (ver `ubicacion_motivo`)
              * @enum {string|null}
              */
             ubicacion: "local" | "local_y_remoto" | "solo_local" | null;
+            /**
+             * @description Solo con `solo_local`: `sin_cifrar` no se sube porque falta la clave age (al remoto solo sale lo cifrado; se configura con `argosisp clave-respaldos`); `copia_pendiente` la copia falló y se reintenta en la siguiente corrida
+             * @enum {string|null}
+             */
+            ubicacion_motivo: "sin_cifrar" | "copia_pendiente" | null;
             version_argosisp: string | null;
             ultima_migracion: string | null;
             filas_total: number | null;
@@ -33929,10 +33934,12 @@ export interface components {
             disponible: boolean;
             /** @description Por qué no respondió */
             error: string | null;
-            /** @description Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan */
+            /** @description Hay destinatarios age: sin ellos los respaldos salen sin cifrar, no se descargan y no se copian al remoto */
             cifrado: boolean | null;
             /** @description Hay destino remoto (rclone) */
             remoto: boolean | null;
+            /** @description Hay destino remoto y no hay clave age: ningún respaldo se copia fuera del servidor hasta configurarla */
+            remoto_sin_cifrar: boolean | null;
             retencion_dias: number | null;
             /**
              * @description Hora del respaldo diario, `HH:MM` (24 h) en hora de Guatemala (UTC−6), convertida de BACKUP_HORA (UTC) del servicio backup. null si el servicio no respondió, no la informa o no es válida (sin respaldo automático).

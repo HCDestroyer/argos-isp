@@ -12,6 +12,11 @@
 #   argosisp revertir [--si]              vuelve a la versión anterior a la última actualización y
 #                                         restaura el respaldo que se tomó antes de ella
 #   argosisp respaldar                    respaldo ahora (el mismo del respaldo diario)
+#   argosisp clave-respaldos [estado|generar|cargar <age1…>]
+#                                         clave de cifrado (age) de los respaldos: `generar` crea un par
+#                                         y muestra la privada UNA vez (guárdala fuera del servidor);
+#                                         `cargar` agrega una pública hecha en otra máquina. Sin clave,
+#                                         los respaldos no se copian al remoto ni se descargan del panel
 #   argosisp restaurar [archivo] [--si]   asistente: elige un respaldo (o el que digas), lo verifica,
 #                                         respalda antes la base actual, restaura, migra, comprueba claves
 #                                         y consistencia del libro, y solo entonces abre el sistema
@@ -235,6 +240,146 @@ fijar_token_interno() {
     esac
     fijar_env AAA_INTERNAL_TOKEN "$(head -c 72 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 48)"
     log "token interno de aaa, coa y WireGuard regenerado (AAA_INTERNAL_TOKEN en el .env: faltaba o era débil)"
+}
+
+# ---------------------------------------------------------------------------
+# Clave de cifrado de los respaldos (age; INF-7 de la auditoría de seguridad 2026-12)
+# ---------------------------------------------------------------------------
+# Al almacenamiento remoto (BACKUP_RCLONE_DESTINO) solo sale lo cifrado: sin BACKUP_AGE_RECIPIENTS,
+# respaldar.sh deja el respaldo solo en este servidor y avisa. Aquí solo se guarda la clave PÚBLICA;
+# la privada (la que descifra) se muestra una vez y vive fuera del servidor.
+
+# Clave pública de age: age1 + 58 caracteres bech32 (sin b, i, o ni 1)
+es_clave_age_publica() { [[ "$1" =~ ^age1[02-9ac-hj-np-z]{58}$ ]]; }
+
+# Texto del aviso (vacío si no aplica): hay destino remoto y ninguna clave age
+aviso_respaldo_remoto() {
+    es_nodo_portal && return 0
+    [ -n "$(leer_env BACKUP_RCLONE_DESTINO)" ] || return 0
+    [ -z "$(leer_env BACKUP_AGE_RECIPIENTS)" ] || return 0
+    printf '%s' "AVISO: hay copia remota de respaldos (BACKUP_RCLONE_DESTINO) y no hay clave de cifrado: por seguridad ya no se sube nada y los respaldos quedan solo en este servidor. Configúrala con: argosisp clave-respaldos generar"
+}
+
+# Agrega una clave pública a BACKUP_AGE_RECIPIENTS sin repetirla ni quitar las que ya había (cada una
+# descifra los respaldos nuevos). Sale con 1 si ya estaba.
+agregar_clave_age() {
+    local nueva="$1" r lista=""
+    for r in $(leer_env BACKUP_AGE_RECIPIENTS); do
+        [ "$r" != "$nueva" ] || return 1
+        lista="${lista:+$lista }$r"
+    done
+    fijar_env BACKUP_AGE_RECIPIENTS "${lista:+$lista }$nueva"
+}
+
+# Par nuevo de age en la salida estándar (nunca en un archivo): age-keygen del servidor o, si no
+# está, el de la imagen de backup
+generar_par_age() {
+    if command -v age-keygen > /dev/null; then
+        age-keygen 2> /dev/null
+    else
+        dc run --rm -T --no-deps backup age-keygen 2> /dev/null
+    fi
+}
+
+# El servicio backup lee BACKUP_AGE_RECIPIENTS al arrancar
+aplicar_clave_respaldos() {
+    log "recreando el servicio backup con la clave nueva"
+    dc up -d --no-deps --force-recreate backup >&2 ||
+        log "aviso: no pude recrear el servicio backup; corre argosisp levantar"
+}
+
+# Instrucciones y clave privada, a la terminal (nunca al registro de la operación)
+mostrar_clave_privada() { # privada publica
+    cat << TEXTO
+
+  CLAVE PRIVADA DE LOS RESPALDOS (se muestra UNA sola vez y no se guarda en este servidor):
+
+  $1
+
+  - Cópiala ahora a un lugar FUERA de este servidor: un gestor de contraseñas, una memoria USB en
+    una caja fuerte o un papel guardado. Sin ella NINGÚN respaldo cifrado se puede restaurar.
+  - No la pegues en el .env ni la dejes en este servidor: si alguien se lleva el servidor o el
+    almacenamiento remoto, sin ella no puede leer los respaldos.
+  - Para restaurar: copia la clave a $(dir_config_respaldos)/age.key solo mientras restauras
+    (argosisp restaurar) y bórrala al terminar.
+  - Clave pública (va en el .env): $2
+
+TEXTO
+}
+
+cmd_clave_respaldos() {
+    local sub="${1:-estado}"
+    [ $# -gt 0 ] && shift
+    case "$sub" in -h | --help) uso 0 ;; esac
+    requiere_instalacion
+    requiere_principal
+    local claves remoto
+    claves="$(leer_env BACKUP_AGE_RECIPIENTS)"
+    remoto="$(leer_env BACKUP_RCLONE_DESTINO)"
+    case "$sub" in
+        estado)
+            if [ -n "$claves" ]; then
+                echo "Respaldos cifrados con age para $(wc -w <<< "$claves") clave(s): $claves"
+            else
+                echo "Respaldos SIN cifrar: no hay clave age (argosisp clave-respaldos generar)"
+            fi
+            if [ -z "$remoto" ]; then
+                echo "Copia remota: no configurada (BACKUP_RCLONE_DESTINO)"
+            elif [ -n "$claves" ]; then
+                echo "Copia remota: $remoto"
+            else
+                echo "Copia remota: $remoto (detenida: sin clave no se sube nada)"
+            fi
+            ;;
+        generar)
+            hay_terminal || morir "generar muestra la clave privada una sola vez: córrelo en una terminal (o crea el par en otra máquina con age-keygen y usa: argosisp clave-respaldos cargar age1…)"
+            bloquear
+            local par publica privada
+            par="$(generar_par_age)" || morir "no pude generar la clave (falta age-keygen)"
+            publica="$(sed -n 's/^# public key: //p' <<< "$par")"
+            privada="$(grep -E '^AGE-SECRET-KEY-1[0-9A-Z]+$' <<< "$par" || true)"
+            { es_clave_age_publica "$publica" && [ -n "$privada" ]; } ||
+                morir "age-keygen devolvió algo inesperado: no se cambió nada"
+            mostrar_clave_privada "$privada" "$publica" > /dev/tty
+            unset privada par
+            confirmar "Escribe GUARDADA cuando la tengas fuera del servidor:" GUARDADA ||
+                morir "cancelado: no se cambió nada (esa clave no se usó; genera otra cuando estés listo)"
+            agregar_clave_age "$publica" || true
+            if [ -n "$remoto" ]; then
+                log "clave pública agregada a BACKUP_AGE_RECIPIENTS: los respaldos nuevos salen cifrados y vuelven a copiarse a $remoto"
+            else
+                log "clave pública agregada a BACKUP_AGE_RECIPIENTS: los respaldos nuevos salen cifrados"
+            fi
+            aplicar_clave_respaldos
+            ;;
+        cargar)
+            local nueva="${1:-}"
+            es_clave_age_publica "$nueva" ||
+                morir "uso: argosisp clave-respaldos cargar age1… (la clave PÚBLICA de age-keygen; nunca la privada AGE-SECRET-KEY-…)"
+            bloquear
+            if agregar_clave_age "$nueva"; then
+                log "clave pública agregada a BACKUP_AGE_RECIPIENTS: los respaldos nuevos salen cifrados para ella"
+                aplicar_clave_respaldos
+            else
+                log "esa clave ya estaba en BACKUP_AGE_RECIPIENTS: no cambió nada"
+            fi
+            ;;
+        *) morir "uso: argosisp clave-respaldos [estado|generar|cargar <age1…>]" ;;
+    esac
+}
+
+# Token propio de aaa, coa y el agente WireGuard hacia /api/v1/internal (INF-11 de la auditoría 2026-12):
+# cada uno abre solo sus rutas, así que comprometer uno no abre todo /internal. Se genera el que falta
+# (48 caracteres); nunca se reemplaza uno que ya existe. Con el que falte, el servicio sigue con
+# AAA_INTERNAL_TOKEN (el compose lo usa de respaldo), que deja de valer para ellos en la próxima versión.
+fijar_tokens_servicio() {
+    es_nodo_portal && return 0
+    local variable
+    for variable in INTERNAL_TOKEN_AAA INTERNAL_TOKEN_COA INTERNAL_TOKEN_WIREGUARD; do
+        [ -z "$(leer_env "$variable")" ] || continue
+        fijar_env "$variable" "$(head -c 72 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 48)"
+        log "token propio generado ($variable en el .env)"
+    done
 }
 
 # Almacenamiento de archivos (contratos/almacenamiento.md): local (volumen comprobantes) o s3
@@ -972,6 +1117,9 @@ cmd_estado() {
         avisos_dns
         avisos_portal_ips
         avisos_rate_suspendido
+        local remoto
+        remoto="$(aviso_respaldo_remoto)"
+        [ -z "$remoto" ] || echo "$remoto"
     fi
     local red
     red="$(diagnostico_red "$v" 2> /dev/null || true)"
@@ -995,12 +1143,15 @@ cmd_levantar() {
     fijar_api_portal
     fijar_token_aaa
     fijar_token_interno
+    fijar_tokens_servicio
     if ! es_nodo_portal; then
-        local dns velocidad
+        local dns velocidad remoto
         dns="$(avisos_dns)"
         [ -z "$dns" ] || log "$dns"
         velocidad="$(avisos_rate_suspendido)"
         [ -z "$velocidad" ] || log "$velocidad"
+        remoto="$(aviso_respaldo_remoto)"
+        [ -z "$remoto" ] || log "$remoto"
     fi
     levantar_version "$(version_instalada)" || morir "la versión $(version_instalada) no quedó sana (argosisp logs)"
     log "ArgosIsp $(version_instalada) arriba y sano"
@@ -1056,6 +1207,10 @@ cmd_actualizar() {
     fijar_token_respaldos
     fijar_token_aaa
     fijar_token_interno
+    fijar_tokens_servicio
+    local aviso_remoto
+    aviso_remoto="$(aviso_respaldo_remoto)"
+    [ -z "$aviso_remoto" ] || log "$aviso_remoto"
 
     local instalada tipo respaldo
     instalada="$(version_instalada)"
@@ -1764,6 +1919,7 @@ principal() {
         revertir) cmd_revertir "$@" ;;
         restaurar) cmd_restaurar "$@" ;;
         respaldar) cmd_respaldar ;;
+        clave-respaldos) cmd_clave_respaldos "$@" ;;
         levantar) cmd_levantar ;;
         reparar-red) cmd_reparar_red "$@" ;;
         auto) cmd_auto "$@" ;;

@@ -165,7 +165,7 @@ jobs:
 
       # Auditoría de seguridad 2026-12 (INF-2, INF-8, INF-13, NUC-5)
       - name: Cabeceras de seguridad y /internal del proxy; tokens de argosisp e instalar.sh
-        run: node --test infra/proxy/cabeceras.test.mjs infra/produccion/tokens.test.mjs
+        run: node --test infra/proxy/cabeceras.test.mjs infra/produccion/tokens.test.mjs infra/produccion/clave_respaldos.test.mjs
 
       - name: Build
         run: pnpm build
