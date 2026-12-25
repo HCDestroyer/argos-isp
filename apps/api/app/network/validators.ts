@@ -1,5 +1,6 @@
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
+import { motivoSecretoRadiusInvalido } from '#network/secreto_radius'
 import { conMensajes, MENSAJE_VERSION } from '#shared/mensajes_validacion'
 import {
     cidrV4,
@@ -84,6 +85,24 @@ const credencialRouter = (descripcion: string) =>
         .optional()
         .meta({ description: `${descripcion}. Vacía o null = sin credencial` })
 
+const reglaSecretoRadius = vine.createRule((valor, _opciones, campo) => {
+    if (typeof valor !== 'string') return
+    const motivo = motivoSecretoRadiusInvalido(valor)
+    if (motivo) campo.report(motivo, 'secreto_radius', campo)
+})
+
+/** Secreto RADIUS del NAS: como `credencialRouter`, sin lo que FreeRADIUS expande o rechaza. */
+const secretoRadius = (descripcion: string) =>
+    vine
+        .string()
+        .maxLength(200)
+        .use(reglaSecretoRadius())
+        .nullable()
+        .optional()
+        .meta({
+            description: `${descripcion}. Sin \`\${\`, \`$ENV{\` ni caracteres de control (422 \`secreto_radius\`)`,
+        })
+
 /** Ubicación del router para factibilidad (Iris 0.3.1); null la quita. */
 const coordenadasRouter = () =>
     coordenadasEnRango().nullable().optional().meta({
@@ -165,8 +184,8 @@ const camposRouter = {
         .meta({ description: 'Host o IP de la API REST de RouterOS' }),
     api_usuario: vine.string().trim().maxLength(100).nullable().optional(),
     api_password: credencialRouter('Clave del usuario de la API REST. Se guarda cifrada'),
-    radius_secret: credencialRouter(
-        'Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa',
+    radius_secret: secretoRadius(
+        'Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial',
     ),
     nas_ip: ipv4()
         .nullable()
@@ -223,9 +242,9 @@ export const editarRouterValidator = conMensajes(
                 .nullable()
                 .optional()
                 .meta({ description: 'Clave nueva de la API REST (cifrada). Vacía o null = no cambiar' }),
-            radius_secret: vine.string().maxLength(200).nullable().optional().meta({
-                description: 'Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar',
-            }),
+            radius_secret: secretoRadius(
+                'Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar',
+            ),
             quitar_api_password: vine
                 .boolean()
                 .optional()

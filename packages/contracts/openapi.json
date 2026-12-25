@@ -110285,7 +110285,7 @@
                       "null"
                     ],
                     "maxLength": 200,
-                    "description": "Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial"
+                    "description": "Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`)"
                   },
                   "nas_ip": {
                     "type": [
@@ -110613,7 +110613,7 @@
                       "null"
                     ],
                     "maxLength": 200,
-                    "description": "Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar"
+                    "description": "Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`)"
                   },
                   "quitar_api_password": {
                     "description": "Borra la clave de la API (422 si además llega api_password)",

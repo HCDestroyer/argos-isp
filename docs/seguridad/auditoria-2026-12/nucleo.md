@@ -8,13 +8,13 @@ No hay nada crítico ni explotado. El hallazgo más serio (NUC-1, alta) solo afe
 
 Carpetas `apps/api/app/core`, `app/network`, `app/shared` y `start/` (rutas de `core.ts`, `network.ts`, `operacion_pm.ts` y la cadena de middleware). Modelo de amenazas:
 
-| Actor | Desde dónde | Credencial |
-| --- | --- | --- |
-| Anónimo | Internet (login, recuperación, autologin, registro de routers) | ninguna |
-| Usuario del panel con un rol base o a la medida | navegador, cookie `argos_sesion` + CSRF | sesión |
-| Administrador **acotado** a una o varias empresas (`alcance_global = false`) | panel | sesión |
-| Token de API o de integración (`atk_`, Iris, Horus) | otro servidor | Bearer |
-| Servicio interno (`aaa`, `coa`, agente WireGuard) | red interna | `INTERNAL_TOKEN` |
+| Actor                                                                        | Desde dónde                                                    | Credencial       |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------- |
+| Anónimo                                                                      | Internet (login, recuperación, autologin, registro de routers) | ninguna          |
+| Usuario del panel con un rol base o a la medida                              | navegador, cookie `argos_sesion` + CSRF                        | sesión           |
+| Administrador **acotado** a una o varias empresas (`alcance_global = false`) | panel                                                          | sesión           |
+| Token de API o de integración (`atk_`, Iris, Horus)                          | otro servidor                                                  | Bearer           |
+| Servicio interno (`aaa`, `coa`, agente WireGuard)                            | red interna                                                    | `INTERNAL_TOKEN` |
 
 Qué se revisó, y qué ya estaba bien:
 
@@ -27,14 +27,15 @@ Qué se revisó, y qué ya estaba bien:
 
 ## Hallazgos
 
-| Id | Severidad | Hallazgo | Estado |
-| --- | --- | --- | --- |
-| NUC-1 | Alta | Un admin acotado a una empresa podía editar, desactivar, cambiar el logo o el país de **otra** empresa | Corregido |
-| NUC-2 | Media | Un usuario acotado veía los usuarios (correo y roles) y los tokens de empresas que no son suyas | Corregido |
-| NUC-3 | Media | Cambiar o restablecer la contraseña no revoca los tokens `atk_` del usuario | Pendiente (decisión del PM) |
-| NUC-4 | Baja | Sin cabeceras `nosniff`, `Referrer-Policy` ni `no-store` en las respuestas con credenciales | Mejorado |
-| NUC-5 | Baja | `INTERNAL_TOKEN` acepta cualquier valor en producción (incluso el de ejemplo) | Pendiente (recomendación) |
-| NUC-6 | Baja | El logger no censura `api_password` ni `x-csrf-token` | Pendiente (A6 / dueño de `config/`) |
+| Id    | Severidad | Hallazgo                                                                                                                        | Estado                              |
+| ----- | --------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| NUC-1 | Alta      | Un admin acotado a una empresa podía editar, desactivar, cambiar el logo o el país de **otra** empresa                          | Corregido                           |
+| NUC-2 | Media     | Un usuario acotado veía los usuarios (correo y roles) y los tokens de empresas que no son suyas                                 | Corregido                           |
+| NUC-3 | Media     | Cambiar o restablecer la contraseña no revoca los tokens `atk_` del usuario                                                     | Pendiente (decisión del PM)         |
+| NUC-4 | Baja      | Sin cabeceras `nosniff`, `Referrer-Policy` ni `no-store` en las respuestas con credenciales                                     | Mejorado                            |
+| NUC-5 | Baja      | `INTERNAL_TOKEN` acepta cualquier valor en producción (incluso el de ejemplo)                                                   | Pendiente (recomendación)           |
+| NUC-6 | Baja      | El logger no censura `api_password` ni `x-csrf-token`                                                                           | Pendiente (A6 / dueño de `config/`) |
+| NUC-7 | Media     | Un `radius_secret` con `${`, `$ENV{` o caracteres de control tumba FreeRADIUS en el siguiente reinicio (pedido de A2, RADIUS-4) | Corregido                           |
 
 ### NUC-1 · Empresas de otro alcance (alta, corregido)
 
@@ -94,6 +95,8 @@ Un usuario fuera de su alcance responde 404, igual que uno que no existe. El alc
 
 Se aplica con `safeHeader` antes del handler, así que un handler que pone su propio `Cache-Control` lo reemplaza (logo con `ETag`, reportes, archivos de apariencia). No cambia ningún cuerpo ni ningún estado.
 
+Cubre también el pedido de A3 (DINERO-7): las dos cabeceras salen de un solo middleware global y ya no hace falta ponerlas a mano en cada ruta. Las rutas que ya las ponían pueden quitarlas cuando su dueño lo decida; no estorban.
+
 **Prueba.** Grupo «cabeceras (NUC-4)»: `/me` con Bearer lleva las tres cabeceras; un 401 y una ruta inexistente llevan `nosniff`; el logo conserva su `Cache-Control` aunque la petición traiga credenciales. Además se corrieron sin cambios las pruebas que comprueban `Cache-Control`: sorteos, apariencia, anuncios, marca, FEL y conexión de routers.
 
 `X-Frame-Options` y `Content-Security-Policy` globales no se pusieron a propósito. Las únicas respuestas HTML de la API son la pasarela de prueba y los archivos, y alguna podría verse en un `iframe` del portal. Se recomienda revisarlo con A5.
@@ -121,6 +124,31 @@ Hoy no se encontró ningún `logger.*` que registre esos campos. Las credenciale
 
 `config/` no es carpeta de A1, así que queda para su dueño (A6). Basta con agregar esas rutas a `redact.paths`.
 
+### NUC-7 · Secreto RADIUS que FreeRADIUS expande (media, corregido)
+
+Pedido de A2 (RADIUS-4).
+
+**Ruta de ataque.** Un usuario con `routers.crear` o `routers.editar` (el rol `tecnico`, por ejemplo), o un archivo de importación, guardaba un `radius_secret` como `abc${HOME}`, `x$ENV{PATH}` o con un salto de línea. Al escribir `clients.d`, FreeRADIUS expande esas secuencias y rechaza los caracteres de control. En el siguiente reinicio no arranca y **ningún** router de la instalación autentica. Es una caída general provocada con un solo campo. `aaa` ya lo bloquea al escribir `clients.d`; faltaba cortarlo al guardar.
+
+**Código.** `app/network/validators.ts`: `radius_secret` en `POST /routers` y `PUT /routers/:id` solo limitaba el largo.
+
+**Arreglo.**
+
+- `app/network/secreto_radius.ts` (`motivoSecretoRadiusInvalido`) rechaza `${`, `$ENV{` y los caracteres de control (U+0000–U+001F y U+007F).
+- Se aplica con una regla VineJS en el alta y la edición: 422 con `rule: secreto_radius` y el motivo en `errors[]`.
+- También se aplica en `columnasRouter` (`crear_router.ts`), que usan el alta y la edición. Así cubre la importación y la consola, que no pasan por HTTP.
+- Un `$` o unas llaves sueltas (`pa$$w{rd}`) siguen valiendo.
+- Se regeneró `packages/contracts`: solo cambia la descripción del campo.
+
+**Prueba.** `tests/network/secreto_radius.spec.ts`:
+
+- seis valores malos dan 422 en el alta y en la edición;
+- el secreto guardado y la `version` no cambian;
+- un secreto con `$` y llaves sueltas sí se guarda;
+- `CrearRouter` llamado sin HTTP lanza `ValidacionFallida`.
+
+Sin el arreglo, las dos pruebas fallan.
+
 ## Recomendaciones pendientes
 
 1. **NUC-3.** Que el PM decida si restablecer la contraseña revoca los `atk_` recientes del usuario.
@@ -138,4 +166,6 @@ DB_DATABASE=argosisp_test_a1 PORT=3401 COLAS_PREFIJO=a1 AAA_REDIS_PREFIJO=a1:aaa
 ```
 
 - `tests/core/seguridad_nucleo.spec.ts`: 7 pruebas. Sin los arreglos fallan las de NUC-1, NUC-2 y NUC-4.
+- `tests/network/secreto_radius.spec.ts`: 2 pruebas (NUC-7). Sin el arreglo fallan las dos.
+- Suites completas `tests/core` y `tests/network`: 1259 pasan y 7 se omiten; ninguna falla.
 - Pruebas que ya existían del área tocada (empresas, usuarios, ACL, tokens, sesión del panel, login, recuperación, IPTV y logo): pasan.

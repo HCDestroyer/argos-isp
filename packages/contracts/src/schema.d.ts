@@ -95361,7 +95361,7 @@ export interface operations {
                     api_usuario?: string | null;
                     /** @description Clave del usuario de la API REST. Se guarda cifrada. Vacía o null = sin credencial */
                     api_password?: string | null;
-                    /** @description Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial */
+                    /** @description Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`) */
                     radius_secret?: string | null;
                     /**
                      * Format: ipv4
@@ -95521,7 +95521,7 @@ export interface operations {
                     api_usuario?: string | null;
                     /** @description Clave nueva de la API REST (cifrada). Vacía o null = no cambiar */
                     api_password?: string | null;
-                    /** @description Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar */
+                    /** @description Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar. Sin `${`, `$ENV{` ni caracteres de control (422 `secreto_radius`) */
                     radius_secret?: string | null;
                     /** @description Borra la clave de la API (422 si además llega api_password) */
                     quitar_api_password?: boolean;
