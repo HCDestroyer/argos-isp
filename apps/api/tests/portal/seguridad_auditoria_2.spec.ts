@@ -254,8 +254,8 @@ test.group('Auditoría 2026-12: código de corte entregado por IP sin PPPoE (POR
         const tercero = 10 + (secuencia % 200)
         const cuarto = (secuencia % 250) + 1
         secuencia += 1
-        const red = `10.79.${tercero}.0/24`
-        const ip = `10.79.${tercero}.${cuarto}`
+        const red = `10.247.${tercero}.0/24`
+        const ip = `10.247.${tercero}.${cuarto}`
         const [fila] = await db
             .table('network.redes_ipv4')
             .insert({ router_id: s.routerId, cidr: red, tipo: 'estatico' })
