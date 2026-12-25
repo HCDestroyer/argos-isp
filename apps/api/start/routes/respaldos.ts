@@ -54,6 +54,8 @@ function servicio(s: SalidaSincronizar | null) {
               : (s?.error ?? (s ? null : 'No se pudo sincronizar con el servicio de respaldos')),
         cifrado: s?.salud?.cifrado ?? null,
         remoto: s?.salud?.remoto ?? null,
+        // INF-7: con destino remoto y sin clave age no sale nada del servidor
+        remoto_sin_cifrar: s?.salud ? s.salud.remoto && !s.salud.cifrado : null,
         retencion_dias: s?.salud?.retencion_dias ?? null,
         hora_diaria: horaGuatemala(s?.salud?.hora_diaria_utc),
         en_curso: s?.salud ? s.salud.en_curso !== null : null,

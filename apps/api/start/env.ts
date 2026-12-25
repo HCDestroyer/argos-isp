@@ -90,6 +90,8 @@ export default await Env.create(new URL('../', import.meta.url), {
     /** ms entre reconciliaciones completas (900000) y entre sondeos de routers caídos (30000) */
     ROUTEROS_RECONCILIAR_CADA_MS: Env.schema.number.optional(),
     ROUTEROS_SONDA_PORTAL_MS: Env.schema.number.optional(),
+    // RADIUS-9: `registrar` (solo deja constancia) o `rechazar`; la misma en aaa (`#network/sesiones/nas`)
+    RADIUS_NAS_MODO: Env.schema.enum.optional(['registrar', 'rechazar'] as const),
     ROUTEROS_RECUPERAR_CADA_MS: Env.schema.number.optional(),
     /**
      * Contacto de los routers (`Router.en_linea`, A2): ms entre sondeos de la API REST a los routers
@@ -159,6 +161,13 @@ export default await Env.create(new URL('../', import.meta.url), {
     |----------------------------------------------------------
     */
     INTERNAL_TOKEN: Env.schema.string(),
+    /**
+     * Token propio de cada servicio para `/internal/*` (INF-11): cada uno abre solo sus rutas
+     * (`#middleware/interno_middleware`). Vacíos = el servicio aún usa INTERNAL_TOKEN.
+     */
+    INTERNAL_TOKEN_AAA: Env.schema.string.optional(),
+    INTERNAL_TOKEN_COA: Env.schema.string.optional(),
+    INTERNAL_TOKEN_WIREGUARD: Env.schema.string.optional(),
     /**
      * 32 bytes en base64: cifra pass_ppp, secretos de routers y de integraciones (formato v1, la
      * comparten aaa y coa). Obligatoria: sin ella la API no arranca (`#shared/clave_aaa_ppp`).
@@ -255,6 +264,12 @@ export default await Env.create(new URL('../', import.meta.url), {
     PASARELA_PROVEEDOR: Env.schema.string.optional(),
     /** Secreto HMAC de los webhooks de la pasarela falsa (laboratorio). */
     PASARELA_FALSA_SECRETO: Env.schema.string.optional(),
+    /**
+     * Con `NODE_ENV=production`, la pasarela falsa solo funciona con `si` y un `PASARELA_FALSA_SECRETO`
+     * propio de 32 caracteres o más (DINERO-4). Texto libre a propósito: un valor raro no impide
+     * arrancar, solo deja la falsa apagada.
+     */
+    PASARELA_FALSA_PERMITIR_PRODUCCION: Env.schema.string.optional(),
     /** URL pública de la API para armar `url_pago` de la pasarela falsa (p. ej. https://api.lab.local). */
     PASARELA_URL_PUBLICA: Env.schema.string.optional(),
     PASARELA_RETORNO_ORIGENES: Env.schema.string.optional(),

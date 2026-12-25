@@ -320,6 +320,9 @@ function hace(marca: number | null): string {
                 :data-prueba="`aviso-caido-${nas.id}`"
             />
 
+            <!-- RADIUS-9 (A2): clientes que entran por un NAS que no es su router y el modo vigente. -->
+            <NasDistintosTarjeta />
+
             <div class="surface-card flex min-w-0 flex-col overflow-hidden rounded-2xl">
                 <div class="flex flex-col gap-3 p-3 sm:p-4 2xl:flex-row 2xl:items-center 2xl:justify-between">
                     <Pestanas

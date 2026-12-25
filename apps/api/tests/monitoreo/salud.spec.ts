@@ -1,11 +1,13 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import env from '#start/env'
 import { estado, usuarioConRoles } from '#tests/ayudas'
 import {
     estadoDisco,
     estadoGeneral,
     fijarEspacioVolumen,
     fijarFuentesSalud,
+    saludSistema,
     TIMEOUT_CHEQUEO_MS,
     type Componente,
 } from '#monitoreo/salud'
@@ -144,5 +146,29 @@ test.group('monitoreo · salud del sistema', (group) => {
         await estado(client.get('/api/v1/sistema/salud').bearerToken(token), 403)
         const lectura = await usuarioConRoles(['lectura'])
         await estado(client.get('/api/v1/sistema/salud').bearerToken(lectura.token), 403)
+    })
+
+    test('pasarela falsa configurada en producción (DINERO-4): componente pasarela_falsa degradado; fuera, no aparece', async ({
+        assert,
+    }) => {
+        const claves = ['NODE_ENV', 'PASARELA_PROVEEDOR', 'PASARELA_FALSA_PERMITIR_PRODUCCION'] as const
+        const anterior = claves.map((c) => env.get(c))
+        try {
+            const sinPasarela = await saludSistema()
+            assert.notInclude(
+                sinPasarela.componentes.map((c) => c.id),
+                'pasarela_falsa',
+            )
+            env.set('NODE_ENV', 'production')
+            env.set('PASARELA_PROVEEDOR', 'falsa')
+            env.set('PASARELA_FALSA_PERMITIR_PRODUCCION', '')
+            const salud = await saludSistema()
+            const c = salud.componentes.find((x) => x.id === 'pasarela_falsa')
+            assert.isDefined(c)
+            assert.equal(c!.estado, 'degradado')
+            assert.equal(c!.metricas.encendida, 'no')
+        } finally {
+            claves.forEach((c, i) => env.set(c, (anterior[i] ?? '') as never))
+        }
     })
 })

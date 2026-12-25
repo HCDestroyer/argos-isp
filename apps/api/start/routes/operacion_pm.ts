@@ -361,7 +361,8 @@ const recuperacion: Ruta[] = [
         resumen: 'Cambiar la contraseña con el enlace de recuperación',
         descripcion:
             'El token vale una vez (422 `enlace_invalido` si no existe, se usó o venció). Cierra todas las sesiones ' +
-            'del usuario; después se entra con la contraseña nueva.',
+            'del usuario y revoca sus tokens de API `atk_` (salvo los del usuario técnico de una integración); ' +
+            'después se entra con la contraseña nueva.',
         etiqueta: 'auth',
         seguridad: 'publico',
         permiso: null,

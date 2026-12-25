@@ -29,7 +29,7 @@ export type MetodoHttp = 'get' | 'post' | 'put' | 'delete'
 
 /**
  * - `sesion`: Bearer de login, token de API o cookie `HttpOnly` del panel (con CSRF) + permiso del ACL.
- * - `interno`: Bearer con `INTERNAL_TOKEN` (servicios aaa y coa).
+ * - `interno`: Bearer con el token propio del servicio (aaa, coa, WireGuard; `#middleware/interno_middleware`) o `INTERNAL_TOKEN`.
  * - `portal`: cookie de sesión del portal del cliente (`argos_portal`). El router no monta
  *   middleware: el handler la exige con `exigirSesionPortal` (A5); el OpenAPI declara el esquema
  *   `portal` y su 401.

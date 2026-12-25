@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { actualizarConVersion } from '#shared/version'
 import { filaEmpresa, verEmpresaCompleta, type EmpresaCompleta } from '#core/empresas'
 import { borrarArchivoLogo, guardarArchivoLogo, nuevaRutaLogo, prepararLogo } from '#core/logos'
@@ -24,6 +25,8 @@ export default class CambiarLogoEmpresa extends DomainAction<EntradaCambiarLogoE
     protected async handle(input: EntradaCambiarLogoEmpresa, t: Transaccion): Promise<EmpresaCompleta> {
         t.fijarEntidad('empresa', input.id)
         t.fijarEmpresa(input.id)
+        // multiempresa: solo una empresa del alcance del actor (403 `empresa_no_permitida`)
+        exigirAccesoEmpresa(t.ctx, input.id)
         const antes = await filaEmpresa(input.id, t.trx, true)
 
         let cambios: { logo: string | null; logo_tipo: string | null; logo_etag: string | null } = {

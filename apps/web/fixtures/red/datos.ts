@@ -51,4 +51,28 @@ export const eventosRed: EventoRed[] = [
         respuesta: { resultado: 'sin_secret', error: 'El router no tiene radius_secret' },
         created_at: '2026-10-16T11:00:00.000Z',
     },
+    // RADIUS-9 (A2): paquetes de un NAS que no es el router del servicio (`router_id` = el NAS que
+    // preguntó), en modo `registrar` (el cliente entró igual) y una IP de NAS ajena (se ignora siempre)
+    {
+        id: 5,
+        tipo: 'radius',
+        router_id: 2,
+        router_nombre: 'CCR-Mixco',
+        servicio_id: 1,
+        ok: false,
+        comando: { operacion: 'access-request', user_ppp: 'maria.lopez.1', nas_ip: '10.20.0.1', nas_router_id: 2, router_dueno_id: 1, request_id: null },
+        respuesta: { resultado: 'registrado', motivo: 'nas_distinto', modo: 'registrar' },
+        created_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    },
+    {
+        id: 6,
+        tipo: 'radius',
+        router_id: 1,
+        router_nombre: 'RB-Centro',
+        servicio_id: 3,
+        ok: false,
+        comando: { operacion: 'accounting', tipo: 'Start', user_ppp: 'carlos.ruiz.3', nas_ip: '10.20.0.1', nas_router_id: 1, router_dueno_id: 1, request_id: null },
+        respuesta: { resultado: 'ignorado', motivo: 'nas_ip_ajena', modo: 'registrar' },
+        created_at: new Date(Date.now() - 5 * 3_600_000).toISOString(),
+    },
 ]

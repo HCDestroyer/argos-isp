@@ -12,13 +12,16 @@ import CrearCobroPasarela from '#billing/actions/crear_cobro_pasarela'
 import ProcesarWebhookPasarela from '#billing/actions/procesar_webhook_pasarela'
 import RegistrarPago from '#billing/actions/registrar_pago'
 import EditarCaja from '#ledger/actions/editar_caja'
-import { avisoPasarelaFalsaEnProduccion } from '#billing/arranque_pasarelas'
+import { avisoPasarelaFalsaEnProduccion, componenteSaludPasarelaFalsa } from '#billing/arranque_pasarelas'
+import { idsCuentasAConciliar } from '#billing/pasarelas/cuentas'
+import { motivoPasarelaFalsaApagada } from '#billing/pasarelas/pasarela'
 import { escaparXml } from '#fiscal/fel/xml_gt'
 
 /**
  * Auditoría de seguridad 2026-12, área dinero (`docs/seguridad/auditoria-2026-12/dinero.md`).
  * Cada prueba falla sin su arreglo: DINERO-1 (cobrar en una caja ajena) y las mejoras M1 (moneda del
- * webhook), M2 (XML de la FEL), M3 (nosniff) y M4 (aviso de la pasarela falsa en producción).
+ * webhook), M2 (XML de la FEL), M3 (nosniff), M4 (aviso de la pasarela falsa en producción) y DINERO-4
+ * (la pasarela falsa apagada en producción sin permiso explícito y secreto propio).
  */
 
 const SECRETO = `whsec_${Buffer.from('secreto-de-prueba-recurrente-32b!').toString('base64')}`
@@ -34,6 +37,41 @@ function webhook(cuerpo: Record<string, unknown>) {
             [CABECERAS_SVIX.marca]: String(marca),
             [CABECERAS_SVIX.firma]: firmarSvix(SECRETO, id, marca, texto),
         },
+    }
+}
+
+const SECRETO_FALSA_PROPIO = 'f3a9c1d27be84e0f9a6d5c3b2e1f0a9b8c7d6e5f'
+const CLAVES_FALSA = [
+    'NODE_ENV',
+    'PASARELA_PROVEEDOR',
+    'PASARELA_FALSA_SECRETO',
+    'PASARELA_FALSA_PERMITIR_PRODUCCION',
+] as const
+type ClaveFalsa = (typeof CLAVES_FALSA)[number]
+
+/** Fija esas variables (las demás de la falsa vacías); devuelve cómo restaurar el entorno. */
+function fijarEntorno(valores: Partial<Record<ClaveFalsa, string>>): () => void {
+    const anterior = CLAVES_FALSA.map((c) => env.get(c))
+    for (const c of CLAVES_FALSA) if (c !== 'NODE_ENV') env.set(c, '')
+    for (const [c, v] of Object.entries(valores)) env.set(c as ClaveFalsa, v as never)
+    return () => CLAVES_FALSA.forEach((c, i) => env.set(c, (anterior[i] ?? '') as never))
+}
+
+function conEntorno(valores: Partial<Record<ClaveFalsa, string>>, fn: () => void) {
+    const restaurar = fijarEntorno(valores)
+    try {
+        fn()
+    } finally {
+        restaurar()
+    }
+}
+
+async function conEntornoAsync(valores: Partial<Record<ClaveFalsa, string>>, fn: () => Promise<void>) {
+    const restaurar = fijarEntorno(valores)
+    try {
+        await fn()
+    } finally {
+        restaurar()
     }
 }
 
@@ -167,19 +205,80 @@ test.group('seguridad · dinero (auditoría 2026-12)', (group) => {
     })
 
     test('M4: aviso de arranque con la pasarela falsa en producción', ({ assert }) => {
-        const claves = ['NODE_ENV', 'PASARELA_PROVEEDOR', 'PASARELA_FALSA_SECRETO'] as const
-        const anterior = claves.map((c) => env.get(c))
-        try {
-            env.set('NODE_ENV', 'production')
-            env.set('PASARELA_PROVEEDOR', 'falsa')
-            env.set('PASARELA_FALSA_SECRETO', '')
-            assert.match(avisoPasarelaFalsaEnProduccion() ?? '', /secreto público/)
-            env.set('PASARELA_FALSA_SECRETO', 'otro-secreto-de-ejemplo')
-            assert.match(avisoPasarelaFalsaEnProduccion() ?? '', /solo laboratorio/)
+        conEntorno({ NODE_ENV: 'production', PASARELA_PROVEEDOR: 'falsa' }, () => {
+            assert.match(
+                avisoPasarelaFalsaEnProduccion() ?? '',
+                /queda apagada.*PASARELA_FALSA_PERMITIR_PRODUCCION=si/,
+            )
+            env.set('PASARELA_FALSA_PERMITIR_PRODUCCION', 'si')
+            env.set('PASARELA_FALSA_SECRETO', SECRETO_FALSA_PROPIO)
+            assert.match(avisoPasarelaFalsaEnProduccion() ?? '', /ENCENDIDA en producción/)
             env.set('PASARELA_PROVEEDOR', 'recurrente')
             assert.isNull(avisoPasarelaFalsaEnProduccion())
-        } finally {
-            claves.forEach((c, i) => env.set(c, (anterior[i] as string | undefined) ?? ''))
-        }
+        })
+    })
+
+    test('DINERO-4: en producción la falsa exige PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio', ({
+        assert,
+    }) => {
+        // fuera de producción nada cambia
+        conEntorno({ NODE_ENV: 'test' }, () => assert.isNull(motivoPasarelaFalsaApagada()))
+        conEntorno({ NODE_ENV: 'production', PASARELA_PROVEEDOR: 'falsa' }, () => {
+            const motivo = () => motivoPasarelaFalsaApagada() ?? ''
+            assert.match(motivo(), /PASARELA_FALSA_PERMITIR_PRODUCCION=si y un PASARELA_FALSA_SECRETO propio/)
+            env.set('PASARELA_FALSA_SECRETO', SECRETO_FALSA_PROPIO)
+            assert.match(motivo(), /falta PASARELA_FALSA_PERMITIR_PRODUCCION=si$/)
+            env.set('PASARELA_FALSA_PERMITIR_PRODUCCION', 'true')
+            assert.match(motivo(), /PASARELA_FALSA_PERMITIR_PRODUCCION=si/, 'solo vale «si»')
+            env.set('PASARELA_FALSA_PERMITIR_PRODUCCION', 'si')
+            env.set('PASARELA_FALSA_SECRETO', 'secreto-de-la-pasarela-falsa-solo-laboratorio')
+            assert.match(motivo(), /el de ejemplo del repositorio/)
+            env.set('PASARELA_FALSA_SECRETO', 'corto-de-20-caracter')
+            assert.match(motivo(), /32 caracteres o más \(tiene 20\)/)
+            env.set('PASARELA_FALSA_SECRETO', SECRETO_FALSA_PROPIO)
+            assert.isNull(motivoPasarelaFalsaApagada())
+        })
+    })
+
+    test('DINERO-4: sin permiso la falsa responde 503 con el motivo, no paga, y avisa en la salud', async ({
+        client,
+        assert,
+    }) => {
+        // un cobro creado antes (desarrollo o una versión anterior)
+        const datos = await servicioCortado()
+        const cobro = await new CrearCobroPasarela().execute(
+            { cliente_id: datos.clienteId },
+            contextoSistema('portal'),
+        )
+        await conEntornoAsync({ NODE_ENV: 'production', PASARELA_PROVEEDOR: 'falsa' }, async () => {
+            const pagina = await client.get(`/api/v1/pasarela/falsa/${cobro.id_proveedor}`)
+            pagina.assertStatus(503)
+            const pagar = await client.post(`/api/v1/pasarela/falsa/${cobro.id_proveedor}/pagar`).json({})
+            pagar.assertStatus(503)
+            assert.equal(pagar.body().type, 'urn:argosisp:problema:pasarela_no_configurada')
+            assert.match(String(pagar.body().detail), /PASARELA_FALSA_PERMITIR_PRODUCCION=si/)
+            const nuevo = await errorDe(
+                new CrearCobroPasarela().execute({ cliente_id: datos.clienteId }, contextoSistema('portal')),
+            )
+            assert.equal(nuevo.status, 503)
+            assert.deepEqual(await idsCuentasAConciliar(), [], 'la conciliación diaria la salta')
+            assert.containSubset(componenteSaludPasarelaFalsa(), {
+                id: 'pasarela_falsa',
+                estado: 'degradado',
+                metricas: { encendida: 'no' },
+            })
+            const fila = await db.from('billing.pasarela_cobros').where('id', cobro.id).firstOrFail()
+            assert.equal(fila.estado, 'pendiente', 'nadie pagó el cobro')
+
+            // con las dos variables vuelve a funcionar (laboratorio con la imagen de producción)
+            env.set('PASARELA_FALSA_PERMITIR_PRODUCCION', 'si')
+            env.set('PASARELA_FALSA_SECRETO', SECRETO_FALSA_PROPIO)
+            const pagado = await client.post(`/api/v1/pasarela/falsa/${cobro.id_proveedor}/pagar`).json({})
+            pagado.assertStatus(200)
+            assert.isNumber(pagado.body().pago_id)
+            assert.containSubset(componenteSaludPasarelaFalsa(), { metricas: { encendida: 'si' } })
+        })
+        assert.isNull(componenteSaludPasarelaFalsa(), 'fuera de producción no hay aviso')
+        await afirmarLibroCuadrado(assert)
     })
 })

@@ -19,6 +19,11 @@
 #  PPPoE en claro. Sin la variable va vacía y aaa, sin token, no la exige (services/aaa/README.md,
 #  "Credencial de FreeRADIUS"). Solo [A-Za-z0-9_-]: va dentro de una cadena con xlat.
 #
+#  X-Argos-Nas: %{client:shortname}, el cliente RADIUS que aceptó el paquete (router-<id> en clients.d,
+#  elegido por la IP de origen y verificado con su secret). aaa rechaza (nas_distinto) a un NAS que pide
+#  por un user_ppp de otro router, y el worker ignora su accounting (RADIUS-9, services/aaa/src/nas.ts).
+#  No se usa NAS-IP-Address: lo escribe el propio NAS.
+#
 server default {
 
 listen {
@@ -49,6 +54,7 @@ authorize {
 	update control {
 		&REST-HTTP-Header := "X-Request-Id: rad-%{md5:%{%{NAS-IP-Address}:-%{NAS-IPv6-Address}}|%{%{Acct-Session-Id}:-u:%{User-Name}}}"
 		&REST-HTTP-Header += "Authorization: Bearer $ENV{AAA_REST_TOKEN}"
+		&REST-HTTP-Header += "X-Argos-Nas: %{client:shortname}"
 	}
 	rest
 	if (fail || notfound || invalid || userlock) {
@@ -79,6 +85,7 @@ accounting {
 	update control {
 		&REST-HTTP-Header := "X-Request-Id: rad-%{md5:%{%{NAS-IP-Address}:-%{NAS-IPv6-Address}}|%{%{Acct-Session-Id}:-u:%{User-Name}}}"
 		&REST-HTTP-Header += "Authorization: Bearer $ENV{AAA_REST_TOKEN}"
+		&REST-HTTP-Header += "X-Argos-Nas: %{client:shortname}"
 	}
 	rest
 }
@@ -94,6 +101,7 @@ post-auth {
 		update control {
 			&REST-HTTP-Header := "X-Request-Id: rad-%{md5:%{%{NAS-IP-Address}:-%{NAS-IPv6-Address}}|%{%{Acct-Session-Id}:-u:%{User-Name}}}"
 			&REST-HTTP-Header += "Authorization: Bearer $ENV{AAA_REST_TOKEN}"
+			&REST-HTTP-Header += "X-Argos-Nas: %{client:shortname}"
 		}
 		rest {
 			fail = 1

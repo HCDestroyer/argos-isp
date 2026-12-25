@@ -147,6 +147,12 @@ export const rutasUsuarios: RutasFixture = {
             version: usuario.version + 1,
             updated_at: ahora(),
         })
+        // NUC-3 (A1): cambiar la contraseña revoca sus tokens `atk_` (los técnicos de Iris, Horus y Nodo no están aquí)
+        if (typeof cuerpo.password === 'string' && cuerpo.password !== '') {
+            for (const t of bd.tokensApi.filter(t => t.usuario_id === usuario.id && !t.revocado_en)) {
+                t.revocado_en = ahora()
+            }
+        }
         registrarAccion(solicitud, 'usuarios.editar', { tipo: 'usuario', id: usuario.id }, cuerpo.password === undefined ? cuerpo : { ...cuerpo, password: '***' })
         return { status: 200, cuerpo: usuario }
     }),
@@ -232,7 +238,19 @@ export const rutasUsuarios: RutasFixture = {
                 alcances[clave] = ids(entrada[clave])
             }
         }
-        const token: Schema<'TokenApi'> = { id: siguienteId(bd.tokensApi), usuario_id: cuerpo.usuario_id, nombre, alcances, ultimo_uso: null, revocado_en: null, created_at: ahora() }
+        // NUC-3 (A1): `vence_en` opcional, ISO 8601 y en el futuro (422 `vence_en_pasado`); null = no vence
+        let venceEn: string | null = null
+        if (cuerpo.vence_en !== undefined && cuerpo.vence_en !== null) {
+            const instante = typeof cuerpo.vence_en === 'string' ? new Date(cuerpo.vence_en) : null
+            if (!instante || Number.isNaN(instante.getTime())) {
+                return datosInvalidos([{ field: 'vence_en', message: 'El campo vence_en debe ser una fecha y hora ISO 8601', rule: 'instanteIso' }])
+            }
+            if (instante.getTime() <= Date.now()) {
+                return datosInvalidos([{ field: 'vence_en', message: 'El vencimiento del token debe estar en el futuro', rule: 'vence_en_pasado' }])
+            }
+            venceEn = instante.toISOString()
+        }
+        const token: Schema<'TokenApi'> = { id: siguienteId(bd.tokensApi), usuario_id: cuerpo.usuario_id, nombre, alcances, ultimo_uso: null, vence_en: venceEn, revocado_en: null, created_at: ahora() }
         bd.tokensApi.push(token)
         registrarAccion(solicitud, 'tokens.crear', { tipo: 'token_api', id: token.id }, cuerpo)
         const valor = `atk_${crypto.randomUUID().replaceAll('-', '')}`

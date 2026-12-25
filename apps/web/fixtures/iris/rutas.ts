@@ -309,6 +309,7 @@ export const rutasIris: RutasFixture = {
             nombre,
             alcances: { permisos: PERMISOS_IRIS },
             ultimo_uso: null,
+            vence_en: null,
             revocado_en: null,
             created_at: ahora(),
         }

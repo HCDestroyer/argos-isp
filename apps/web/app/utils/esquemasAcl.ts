@@ -116,14 +116,23 @@ export function comoPermisos(nombres: readonly string[]): Permiso[] {
     return [...new Set(nombres)].sort() as Permiso[]
 }
 
+/** Lo que pasa al cambiar la contraseña de un usuario (NUC-3, A1): va junto al campo en el formulario. */
+export const EFECTO_CAMBIO_CONTRASENA = 'Al cambiar la contraseña se cierran las demás sesiones y se revocan los tokens de API de este usuario. Las integraciones de Iris, Horus y Nodo no se ven afectadas.'
+
 /*
  * Tokens de API
  */
 
-/** Espejo de `crearTokenApiValidator`: usuario, nombre 2–100 y alcances opcionales. */
+/**
+ * Espejo de `crearTokenApiValidator`: usuario, nombre 2–100, alcances opcionales y `vence_en`
+ * opcional en el futuro (NUC-3; la API responde 422 `vence_en_pasado`). Aquí «Vence» es un día de
+ * Guatemala (`YYYY-MM-DD`, `''` = no vence): el token deja de funcionar al terminar ese día, así que
+ * hoy ya no vale; desde mañana.
+ */
 export const esquemaToken = z.object({
     usuario_id: z.number({ message: 'Elige el usuario' }).int().min(1, 'Elige el usuario').nullable().refine(v => v !== null, 'Elige el usuario'),
     nombre: z.string().trim().min(2, 'Al menos 2 caracteres').max(100, 'Máximo 100 caracteres'),
+    vence: z.string().refine(v => v === '' || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > hoyGuatemala()), 'Elige una fecha futura o déjalo vacío'),
     recortar: z.boolean(),
     permisos: z.array(z.string()),
     routers: z.array(z.number().int().min(1)),
@@ -139,7 +148,7 @@ export type EntradaToken = z.input<typeof esquemaToken>
 export type SalidaToken = z.output<typeof esquemaToken>
 
 export function entradaTokenVacia(): EntradaToken {
-    return { usuario_id: null, nombre: '', recortar: false, permisos: [], routers: [], zonas: [], cajas: [] }
+    return { usuario_id: null, nombre: '', vence: '', recortar: false, permisos: [], routers: [], zonas: [], cajas: [] }
 }
 
 export function cuerpoToken(datos: SalidaToken): DatosToken {
@@ -156,7 +165,12 @@ export function cuerpoToken(datos: SalidaToken): DatosToken {
     if (datos.cajas.length) {
         alcances.cajas = datos.cajas
     }
-    return { usuario_id: datos.usuario_id as number, nombre: datos.nombre, alcances }
+    return { usuario_id: datos.usuario_id as number, nombre: datos.nombre, alcances, ...(datos.vence ? { vence_en: finDiaGuatemala(datos.vence) } : {}) }
+}
+
+/** Primer día que se puede elegir en «Vence»: mañana en Guatemala. */
+export function primerDiaVenceToken(ahora: number = Date.now()): string {
+    return hoyGuatemala(new Date(ahora + 86_400_000))
 }
 
 /*

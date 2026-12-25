@@ -2,6 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { Permiso } from '#core/permisos'
 import type { TokenApiVista } from '#core/consultas/acl'
+import { EMAIL_USUARIO_HORUS } from '#core/usuarios_tecnicos'
 import { tokensUsuarioTecnico, usuarioTecnico, type DefinicionUsuarioTecnico } from '#core/usuario_tecnico'
 
 /**
@@ -11,7 +12,7 @@ import { tokensUsuarioTecnico, usuarioTecnico, type DefinicionUsuarioTecnico } f
  */
 
 /** Correo del usuario técnico (no es un buzón: nadie inicia sesión con él). */
-export const EMAIL_USUARIO_HORUS = 'horus@integraciones.argosisp.local'
+export { EMAIL_USUARIO_HORUS }
 export const NOMBRE_USUARIO_HORUS = 'Horus'
 /** Rol del usuario técnico; el token recorta además sus permisos a `PERMISOS_HORUS`. */
 export const ROL_HORUS = 'integracion_horus'

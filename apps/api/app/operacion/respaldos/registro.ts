@@ -1,7 +1,12 @@
 import db from '@adonisjs/lucid/services/db'
 import { NoEncontrado } from '#shared/errores'
 import { codificarCursor, decodificarCursor, LIMITE_MAXIMO, LIMITE_POR_DEFECTO } from '#shared/paginacion'
-import type { ComprobantesAgente, OrigenRespaldo, UbicacionRespaldo } from '#operacion/respaldos/agente'
+import type {
+    ComprobantesAgente,
+    MotivoUbicacionRespaldo,
+    OrigenRespaldo,
+    UbicacionRespaldo,
+} from '#operacion/respaldos/agente'
 
 /** Lectura de `core.respaldos` (fase E de `contratos/respaldos-y-migracion.md`). */
 
@@ -27,6 +32,7 @@ export interface FilaRespaldo {
     sha256: string | null
     verificado: boolean | null
     ubicacion: UbicacionRespaldo | null
+    ubicacion_motivo: MotivoUbicacionRespaldo | null
     version_argosisp: string | null
     ultima_migracion: string | null
     filas_total: string | number | null
@@ -55,6 +61,7 @@ export interface Respaldo {
     sha256: string | null
     verificado: boolean | null
     ubicacion: UbicacionRespaldo | null
+    ubicacion_motivo: MotivoUbicacionRespaldo | null
     version_argosisp: string | null
     ultima_migracion: string | null
     filas_total: number | null
@@ -93,6 +100,7 @@ export function serializarRespaldo(f: FilaConNombres): Respaldo {
         sha256: f.sha256,
         verificado: f.verificado,
         ubicacion: f.ubicacion,
+        ubicacion_motivo: f.ubicacion_motivo ?? null,
         version_argosisp: f.version_argosisp,
         ultima_migracion: f.ultima_migracion,
         filas_total: numero(f.filas_total),

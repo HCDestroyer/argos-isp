@@ -22,8 +22,11 @@ function contactoHace(ms: number, enLinea: boolean): { en_linea: boolean, ultimo
 export const SIN_UNION = { unido_a_id: null }
 // QoS por clases (A2, `contratos/qos.md`): null = el perfil predeterminado; la API siempre lo envía.
 export const QOS_PREDETERMINADO = { qos_perfil_id: null }
-/** «No usar IPv6 en este router» (decisión del PM, 17 dic): de fábrica, apagado. */
-export const IPV6_ROUTER = { ipv6_desactivado: false }
+/**
+ * «No usar IPv6 en este router» (decisión del PM, 17 dic): de fábrica, apagado. Y RADIUS-9 (A2,
+ * auditoría dic-2026): `permitir_otros_nas` false, como la API, que solo acepta a sus clientes por su NAS.
+ */
+export const IPV6_ROUTER = { ipv6_desactivado: false, permitir_otros_nas: false }
 
 export const routers: Schema<'Router'>[] = [
     {

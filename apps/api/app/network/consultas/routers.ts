@@ -44,6 +44,8 @@ export interface RouterVista {
     corte_identificacion: 'ip' | 'codigo'
     /** «No usar IPv6 en este router» (decisión del PM, 17 dic): sin avisos de IPv6 en el direccionamiento */
     ipv6_desactivado: boolean
+    /** RADIUS-9: sus clientes pueden entrar por otro NAS registrado (por defecto false) */
+    permitir_otros_nas: boolean
     /** cola simple por servicio o árbol con PCQ por plan (`contratos/velocidad.md`) */
     control_velocidad: ControlVelocidad
     /** estrategia de control de velocidad por tipo de conexión (`contratos/control-velocidad.md`) */
@@ -164,6 +166,7 @@ const COLUMNAS_ROUTER = [
     'tipo_conexion',
     'corte_identificacion',
     'ipv6_desactivado',
+    'permitir_otros_nas',
     'control_velocidad',
     'estrategia_velocidad',
     'routeros_version',

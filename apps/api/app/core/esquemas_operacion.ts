@@ -153,7 +153,19 @@ export const RecuperacionAceptada = definirEsquema(
 
 export const ContrasenaRestablecida = definirEsquema(
     'ContrasenaRestablecida',
-    objeto({ usuario_id: id, sesiones_cerradas: entero }),
+    objeto(
+        {
+            usuario_id: id,
+            sesiones_cerradas: entero,
+            tokens_revocados: { ...entero, description: 'Tokens de API `atk_` revocados (NUC-3)' },
+            tokens_conservados: {
+                ...entero,
+                description: 'Tokens que se conservaron: solo los del usuario técnico de una integración',
+            },
+        },
+        // `tokens_revocados` y `tokens_conservados` (NUC-3): la API siempre los devuelve; obligatorios
+        // desde que las fixtures del panel los traen
+    ),
 )
 
 /** Decisión del PM 28. */

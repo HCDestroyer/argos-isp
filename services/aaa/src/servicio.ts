@@ -85,6 +85,11 @@ export interface ServicioAaa {
     pass_ppp: string
     estado: EstadoServicio
     router_id: number
+    /**
+     * RADIUS-9: el router del servicio deja que sus clientes entren por otro NAS registrado. Ausente en
+     * registros anteriores = false (solo desde su router, `nas.ts`).
+     */
+    permitir_otros_nas: boolean
     control_velocidad: ControlVelocidad
     /** Estrategia por capas; null en registros anteriores */
     velocidad: VelocidadAaa | null
@@ -194,6 +199,7 @@ export function parsearRegistro(v: unknown): RegistroAaa {
         pass_ppp: texto(v, 'pass_ppp', ''),
         estado: estado as EstadoServicio,
         router_id: entero(v, 'router_id', ''),
+        permitir_otros_nas: v.permitir_otros_nas === true,
         control_velocidad: v.control_velocidad === 'arbol_pcq' ? 'arbol_pcq' : 'simple',
         velocidad: velocidad(v.velocidad),
         plan: {
