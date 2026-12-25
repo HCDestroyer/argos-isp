@@ -1,6 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
-import { filtrarPorEmpresaDeRed } from '#network/sesiones/empresa'
+import { filtrarPorEmpresaDeEventoRed } from '#network/sesiones/empresa'
 import { paginar, type OpcionesPaginacion, type Pagina } from '#shared/paginacion'
 import { filtrarPorAlcance, type Alcance, type FiltrosDimension } from '#core/acl'
 import { esCampoSensible, MASCARA } from '#shared/enmascarar'
@@ -20,7 +20,11 @@ import { esCampoSensible, MASCARA } from '#shared/enmascarar'
  *   RADIUS (`User-Password`) que llegara a guardarse sale como `***`.
  */
 
-export const TIPOS_EVENTO_RED = ['coa', 'disconnect', 'routeros'] as const
+/**
+ * Tipos que se pueden filtrar (`?tipo=`). `radius`: Access-Reject o accounting ignorado porque el NAS no
+ * es el router del servicio (RADIUS-9, `#network/sesiones/nas`).
+ */
+export const TIPOS_EVENTO_RED = ['coa', 'disconnect', 'routeros', 'radius'] as const
 export const RESULTADOS_EVENTO_RED = ['ok', 'error'] as const
 
 export interface EventoRedVista {
@@ -127,7 +131,7 @@ export async function listarEventosRed(
     if (filtros.desde) consulta.where('r.created_at', '>=', filtros.desde)
     if (filtros.hasta) consulta.where('r.created_at', '<', filtros.hasta)
     filtrarPorAlcance(consulta, alcance, dimensionesRed)
-    filtrarPorEmpresa(consulta, empresas, (q, ids) => filtrarPorEmpresaDeRed(q, 'r', ids))
+    filtrarPorEmpresa(consulta, empresas, (q, ids) => filtrarPorEmpresaDeEventoRed(q, 'r', ids))
 
     const pagina = await paginar<FilaRed>(consulta, filtros, { columna: 'r.id' })
     return {

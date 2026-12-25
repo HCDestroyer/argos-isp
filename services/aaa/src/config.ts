@@ -2,6 +2,7 @@ import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { leerTokenRest } from './autenticacion.ts'
 import type { ModoDegradado } from './fuentes.ts'
+import { leerModoNas, type ModoNas } from './nas.ts'
 import type { PerfilSuspendido } from './perfil.ts'
 
 /** Configuración del servicio desde el entorno. Documentada en `.env.example`. */
@@ -9,7 +10,8 @@ export interface Config {
     port: number
     host: string
     logLevel: string
-    redis: { host: string; port: number; db: number; prefijo: string }
+    /** `password`: `REDIS_PASSWORD` (requirepass, INF-9); undefined = Redis sin contraseña */
+    redis: { host: string; port: number; db: number; password: string | undefined; prefijo: string }
     /** Prefijo de BullMQ: el mismo `COLAS_PREFIJO` que el worker de `apps/api`. */
     colasPrefijo: string
     respaldo: 'api' | 'fixtures'
@@ -18,6 +20,8 @@ export interface Config {
     claveSecretos: string | undefined
     /** `AAA_REST_TOKEN`: credencial que FreeRADIUS manda a `/aaa/*` (`autenticacion.ts`). */
     restToken: string | undefined
+    /** `RADIUS_NAS_MODO` (RADIUS-9, `nas.ts`): por defecto `registrar` */
+    nasModo: ModoNas
     suspendido: PerfilSuspendido
     interimSegundos: number
     /** Modo degradado (Redis y API sin respuesta): `README.md`, "Modo degradado". */
@@ -72,6 +76,7 @@ export function leerConfig(env: NodeJS.ProcessEnv = process.env): Config {
             host: env.REDIS_HOST ?? 'localhost',
             port: numero(env.REDIS_PORT, 6379),
             db: numero(env.REDIS_DB, 0),
+            password: env.REDIS_PASSWORD || undefined,
             prefijo: env.AAA_REDIS_PREFIJO ?? 'aaa:user:',
         },
         colasPrefijo: env.COLAS_PREFIJO || 'argosisp',
@@ -89,6 +94,7 @@ export function leerConfig(env: NodeJS.ProcessEnv = process.env): Config {
             env.AAA_FIXTURES_RUTA ?? fileURLToPath(new URL('../fixtures/servicios.json', import.meta.url)),
         claveSecretos: env.AAA_PPP_KEY,
         restToken: leerTokenRest(env.AAA_REST_TOKEN),
+        nasModo: leerModoNas(env.RADIUS_NAS_MODO),
         suspendido: {
             rateLimit: env.AAA_SUSPENDIDO_RATE_LIMIT?.trim() || RATE_LIMIT_SUSPENDIDO_DEFECTO,
             grupo: env.AAA_SUSPENDIDO_GRUPO ?? 'suspendido',

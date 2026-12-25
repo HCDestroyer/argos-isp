@@ -227,6 +227,33 @@ fijar_token_aaa() {
     log "credencial de FreeRADIUS hacia aaa generada (AAA_REST_TOKEN en el .env)"
 }
 
+# Escribe REDIS_PASSWORD en el .env si falta (instalaciones anteriores a la auditoría de seguridad
+# 2026-12, INF-9): Redis arranca con --requirepass y api, workers, aaa, coa y el agente WireGuard la usan.
+# Sin ella, cualquier contenedor de la red de compose (el portal, expuesto a los clientes) podía escribir
+# aaa:user:* (autorizar a cualquiera en RADIUS) o pedir CoA por el stream de eventos. El `up` que sigue
+# recrea redis y todo lo que la usa a la vez; los datos (AOF) se conservan. Nunca reemplaza una que ya
+# existe (salvo el marcador de .env.example). 64 hex: sin caracteres que haya que escapar en compose, en sh ni en una URL.
+fijar_redis_password() {
+    es_nodo_portal && return 0
+    case "$(leer_env REDIS_PASSWORD)" in
+        '' | *marcador* | *ejemplo*) ;;
+        *) return 0 ;;
+    esac
+    fijar_env REDIS_PASSWORD "$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    log "contraseña de Redis generada (REDIS_PASSWORD en el .env); se aplica al levantar"
+}
+
+# RADIUS_NAS_MODO (auditoría de seguridad 2026-12, RADIUS-9): si falta, es una instalación anterior que se
+# actualiza: queda en `registrar`, que solo deja constancia en audit.red de los clientes que entran por un NAS
+# que no es su router, sin cortar a nadie. `instalar.sh` pone `rechazar` en las nuevas. Para pasar a
+# `rechazar`: cuando GET /api/v1/red/nas-distintos quede vacío, editar el .env y `argosisp levantar`.
+fijar_radius_nas_modo() {
+    es_nodo_portal && return 0
+    [ -z "$(leer_env RADIUS_NAS_MODO)" ] || return 0
+    fijar_env RADIUS_NAS_MODO registrar
+    log "RADIUS_NAS_MODO=registrar en el .env: los clientes que entran por otro NAS solo quedan registrados (ver GET /red/nas-distintos antes de pasar a rechazar)"
+}
+
 # AAA_INTERNAL_TOKEN (= INTERNAL_TOKEN de la API; Bearer de /api/v1/internal/* para aaa, coa y el agente
 # WireGuard): si falta, es el de ejemplo o tiene menos de 32 caracteres, se genera uno de 48 (auditoría de
 # seguridad 2026-12, NUC-5). `argosisp levantar` recrea api, aaa, coa y el agente con el valor nuevo.
@@ -1144,6 +1171,8 @@ cmd_levantar() {
     fijar_token_aaa
     fijar_token_interno
     fijar_tokens_servicio
+    fijar_redis_password
+    fijar_radius_nas_modo
     if ! es_nodo_portal; then
         local dns velocidad remoto
         dns="$(avisos_dns)"
@@ -1211,6 +1240,8 @@ cmd_actualizar() {
     local aviso_remoto
     aviso_remoto="$(aviso_respaldo_remoto)"
     [ -z "$aviso_remoto" ] || log "$aviso_remoto"
+    fijar_redis_password
+    fijar_radius_nas_modo
 
     local instalada tipo respaldo
     instalada="$(version_instalada)"
@@ -1535,6 +1566,7 @@ limpiar_terminar() {
     # Redis como en una instalación nueva: colas, eventos y cachés de la operación que ya no existe
     # (las claves aaa:user:* de servicios borrados seguirían autorizando)
     log "vaciando Redis (colas, eventos y cachés de la operación borrada)"
+    # REDISCLI_AUTH viene del contenedor (REDIS_PASSWORD); el aviso de un AUTH sin contraseña va a stderr
     dc exec -T redis redis-cli FLUSHALL > /dev/null || return 1
     DC_CON_STDIN=1 dc_v "$v" run --rm -T --no-deps api node ace.js operacion:base-limpiada --resumen=- < "$resumen" ||
         return 1

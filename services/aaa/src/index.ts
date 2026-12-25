@@ -18,6 +18,7 @@ const redis = new Redis({
     host: config.redis.host,
     port: config.redis.port,
     db: config.redis.db,
+    password: config.redis.password,
     // Falla rápido: si Redis no responde se autoriza por el respaldo dentro del timeout de rlm_rest (0.8 s).
     commandTimeout: 150,
     connectTimeout: 1000,
@@ -41,6 +42,7 @@ const cola = new ColaAccountingBullmq({
         host: config.redis.host,
         port: config.redis.port,
         db: config.redis.db,
+        password: config.redis.password,
         connectTimeout: 1000,
         enableOfflineQueue: false,
     },
@@ -60,6 +62,7 @@ try {
 const app = crearApp({
     metricasToken: process.env.METRICS_TOKEN || undefined,
     restToken: config.restToken,
+    nasModo: config.nasModo,
     resolutor: new ResolutorServicios({
         redis,
         prefijo: config.redis.prefijo,
@@ -89,6 +92,7 @@ app.log.info(
         respaldo: respaldo.nombre,
         redis: `${config.redis.host}:${config.redis.port}/${config.redis.db}`,
         degradado: config.degradado.modo,
+        radius_nas_modo: config.nasModo,
         ultimo_conocido_archivo: config.degradado.ruta ?? null,
         ultimo_conocido_cargados: cargados,
     },
@@ -102,7 +106,12 @@ if (config.clientes.activo) {
     const c = config.clientes
     const pool = new pg.Pool({ ...c.db, max: 1 })
     pool.on('error', () => {})
-    const redisEventos = new Redis({ host: config.redis.host, port: config.redis.port, db: config.redis.db })
+    const redisEventos = new Redis({
+        host: config.redis.host,
+        port: config.redis.port,
+        db: config.redis.db,
+        password: config.redis.password,
+    })
     redisEventos.on('error', () => {})
     const consumidor = new ConsumidorClientes({
         redis: redisEventos,

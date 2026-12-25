@@ -1,4 +1,5 @@
 import { descifrar } from '#shared/cifrado'
+import { errorDestinoProhibido } from '#integraciones/destino_seguro'
 import {
     ClienteRouterOS,
     type Bitacora,
@@ -34,6 +35,47 @@ export class RouterSinCredenciales extends Error {
     }
 }
 
+/**
+ * La URL de la API del router apunta al propio servidor o a enlace local (`#integraciones/destino_seguro`,
+ * auditoría de seguridad dic-2026). Hereda de `RouterSinCredenciales`: quien ya trata una configuración
+ * inservible (reconciliar, sondear, diagnóstico) trata esta igual, sin conectar.
+ */
+export class RouterDestinoProhibido extends RouterSinCredenciales {
+    constructor(routerId: number, motivo: string) {
+        super(routerId, motivo)
+        this.name = 'RouterDestinoProhibido'
+    }
+}
+
+/**
+ * Laboratorio: `ROUTEROS_DESTINO_LOCAL=true` deja usar `127.0.0.1` (un CHR o un RouterOS simulado en el
+ * mismo equipo; lo usan las pruebas). También vale `INTEGRACIONES_DESTINO_LOCAL` (lo mira
+ * `errorDestinoProhibido`). Nunca en producción.
+ */
+function destinoLocalPermitido(): boolean {
+    const v = process.env.ROUTEROS_DESTINO_LOCAL
+    return v === 'true' || v === '1'
+}
+
+/**
+ * Mensaje para la persona si la URL REST del router (la de `urlDeRouter`) apunta a loopback, `localhost`,
+ * `0.0.0.0` o `169.254.0.0/16` (metadatos de la nube): una URL así solo sirve para que Argos se hable a sí
+ * mismo con la clave del router (SSRF). Las IP privadas de la LAN y del túnel siguen permitidas, y
+ * `http://` también (los MikroTik de la LAN). null si se puede usar o si la URL no se entiende (eso lo
+ * rechaza otra validación).
+ */
+export function errorDestinoRouter(router: Pick<RouterApi, 'host' | 'api_url'>): string | null {
+    if (destinoLocalPermitido()) return null
+    let url: URL
+    try {
+        url = new URL(urlDeRouter(router))
+    } catch {
+        return null
+    }
+    const error = errorDestinoProhibido(url.hostname)
+    return error ? error.replace('La URL', 'La URL de la API del router') : null
+}
+
 export interface OpcionesRouter {
     clave: Buffer
     bitacora?: Bitacora
@@ -50,6 +92,9 @@ export function urlDeRouter(router: Pick<RouterApi, 'host' | 'api_url'>): string
 }
 
 export function conexionDeRouter(router: RouterApi, op: OpcionesRouter): ConexionRouterOS {
+    // Al conectar también: un router guardado antes de la validación (o escrito sin pasar por la API).
+    const destino = errorDestinoRouter(router)
+    if (destino) throw new RouterDestinoProhibido(router.id, destino)
     if (!router.api_usuario || !router.api_password) {
         throw new RouterSinCredenciales(router.id, 'sin api_usuario o api_password')
     }

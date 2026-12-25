@@ -76,10 +76,11 @@ export interface InstanciaSmartOlt {
 export function instanciaDesdeFila(fila: FilaInstancia): InstanciaSmartOlt {
     const id = Number(fila.id)
     const token = descifrarCampo(fila.token_cifrado, 'smartolt_token', fila.empresa_id, id)
-    const config = token ? { url: fila.url, token } : null
+    const empresaId = fila.empresa_id === null ? null : Number(fila.empresa_id)
+    const config = token ? { url: fila.url, token, empresaId } : null
     return {
         id,
-        empresaId: fila.empresa_id === null ? null : Number(fila.empresa_id),
+        empresaId,
         nombre: fila.nombre,
         config,
         activo: fila.activo,

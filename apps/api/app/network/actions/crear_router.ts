@@ -11,6 +11,7 @@ import { motivoSecretoRadiusInvalido } from '#network/secreto_radius'
 import { X509Certificate } from 'node:crypto'
 import { MENSAJE_PROPOSITO } from '#network/diagnostico_routeros'
 import { MENSAJE_NAS_IP_REQUERIDA } from '#network/validators'
+import { errorDestinoRouter } from '#network/routeros/router'
 
 /**
  * La `api_ca` debe ser el certificado de una CA (`basicConstraints CA:TRUE`): pegar el del servicio
@@ -32,6 +33,18 @@ export function exigirCaValida(pem: string | null | undefined) {
         ])
     }
     if (!esCa) throw new ValidacionFallida([{ field: 'api_ca', rule: 'ca', message: MENSAJE_PROPOSITO }])
+}
+
+/**
+ * 422 si la URL REST del router (`api_url`, o `host` sin ella) apunta al propio servidor o a enlace local
+ * (`errorDestinoRouter`, auditoría de seguridad dic-2026). El campo del error es el que decide la URL.
+ */
+export function exigirDestinoRouter(router: { host: string; api_url: string | null }) {
+    const error = errorDestinoRouter(router)
+    if (!error) return
+    throw new ValidacionFallida([
+        { field: router.api_url ? 'api_url' : 'host', rule: 'destino_seguro', message: error },
+    ])
 }
 
 /** 422 en `zona_id` si la zona no existe. */
@@ -63,6 +76,11 @@ export interface DatosRouter {
     corte_identificacion?: 'ip' | 'codigo'
     /** «No usar IPv6 en este router» (decisión del PM, 17 dic): apaga los avisos de IPv6 del direccionamiento */
     ipv6_desactivado?: boolean
+    /**
+     * RADIUS-9 (auditoría dic-2026): sus clientes pueden autorizarse también desde otro NAS registrado
+     * (varios concentradores que comparten clientes). Por defecto false: solo desde este router.
+     */
+    permitir_otros_nas?: boolean
     capacidad_bajada_kbps?: number | null
     capacidad_subida_kbps?: number | null
     api_url?: string | null
@@ -233,6 +251,7 @@ export default class CrearRouter extends DomainAction<EntradaCrearRouter, Router
         await exigirZona(t.trx, datos.zona_id)
         exigirCaValida(datos.api_ca)
         exigirNasIpSiRadius(datos.modo_seguridad ?? 'radius', datos.nas_ip)
+        exigirDestinoRouter({ host: datos.host, api_url: datos.api_url ?? null })
         exigirApiSiCodigo(datos.corte_identificacion ?? 'ip', datos.api_usuario, Boolean(datos.api_password))
         // 409 `router_duplicado` si ese MikroTik ya está registrado (`contratos/routers.md`)
         await exigirRouterUnico(
