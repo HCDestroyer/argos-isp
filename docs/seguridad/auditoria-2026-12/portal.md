@@ -31,7 +31,7 @@ suspendidos, que solo ven el walled garden). Atacantes considerados:
 | PORTAL-3 | Baja | Las plantillas de documentos podían sacar datos sin escapar cambiando los delimitadores de Mustache (`{{=<% %>=}}<%& x %>`) | Corregido (mejorado) |
 | PORTAL-4 | Alta (diseño) | Contraseña por defecto común a todos los clientes de una empresa + documento = entrar como otro cliente que no la cambió, y fijarle una contraseña | Corregido (2.ª ronda) |
 | PORTAL-5 | Baja | La CSP del portal calcula el hash de **todos** los scripts en línea del HTML, así que no protege contra una inyección de HTML | Corregido (3.ª ronda) |
-| PORTAL-6 | Baja | `POST /portal/codigo` por identificador: el tiempo de respuesta (y un 503 si el canal falla) dice si el NIT o usuario PPPoE existe | Pendiente (recomendación) |
+| PORTAL-6 | Baja | `POST /portal/codigo` por identificador: el tiempo de respuesta (y un 503 si el canal falla) dice si el NIT o usuario PPPoE existe | Corregido (3.ª ronda) |
 | PORTAL-7 | Baja | `POST /portal/anuncios/:id/eventos` acepta cualquier `visitante`: con 30 peticiones por minuto por IP se inflan vistas y clics | Aceptado |
 | PORTAL-8 | Baja | Si `PORTAL_PROXIES_CONFIABLES` se solapa con la red de los clientes, un cliente escribe su `X-Forwarded-For` y suplanta otra IP | Pendiente (recomendación, A6) |
 | PORTAL-9 | Baja (doc) | `docs/seguridad/portal.md` decía que HSTS, el límite antes del validador, la `Idempotency-Key` acotada y el actor `cliente` estaban abiertos; ya estaban hechos | Corregido |
@@ -221,12 +221,35 @@ cuenta, 390 y 1280 px, claro y oscuro, sin evento `securitypolicyviolation` ni m
 página hidrata y el modo de color se aplica). Sin el nonce en `head` la prueba de navegador falla (el
 importmap queda bloqueado y la página no hidrata).
 
-### PORTAL-6 · Baja · Pendiente (recomendación)
+### PORTAL-6 · Baja · Corregido (3.ª ronda)
 
 `POST /portal/codigo` con `identificador`: si el cliente no existe responde al instante con la respuesta
 ciega; si existe, envía el correo o el Telegram dentro de la petición (cientos de ms) y responde 503 si el
 canal falla (`actions/solicitar_codigo.ts`). Con el límite por IP (30 por minuto) se puede confirmar si un
 NIT o usuario PPPoE es cliente. Recomendación: encolar el envío y responder igual en los dos casos.
+
+**Arreglo (3.ª ronda, rama `agente/a5-seguridad-3`).** Por identificador, `portal.solicitar_codigo` solo
+busca al cliente y, si existe, encola el job `enviar` en la cola BullMQ `portal-codigos`
+(`app/portal/cola_codigos.ts`: `jobId = codigo-<solicitud>`, sin el código, 3 intentos con backoff); si no
+existe, hace la misma ida y vuelta a esa cola sin encolar. Responde siempre 202 con la solicitud ciega
+(mismo cuerpo, mismo status, tiempo parecido) y nunca 503 por el canal; si Redis falla tampoco cambia la
+respuesta (queda en el log y como `envio: no_encolado` en la auditoría). El worker (dentro de
+`node ace notify:worker`, que ya carga los canales) corre la acción nueva `portal.enviar_codigo`
+(`actions/enviar_codigo.ts`): genera el código, guarda el hash con esa solicitud y lo envía al destino
+registrado; es idempotente por `solicitud` (UNIQUE), no envía una solicitud vencida, respeta
+`PORTAL_CODIGO_MAX_HORA` y, si el canal falla, audita el error y no deja código (el fallo queda en la cola
+y en `audit.acciones`). Las dos filas de auditoría comparten el `request_id` de la petición. Por IP y en la
+primera entrada con la contraseña de la empresa el envío sigue en la petición: ahí el cliente ya está
+identificado y la respuesta lo dice a propósito.
+
+**Prueba.** `apps/api/tests/portal/seguridad_auditoria_3.spec.ts`: con el canal caído, cliente existente e
+inexistente dan la misma respuesta (status, cabecera, claves, destino, vigencia), el error queda en
+`portal.enviar_codigo` con el `request_id` de la petición y no hay código; el job existe solo para el
+cliente existente y no lleva el código, la petición no envía nada ni escribe en `notify.envios`; procesar
+dos veces envía una sola vez; encolar dos veces deja un job; vencida no se envía; la mediana de tiempo de
+los dos casos difiere menos de 150 ms. Sin el arreglo fallan 2 de las 4 (503 contra 202 y sin job).
+`acceso.spec.ts` y las demás suites que piden código por identificador procesan la cola con
+`procesarCodigosEncolados()`.
 
 ### PORTAL-7 · Baja · Aceptado
 
