@@ -159,6 +159,16 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 - La configuración de un servicio externo es por empresa cuando puede haber más de uno (un ACS, una OLT, una pasarela por empresa); nunca un único global implícito.
 - Archivos y adjuntos en almacenamiento compartido, no en el disco de una instancia.
 
+### 15. Seguridad (auditoría del 25 dic 2026, `docs/seguridad/index.md`)
+
+- Toda acción que recibe el id de una entidad de empresa (empresa, cliente, servicio, caja, sesión, respaldo…) llama `exigirAccesoEmpresa` o filtra por `empresasDeLaLista(ctx.empresa)` **en la acción**, no solo en la ruta. Fuera del alcance: 403 `empresa_no_permitida` o 404.
+- Toda salida HTTP a una URL que configura un usuario (integraciones, router, webhooks) pasa por `app/integraciones/destino_seguro.ts`: nada de loopback, `localhost` ni `169.254.0.0/16`.
+- Los servicios internos exigen su token: `aaa` con `AAA_REST_TOKEN` y la API interna con `INTERNAL_TOKEN`. Los generan el instalador y `argosisp actualizar`; nunca un valor de ejemplo en producción. `/api/v1/internal/*` no se publica en el proxy.
+- Webhooks entrantes: firma HMAC con comparación de tiempo constante, ventana de tiempo e idempotencia por id. Todo token o secreto se compara en tiempo constante.
+- Secretos y credenciales nunca en respuestas, logs ni `audit.*`. Si aparece un campo sensible nuevo, va en `RUTAS_OCULTAS_LOG` (`config/logger.ts`) y en el enmascarado de `audit.cambios`.
+- Panel y portal: sin `v-html`, `innerHTML` ni `javascript:` (lo vigila ESLint), CSV con `sinFormula` y redirecciones solo internas (`urlSegura.ts`). Las cabeceras de seguridad y la CSP están en `apps/web/server`, `apps/portal/server`, `app/shared/cabeceras_seguridad.ts` y los Caddyfile.
+- Un hallazgo de seguridad se corrige con una prueba que falla sin el arreglo, y si el control puede volver a romperse, con una verificación automática en CI.
+
 ## Catálogo de eventos (nombre, payload mínimo)
 
 | Evento | Emite | Payload |
