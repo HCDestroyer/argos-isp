@@ -73,13 +73,21 @@ async function abrir() {
     abriendo.value = true
     const resultado = await horus.abrir({ tipo: props.tipo, id_externo: String(props.idExterno) })
     abriendo.value = false
-    if (resultado.ok) {
+    // Segunda barrera (PANEL-4): la pestaña en blanco comparte el origen del panel, así que un
+    // `javascript:` correría aquí. La API ya valida la URL de Horus.
+    const url = resultado.ok ? urlExternaSegura(resultado.data.url) : null
+    if (resultado.ok && url) {
         if (ventana) {
-            ventana.location.replace(resultado.data.url)
+            ventana.location.replace(url)
         }
         else {
-            avisarBloqueo(resultado.data.url)
+            avisarBloqueo(url)
         }
+        return
+    }
+    if (resultado.ok) {
+        ventana?.close()
+        toast.add({ title: 'No se pudo abrir Horus', description: 'Horus devolvió una dirección que no es http:// ni https://.', icon: 'i-lucide-circle-alert', color: 'error' })
         return
     }
     ventana?.close()

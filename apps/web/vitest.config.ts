@@ -4,6 +4,8 @@ export default defineVitestConfig({
     test: {
         environment: 'nuxt',
         include: ['tests/**/*.test.ts'],
+        // Las de servidor compilan el panel y corren en Node (`vitest.servidor.config.ts`).
+        exclude: ['tests/servidor/**', '**/node_modules/**'],
         setupFiles: ['tests/setup.ts'],
         // Montar el entorno Nuxt tarda más de 10 s cuando varias apps prueban en paralelo (pnpm -r test, CI).
         hookTimeout: 60_000,
