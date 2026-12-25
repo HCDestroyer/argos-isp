@@ -41,6 +41,9 @@ import { fuenteDeWebhook, type FilaCuentaPasarela } from '#billing/pasarelas/cue
  *    conciliación lo reporta.
  */
 
+/** moneda de los cobros en línea de Argos (`crearCobro` siempre pide GTQ) */
+const MONEDA_COBROS = 'GTQ'
+
 export interface EntradaWebhookPasarela {
     proveedor: string
     /** identificador público de la cuenta en la URL; ausente en la ruta anterior */
@@ -207,6 +210,19 @@ export default class ProcesarWebhookPasarela extends DomainAction<
         t.fijarEntidad('cobro_pasarela', cobro.id)
         t.fijarEmpresa(Number(cobro.empresa_id))
 
+        // los cobros de Argos son en GTQ: un aviso de pago o reembolso en otra moneda no se aplica
+        // aunque el número coincida (la conciliación lo reporta); mejora de la auditoría 2026-12
+        if (
+            (aviso.estado === 'pagado' || aviso.estado === 'reembolsado') &&
+            aviso.moneda &&
+            aviso.moneda !== MONEDA_COBROS
+        ) {
+            logger.warn(
+                { proveedor, cobro_id: cobro.id, moneda: aviso.moneda },
+                'Aviso de la pasarela en otra moneda: no se aplica (la conciliación lo reporta)',
+            )
+            return { ...base, cobro_id: cobro.id, pago_id: cobro.pago_id, ignorado: 'moneda_distinta' }
+        }
         if (aviso.estado === 'reembolsado') return this.reembolsar(t, proveedor, aviso, cobro, base)
 
         if (cobro.estado === 'pagado') {
