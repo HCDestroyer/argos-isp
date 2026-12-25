@@ -212,6 +212,31 @@ fijar_token_respaldos() {
     log "token del agente de respaldos generado (BACKUP_AGENTE_TOKEN en el .env)"
 }
 
+# Escribe AAA_REST_TOKEN en el .env si falta (instalaciones anteriores a la auditoría de seguridad
+# 2026-12): FreeRADIUS lo manda como Bearer a /aaa/* y aaa lo exige; sin él aaa responde a cualquiera
+# que alcance su puerto, contraseña PPPoE incluida. Nunca reemplaza uno que ya existe. 64 hex.
+fijar_token_aaa() {
+    es_nodo_portal && return 0
+    [ -z "$(leer_env AAA_REST_TOKEN)" ] || return 0
+    fijar_env AAA_REST_TOKEN "$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    log "credencial de FreeRADIUS hacia aaa generada (AAA_REST_TOKEN en el .env)"
+}
+
+# AAA_INTERNAL_TOKEN (= INTERNAL_TOKEN de la API; Bearer de /api/v1/internal/* para aaa, coa y el agente
+# WireGuard): si falta, es el de ejemplo o tiene menos de 32 caracteres, se genera uno de 48 (auditoría de
+# seguridad 2026-12, NUC-5). `argosisp levantar` recrea api, aaa, coa y el agente con el valor nuevo.
+fijar_token_interno() {
+    es_nodo_portal && return 0
+    local actual
+    actual="$(leer_env AAA_INTERNAL_TOKEN)"
+    case "$actual" in
+        '' | marcador | *ejemplo* | cambia* | changeme | token-interno-de-*) ;;
+        *) [ "${#actual}" -lt 32 ] || return 0 ;;
+    esac
+    fijar_env AAA_INTERNAL_TOKEN "$(head -c 72 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 48)"
+    log "token interno de aaa, coa y WireGuard regenerado (AAA_INTERNAL_TOKEN en el .env: faltaba o era débil)"
+}
+
 # Almacenamiento de archivos (contratos/almacenamiento.md): local (volumen comprobantes) o s3
 almacen_s3() { [ "$(leer_env ALMACENAMIENTO_CONTROLADOR)" = s3 ]; }
 minio_activo() { ! es_nodo_portal && [ "$(leer_env ARGOSISP_MINIO)" = 1 ]; }
@@ -968,6 +993,8 @@ cmd_levantar() {
     requiere_instalacion
     bloquear
     fijar_api_portal
+    fijar_token_aaa
+    fijar_token_interno
     if ! es_nodo_portal; then
         local dns velocidad
         dns="$(avisos_dns)"
@@ -1027,6 +1054,8 @@ cmd_actualizar() {
     registrar actualizar
     fijar_api_portal
     fijar_token_respaldos
+    fijar_token_aaa
+    fijar_token_interno
 
     local instalada tipo respaldo
     instalada="$(version_instalada)"

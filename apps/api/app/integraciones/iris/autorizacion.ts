@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { errorDestinoProhibido } from '#integraciones/destino_seguro'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { Transaccion } from '#shared/domain_action'
@@ -137,6 +138,8 @@ export function normalizarOrigenIris(
         return { origen: null, host: null, error: 'Solo https://' }
     }
     if (!url.hostname) return { origen: null, host: null, error: 'Falta el dominio de Iris' }
+    const destino = permiteHttpIris() ? null : errorDestinoProhibido(url.hostname)
+    if (destino) return { origen: null, host: null, error: destino }
     if (url.username || url.password) {
         return { origen: null, host: null, error: 'La URL no lleva usuario ni contraseña' }
     }

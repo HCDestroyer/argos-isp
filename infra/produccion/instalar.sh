@@ -462,6 +462,8 @@ APP_KEY=$(aleatorio 48)
 # Cifra contraseñas PPPoE y secrets RADIUS: sin ella no se pueden leer. Guárdala fuera del servidor.
 AAA_PPP_KEY=$(head -c 32 /dev/urandom | base64 -w0)
 AAA_INTERNAL_TOKEN=$(aleatorio 48)
+# Bearer de FreeRADIUS hacia aaa (/aaa/*): sin él aaa responde a cualquiera que alcance su puerto
+AAA_REST_TOKEN=$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 RADIUS_LOCAL_SECRET=$(aleatorio 32)
 METRICS_TOKEN=$(aleatorio 40)
 TELEGRAM_WEBHOOK_SECRET=$(aleatorio 48)
