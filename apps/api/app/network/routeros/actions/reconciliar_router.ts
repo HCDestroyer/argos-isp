@@ -43,6 +43,7 @@ import {
     aplicarCorte,
     aplicarEstado,
     ordenarAccesoProxy,
+    ordenarColasSueltas,
     asegurarVelocidad,
     leerCorteRouter,
     enTransicion,
@@ -468,6 +469,12 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
                         })
                     }
                 }
+                // Colas de servicio sin padre antes de argosisp-router: detrás de él no se aplican (§14.4).
+                await paso('/queue/simple ordenar sueltas', async () => {
+                    salida.correcciones.push(
+                        ...(await ordenarColasSueltas(cliente, ctxPlan, salida.avisos, vel.estado?.alFinal)),
+                    )
+                })
                 // Reglas por servicio del proxy de corte antes de la final sin código y de las del operador.
                 if (codigoEfectivo) {
                     await paso('/ip/proxy/access ordenar', async () => {

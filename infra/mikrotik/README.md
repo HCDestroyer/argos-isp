@@ -605,6 +605,58 @@ El reconciliador deja en cada router con API, sea cual sea la estrategia, lo mis
 
 El destino del NAT de corte (IPv4, IPv6 y puerto del portal) y el modo de suspensión se editan en el panel, **Configuración → Portal de corte** (`core.portal_corte`, `contratos/control-velocidad.md` §10.7); al guardar, ArgosIsp reconcilia todos los routers. `ROUTERS_SERVICIO_PORTAL_V4/_V6/_PUERTO` y `COA_SUSPENDER` solo son el valor inicial mientras nadie guarda esa pantalla. El FQDN del portal y el walled garden siguen saliendo del servidor (`ROUTERS_SERVICIO_PORTAL_FQDN`, `_WALLED_GARDEN`, … o `PORTAL_URL_PUBLICA`). El chequeo `corte` de «Probar conexión» (`GET /api/v1/routers/:id/diagnostico-corte`) dice qué falta y si el router llega al portal (`/tool fetch`); «Reconciliar ahora» (`POST /api/v1/routers/:id/reconciliar`) lo crea.
 
+### Padre del plan en grupos en un CHR (`contratos/control-velocidad.md` §14.3 y §14.4)
+
+**Verificado el 25-12-2026 en dos CHR RouterOS 7.24.5** (`chr-7.24.5.img` de `download.mikrotik.com`) en qemu sin KVM (TCG) dentro del contenedor de desarrollo: r1 es el router de Argos (servidor PPPoE `lab` en `ether2`, `10.79.255.254/16`, usuario REST `argos`), r2 hace de clientes (hasta 210 `pppoe-client` en su `ether2` y una IP en una VRF `wisp` como WISP). `ether2` de los dos está unida con `-netdev socket`. Argos real (acciones `routeros.reconciliar` y `sesiones.sondear_ppp` contra Postgres) sin RADIUS (`modo_seguridad = api`), estrategia `perfil_ppp` + `jerarquico`, un plan con reuso 4 y 210 servicios con IPv4 fija de dos en dos (`10.79.0.2`, `.4`, …: no se agregan en CIDR, como el plan 33 del PM).
+
+| Qué                                                    | Resultado en el CHR                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 120 sesiones                                           | Un solo padre `argosisp-plan-1` (120 elementos), `parent=argosisp-router`, sin errores                                                                                                                                                                                                                                                                                                                                                                 |
+| 210 sesiones (90 conectan con el perfil `plan-1`)      | Reconciliación sin `target_maximo`: `argosisp-plan-1-g1` y `-g2` (105 servicios cada uno, `max-limit` 131250000/525000000 cada uno = la mitad del plan), `parent=argosisp-router`; `argosisp-router target=100.64.1.0/24,10.79.0.0/16,2001:db8:100::/40` (sus redes). Las 210 sesiones conservan su `session-id` (nadie se desconectó) y sus colas dinámicas siguen con `parent=argosisp-plan-1`; los 210 `/ppp secret` ya dicen `profile=plan-1-g<k>` |
+| Reconectan las 210                                     | Cada `<pppoe-…>` queda con `parent=argosisp-plan-1-g<k>` de su grupo en `network.grupos_padre`; `argosisp-plan-1` se borra; `target` de cada grupo: 105 elementos; otra reconciliación no escribe nada                                                                                                                                                                                                                                                 |
+| Tráfico de un cliente de un grupo (20 pings de 1000 B) | `<pppoe-chr-1-7>` 20000/20000, `argosisp-plan-1-g1` 20000/20000, `argosisp-router` 20000/20000                                                                                                                                                                                                                                                                                                                                                         |
+
+**Lo que el CHR mostró y la regla no preveía** (pings de 1400 B cada 10 ms, ~1,1 Mbps, contra colas de 64k; `bytes` y pérdida):
+
+| Prueba                                                                                                       | `bytes` (subida/bajada)                     | Pérdida                                     |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------- |
+| WISP `10.79.200.2` con su cola `parent=none` de 64k **después** de `argosisp-router` (`target=10.79.0.0/16`) | su cola 0/0, `argosisp-router` 0/0          | ~35 % (la misma que sin cola: no limita)    |
+| Igual con `argosisp-router` a 64k y la cola del WISP a 50M                                                   | todo 0/0                                    | ~30 % (tampoco limita el techo)             |
+| Control: `argosisp-router` deshabilitado                                                                     | su cola 25200/19600                         | 98 % (limita)                               |
+| La cola del WISP **antes** de `argosisp-router`                                                              | su cola 25200/21000                         | 100 % (limita)                              |
+| Sesión PPPoE de 64k cuya IP (`10.79.2.20`) no está en el `target` de su padre (`10.79.1.0/24`)               | todo 0/0                                    | ~40 % (ni su propio `rate-limit` la limita) |
+| La misma con su IP agregada al `target` del padre                                                            | 40600/40600                                 | 99 %                                        |
+| Sesión del perfil `susp-lab` (`rate-limit=64k`, sin `parent-queue` ni `insert-queue-before`)                 | su cola queda **al final** de la lista, 0/0 | 3 %                                         |
+| El mismo perfil con `insert-queue-before=argosisp-suspendidos` (ancla arriba)                                | su cola queda arriba, 25200/25200           | 100 %                                       |
+| Hermanas bajo `argosisp-router`: un padre amplio (`10.79.0.0/16`) **antes** del grupo del cliente            | el amplio cuenta todo, el grupo 0/0         |                                             |
+| El padre amplio **después** del grupo                                                                        | el grupo y la sesión cuentan                | 100 %                                       |
+
+Es decir: RouterOS toma la primera cola de nivel superior que coincide y baja a la primera hija que coincide; lo que coincide con un padre y con ninguna hija no se cuenta ni se limita, y ya no llega a las colas de nivel superior que siguen. Corregido en `app/network/routeros/` (§14.4): las colas de servicio sin padre se mueven antes de `argosisp-router` y el padre heredado que no cabe usa las redes del router y va al final. Verificado después en el CHR: con 210 sesiones bajo el heredado, la sesión `chr-1-125` (conectó después de escribirse el `target` de 120) cuenta 20000/20000 en su cola, en el heredado y en `argosisp-router`, y una cola `argosisp:servicio:<id>` creada al final con `PUT` pasa antes de `argosisp-router` con `POST /rest/queue/simple/move`.
+
+**Cómo correrlo** (unos 3 minutos con TCG; prueba `apps/api/tests/network/chr_padre_grupos.spec.ts`, se salta sin las variables):
+
+```bash
+apt-get install -y qemu-system-x86 qemu-utils unzip
+mkdir -p ~/chr && cd ~/chr
+curl -sSO https://download.mikrotik.com/routeros/7.24.5/chr-7.24.5.img.zip && unzip chr-7.24.5.img.zip
+cp chr-7.24.5.img r1.img && cp chr-7.24.5.img r2.img
+# r1: REST en 127.0.0.1:8081 y SSH en 2221; r2: SSH en 2222; ether2 de los dos unidas por un socket
+setsid qemu-system-x86_64 -m 512 -smp 2 -accel tcg,thread=multi -nographic -serial null -drive file=r1.img,format=raw,if=virtio \
+  -netdev user,id=n1,hostfwd=tcp:127.0.0.1:2221-:22,hostfwd=tcp:127.0.0.1:8081-:80 -device virtio-net-pci,netdev=n1 \
+  -netdev socket,id=l1,listen=127.0.0.1:12340 -device virtio-net-pci,netdev=l1 </dev/null >r1.log 2>&1 &
+setsid qemu-system-x86_64 -m 1024 -smp 2 -accel tcg,thread=multi -nographic -serial null -drive file=r2.img,format=raw,if=virtio \
+  -netdev user,id=n2,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n2 \
+  -netdev socket,id=l2,connect=127.0.0.1:12340 -device virtio-net-pci,netdev=l2 </dev/null >r2.log 2>&1 &
+# r1 (admin sin clave la primera vez): usuario REST, www, red de clientes y servidor PPPoE
+ssh -p 2221 admin@127.0.0.1 '/user add name=argos password=<clave> group=full; /ip service set www disabled=no; /ip address add address=10.79.255.254/16 interface=ether2; /ppp profile set default local-address=10.79.255.254; /interface pppoe-server server add service-name=lab interface=ether2 one-session-per-host=no disabled=no'
+cd <repo>/apps/api
+DB_DATABASE=argosisp_test_a6 PORT=3406 COLAS_PREFIJO=a6 AAA_REDIS_PREFIJO=a6:aaa:user: \
+ROUTEROS_CHR_URL=http://127.0.0.1:8081 ROUTEROS_CHR_USUARIO=argos ROUTEROS_CHR_PASSWORD=<clave> \
+ROUTEROS_CHR_CLIENTE=admin@127.0.0.1:2222 node ace test --files tests/network/chr_padre_grupos.spec.ts
+```
+
+La prueba borra los `pppoe-client` `chr-*` de r2 al empezar; para repetirla en el mismo r1 quita antes lo de la corrida anterior: `/ppp active remove [find]; /ppp secret remove [find where name~"^chr-"]; /queue simple remove [find where !dynamic]; /ppp profile remove [find where name~"^plan-"]`. Las mediciones de tráfico de la tabla de arriba se hicieron a mano con `/queue simple reset-counters-all`, `/ping … count=150 size=1400 interval=0.01` desde r2 y los `bytes` de cada cola.
+
 ## Usuario de la API REST y HTTPS
 
 ArgosIsp habla con el router por la API REST (`/rest/...` sobre `www-ssl`). `lab.rsc` crea:

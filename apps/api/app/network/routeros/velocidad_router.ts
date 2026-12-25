@@ -440,6 +440,11 @@ export interface EstadoVelocidad {
      * está, en `conservar`) y el dispatcher emite `routeros.fallido` con el detalle.
      */
     errores: ErrorReglaOro[]
+    /**
+     * `comment` de colas simples que van al final de la lista (padres heredados con el target amplio,
+     * §14.4); las ordena el dispatcher (`ordenarColasSueltas`).
+     */
+    alFinal?: string[]
 }
 
 /** Menús con objetos de velocidad, en el orden en que se borran los sobrantes (hijas primero). */
@@ -714,6 +719,44 @@ export function targetRouterAmplio(router: RouterVelocidad, elementos: readonly 
     return excedeTarget(amplio) ? null : amplio
 }
 
+/** ¿Es la cola de un servicio de ArgosIsp (`comment = argosisp:servicio:<id>`)? */
+const esColaServicio = (o: ObjetoRouterOS) => /^argosisp:servicio:\d+(?::|$)/.test(o.comment ?? '')
+const sinPadre = (o: ObjetoRouterOS) => !o.parent || o.parent === 'none'
+
+/**
+ * Orden de las colas sueltas frente a `argosisp-router` (`contratos/control-velocidad.md` §14.4, probado en
+ * un CHR 7.24.5): RouterOS recorre las colas de nivel superior en orden y toma la primera cuyo `target`
+ * coincide; si es un padre, baja a sus hijas, y un paquete que no coincide con ninguna hija **no se cuenta
+ * ni se limita en ningún lado** (tampoco en el padre) y ya no llega a las colas de nivel superior que
+ * siguen. Con el `target` amplio del router (sus redes), la cola de un servicio sin padre (un WISP
+ * suspendido, `parent=none`) que esté después de `argosisp-router` deja de limitar.
+ *
+ * Devuelve los `move` que llevan cada cola estática de servicio sin padre que esté después de
+ * `argosisp-router` justo antes de él (en su orden), y los nombres de las colas estáticas del operador
+ * sin padre que quedan después y caen en su `target` (no se mueven: solo un aviso). Sin `argosisp-router`,
+ * nada.
+ */
+export function colasSueltasTrasRouter(tabla: readonly ObjetoRouterOS[]): {
+    movimientos: Array<{ id: string; destino: string }>
+    ajenas: string[]
+} {
+    const estaticas = tabla.filter((o) => o.dynamic !== 'true')
+    const i = estaticas.findIndex((o) => o.comment === COMMENT_PADRE_ROUTER)
+    if (i < 0) return { movimientos: [], ajenas: [] }
+    const router = estaticas[i]!
+    const redes = (router.target ?? '').split(',').filter((t) => t.trim() !== '')
+    const despues = estaticas.slice(i + 1).filter(sinPadre)
+    const movimientos = despues.filter(esColaServicio).map((o) => ({ id: o['.id'], destino: router['.id'] }))
+    const ajenas = despues
+        .filter((o) => !esColaServicio(o) && !(o.comment ?? '').startsWith('argosisp'))
+        .filter((o) => {
+            const elementos = (o.target ?? '').split(',').filter((t) => t.trim() !== '')
+            return elementos.length > 0 && fueraDeRedes(redes, elementos).length < elementos.length
+        })
+        .map((o) => o.name ?? o['.id'])
+    return { movimientos, ajenas }
+}
+
 const dobles = (n: number) => `${n}/${n}`
 const sumar = (a: { subida: number; bajada: number }, b: { subida: number; bajada: number }) => ({
     subida: a.subida + b.subida,
@@ -776,6 +819,7 @@ export function estadoVelocidadRouter(
         avisos: [...simple.avisos, ...arbol.avisos, ...locales.avisos],
         conservar: [...simple.conservar, ...arbol.conservar, ...locales.conservar],
         errores: [...simple.errores, ...arbol.errores],
+        alFinal: simple.alFinal ?? [],
     }
 }
 
@@ -800,6 +844,7 @@ function estadoSimple(
     const avisos: string[] = []
     const conservar: string[] = []
     const errores: ErrorReglaOro[] = []
+    const alFinal: string[] = []
     const sesionesPpp = new Map(planes.flatMap((p) => Object.entries(p.sesiones_ppp ?? {})))
     const dinamicas = hijasDinamicas(lectura, sesionesPpp)
     const leidos = hijosLeidos(lectura)
@@ -1059,15 +1104,40 @@ function estadoSimple(
                 const lim = limitesPadreSuma(vel, leidos.get(n) ?? SIN_HIJOS)
                 // El perfil de un grupo heredado se conserva mientras tenga sesiones (como en §4).
                 if (p.grupo) conservar.push(`/ppp/profile|${claveTexto({ comment })}`)
+                let targetsHeredado = targets
                 if (excedeTarget(targets)) {
+                    // Probado en un CHR 7.24.5 (§14.4): una sesión cuya dirección no está en el target de su
+                    // padre no se cuenta ni se limita (ni su propio rate-limit). Conservar la cola vieja dejaba
+                    // sin límite a las que conectaron después de escribirla. Con las redes del router el target
+                    // cubre a todas; la cola va al final de la lista para que los grupos y los demás planes,
+                    // con su target exacto, tomen primero lo suyo (RouterOS toma la primera hija que coincide).
+                    const amplio = targetRouterAmplio(
+                        router,
+                        sesiones.flatMap((h) => [
+                            ...h.v4,
+                            ...h.v6,
+                            ...(h.sin_direcciones ? h.interfaces : []),
+                        ]),
+                    )
+                    if (!amplio) {
+                        avisos.push(
+                            `plan ${id}: ${sesiones.length} sesiones siguen bajo ${n} hasta reconectar; su target no ` +
+                                `cabe en ${MAX_ELEMENTOS_TARGET} elementos y el router conserva esa cola como está ` +
+                                '(registra en Argos las redes de clientes del router para cubrirlas)',
+                        )
+                        conservarPadre(comment, false)
+                        continue
+                    }
                     avisos.push(
                         `plan ${id}: ${sesiones.length} sesiones siguen bajo ${n} hasta reconectar; su target no cabe ` +
-                            `en ${MAX_ELEMENTOS_TARGET} elementos y el router conserva esa cola como está`,
+                            `en ${MAX_ELEMENTOS_TARGET} elementos: usa las redes de clientes del router y va al final ` +
+                            'de las colas',
                     )
-                    conservarPadre(comment, false)
-                    continue
+                    targetsHeredado = amplio
+                    alFinal.push(comment)
+                } else {
+                    avisos.push(`plan ${id}: ${sesiones.length} sesiones siguen bajo ${n} hasta reconectar`)
                 }
-                avisos.push(`plan ${id}: ${sesiones.length} sesiones siguen bajo ${n} hasta reconectar`)
                 if (parent === NOMBRE_PADRE_ROUTER) {
                     sumarAlRouter([], lim.limit_at_kbps, sesiones)
                     delRouter.estaticos = sumarHijos(
@@ -1075,7 +1145,7 @@ function estadoSimple(
                         hijo(lim.max_limit_kbps, null, lim.limit_at_kbps),
                     )
                 }
-                colasPlan.push(colaPadre(n, comment, targets, lim, parent))
+                colasPlan.push(colaPadre(n, comment, targetsHeredado, lim, parent))
             }
         }
 
@@ -1252,6 +1322,7 @@ function estadoSimple(
         avisos,
         conservar,
         errores,
+        alFinal,
     }
 }
 
