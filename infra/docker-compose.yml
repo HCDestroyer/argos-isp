@@ -61,6 +61,8 @@ x-api-env: &api-env
   DB_DATABASE: argosisp
   REDIS_HOST: redis
   REDIS_PORT: '6379'
+  # requirepass de Redis (INF-9); vacía en desarrollo (las pruebas del host usan 127.0.0.1:6379 sin clave)
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
   SMTP_HOST: mailpit
   SMTP_PORT: '1025'
   MAIL_FROM: ${MAIL_FROM:-ArgosIsp <no-responder@argosisp.example>}
@@ -235,22 +237,21 @@ services:
     restart: unless-stopped
     # Sin TTL ni expulsión: la caché se invalida por evento (CLAUDE.md, regla 5) y BullMQ exige
     # noeviction. maxmemory 0 = sin límite. AOF para no perder colas ni streams al reiniciar.
+    # --requirepass solo con REDIS_PASSWORD (INF-9); sin ella, como siempre.
     command:
-      - redis-server
-      - --appendonly
-      - 'yes'
-      - --appendfsync
-      - everysec
-      - --maxmemory
-      - '0'
-      - --maxmemory-policy
-      - noeviction
+      - sh
+      - -c
+      - >-
+        exec docker-entrypoint.sh redis-server --appendonly yes --appendfsync everysec --maxmemory 0
+        --maxmemory-policy noeviction $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     volumes:
       - redisdata:/data
     ports:
       - 127.0.0.1:${REDIS_PORT_HOST:-6379}:6379
     healthcheck:
-      test: [CMD, redis-cli, ping]
+      test: [CMD-SHELL, 'if [ -n "$$REDIS_PASSWORD" ]; then export REDISCLI_AUTH="$$REDIS_PASSWORD"; fi; redis-cli ping | grep -q PONG']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -735,6 +736,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       # Respaldo cuando Redis no tiene el servicio: api (GET /internal/aaa/servicio) o fixtures.
       AAA_RESPALDO: ${AAA_RESPALDO:-api}
       AAA_API_URL: ${AAA_API_URL:-http://api:3333/api/v1/}
@@ -812,6 +814,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       DB_HOST: postgres
       DB_PORT: '5432'
       DB_USER: ${DB_APP_USER:-argosisp_api}
@@ -959,6 +962,7 @@ services:
       INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN:-}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       ARGOSISP_WG_RED: ${ARGOSISP_WG_RED:-10.255.0.0/16}
       ARGOSISP_WG_ESTADO_CADA_S: ${ARGOSISP_WG_ESTADO_CADA_S:-60}
     volumes:

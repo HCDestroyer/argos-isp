@@ -144,6 +144,18 @@ const ipv6Desactivado = () =>
                 '«No se usa». No cambia lo que ya está asignado. Alta sin el campo: false',
         })
 
+/** RADIUS-9 (auditoría de seguridad dic-2026): clientes de este router desde otros NAS. */
+const permitirOtrosNas = () =>
+    vine
+        .boolean()
+        .optional()
+        .meta({
+            description:
+                'Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS ' +
+                'registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo ' +
+                'autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos)',
+        })
+
 const corteIdentificacion = () =>
     vine
         .enum(CORTE_IDENTIFICACION)
@@ -180,6 +192,7 @@ const camposRouter = {
     tipo_conexion: tipoConexionRouter(),
     corte_identificacion: corteIdentificacion(),
     ipv6_desactivado: ipv6Desactivado(),
+    permitir_otros_nas: permitirOtrosNas(),
     empresa_sugerida_id: empresaSugerida(),
     zona_id: zonaRouter(),
     coordenadas: coordenadasRouter(),
@@ -242,6 +255,7 @@ export const editarRouterValidator = conMensajes(
             tipo_conexion: tipoConexionRouter(),
             corte_identificacion: corteIdentificacion(),
             ipv6_desactivado: ipv6Desactivado(),
+            permitir_otros_nas: permitirOtrosNas(),
             empresa_sugerida_id: empresaSugerida(),
             zona_id: zonaRouter(),
             coordenadas: coordenadasRouter(),

@@ -68,6 +68,7 @@ test.group('AAA · registro de autorización RADIUS', (group) => {
             pass_ppp: fila.pass_ppp,
             estado: 'activo',
             router_id: routerId,
+            permitir_otros_nas: false,
             control_velocidad: 'simple',
             // estrategia migrada (`simple`): rate-limit por RADIUS, sin perfil del plan con reuso 1
             velocidad: {

@@ -9,7 +9,8 @@ export interface Config {
     port: number
     host: string
     logLevel: string
-    redis: { host: string; port: number; db: number; prefijo: string }
+    /** `password`: `REDIS_PASSWORD` (requirepass, INF-9); undefined = Redis sin contraseña */
+    redis: { host: string; port: number; db: number; password: string | undefined; prefijo: string }
     /** Prefijo de BullMQ: el mismo `COLAS_PREFIJO` que el worker de `apps/api`. */
     colasPrefijo: string
     respaldo: 'api' | 'fixtures'
@@ -72,6 +73,7 @@ export function leerConfig(env: NodeJS.ProcessEnv = process.env): Config {
             host: env.REDIS_HOST ?? 'localhost',
             port: numero(env.REDIS_PORT, 6379),
             db: numero(env.REDIS_DB, 0),
+            password: env.REDIS_PASSWORD || undefined,
             prefijo: env.AAA_REDIS_PREFIJO ?? 'aaa:user:',
         },
         colasPrefijo: env.COLAS_PREFIJO || 'argosisp',

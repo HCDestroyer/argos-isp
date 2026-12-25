@@ -103308,7 +103308,8 @@
               "enum": [
                 "coa",
                 "disconnect",
-                "routeros"
+                "routeros",
+                "radius"
               ]
             }
           },
@@ -110324,6 +110325,10 @@
                     "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
                     "type": "boolean"
                   },
+                  "permitir_otros_nas": {
+                    "description": "Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos)",
+                    "type": "boolean"
+                  },
                   "empresa_sugerida_id": {
                     "type": [
                       "integer",
@@ -110658,6 +110663,10 @@
                   },
                   "ipv6_desactivado": {
                     "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
+                    "type": "boolean"
+                  },
+                  "permitir_otros_nas": {
+                    "description": "Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos)",
                     "type": "boolean"
                   },
                   "empresa_sugerida_id": {
@@ -132092,6 +132101,7 @@
           "pass_ppp",
           "estado",
           "router_id",
+          "permitir_otros_nas",
           "control_velocidad",
           "plan",
           "ipv4",
@@ -132120,6 +132130,10 @@
           "router_id": {
             "type": "integer",
             "minimum": 1
+          },
+          "permitir_otros_nas": {
+            "type": "boolean",
+            "description": "network.routers.permitir_otros_nas del router del servicio (RADIUS-9): false = aaa rechaza con nas_distinto si pregunta otro NAS registrado"
           },
           "control_velocidad": {
             "type": "string",
@@ -161333,8 +161347,10 @@
             "enum": [
               "coa",
               "disconnect",
-              "routeros"
-            ]
+              "routeros",
+              "radius"
+            ],
+            "description": "radius: Access-Reject o accounting ignorado porque el NAS no es el router del servicio (RADIUS-9; `respuesta.motivo` nas_distinto o nas_ip_ajena, `router_id` = el NAS que preguntó)"
           },
           "router_id": {
             "type": [
@@ -161363,7 +161379,7 @@
           "comando": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Lo que se envió. CoA/Disconnect: `evento_id`, `evento`, `razon`, `sesion_id`, `nas_ip`, `puerto`, `atributos`, `intento`. RouterOS: `metodo`, `ruta`, `id`, `propiedades`, `host`, `intento` u `operacion` (fila final de un fallo)"
+            "description": "Lo que se envió. CoA/Disconnect: `evento_id`, `evento`, `razon`, `sesion_id`, `nas_ip`, `puerto`, `atributos`, `intento`. RouterOS: `metodo`, `ruta`, `id`, `propiedades`, `host`, `intento` u `operacion` (fila final de un fallo). radius: `operacion` (access-request o accounting), `tipo`, `user_ppp`, `nas_ip`, `nas_router_id`, `router_dueno_id`"
           },
           "respuesta": {
             "type": [
@@ -195972,6 +195988,10 @@
           "ipv6_desactivado": {
             "type": "boolean",
             "description": "«No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+          },
+          "permitir_otros_nas": {
+            "type": "boolean",
+            "description": "RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject (nas_distinto). Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
           },
           "control_velocidad": {
             "type": "string",

@@ -43,12 +43,42 @@ test('AAA_INTERNAL_TOKEN: se regenera vacío, de ejemplo o corto; uno fuerte se 
     assert.equal(correr('fijar_token_interno', 'Qm9sYXNkZmFzZGZhc2RmYXNkZmFzZGZhc2RmYXNkZmFz'), null)
 })
 
-test('levantar y actualizar llaman a las dos funciones', () => {
+test('levantar y actualizar llaman a las tres funciones', () => {
     for (const cmd of ['cmd_levantar', 'cmd_actualizar']) {
         const cuerpo = funcion(cmd)
         assert.match(cuerpo, /\n\s+fijar_token_aaa\n/, `${cmd} sin fijar_token_aaa`)
         assert.match(cuerpo, /\n\s+fijar_token_interno\n/, `${cmd} sin fijar_token_interno`)
+        assert.match(cuerpo, /\n\s+fijar_redis_password\n/, `${cmd} sin fijar_redis_password`)
     }
+})
+
+test('REDIS_PASSWORD (INF-9): se genera si falta o es el marcador (64 hex); una existente no se toca', () => {
+    for (const valor of ['', 'marcador-de-ejemplo-de-redis-0123456789abcdef']) {
+        assert.match(correr('fijar_redis_password', valor), /^REDIS_PASSWORD=[0-9a-f]{64}$/, valor)
+    }
+    assert.equal(correr('fijar_redis_password', '0123456789abcdef0123456789abcdef'), null)
+})
+
+test('instalar.sh genera REDIS_PASSWORD', () => {
+    assert.match(instalar, /\nREDIS_PASSWORD=\$\(openssl rand -hex 32/)
+})
+
+test('compose: Redis con --requirepass solo si hay contraseña, y cada cliente de Redis la recibe', () => {
+    for (const archivo of ['./docker-compose.produccion.yml', '../docker-compose.yml']) {
+        const compose = readFileSync(fileURLToPath(new URL(archivo, import.meta.url)), 'utf8')
+        assert.match(compose, /\$\$\{REDIS_PASSWORD:\+--requirepass "\$\$REDIS_PASSWORD"\}/, archivo)
+        // cada REDIS_PORT de un servicio (o del ancla de la API) va seguido de su REDIS_PASSWORD
+        const puertos = compose.match(/^\s+REDIS_PORT: .*$/gm) ?? []
+        const claves = compose.match(/^\s+REDIS_PASSWORD: \$\{(API_PORTAL_REDIS_PASSWORD|REDIS_PASSWORD)/gm) ?? []
+        assert.ok(puertos.length > 0, archivo)
+        // + 1: la del propio servicio redis
+        assert.equal(claves.length, puertos.length + 1, `${archivo}: ${puertos.length} REDIS_PORT y ${claves.length} REDIS_PASSWORD`)
+    }
+})
+
+test('el agente WireGuard pasa la contraseña a redis-cli por REDISCLI_AUTH', () => {
+    const agente = readFileSync(fileURLToPath(new URL('../wireguard/agente.sh', import.meta.url)), 'utf8')
+    assert.match(agente, /export REDISCLI_AUTH="\$REDIS_PASSWORD"/)
 })
 
 test('instalar.sh genera AAA_REST_TOKEN y AAA_INTERNAL_TOKEN en el .env', () => {

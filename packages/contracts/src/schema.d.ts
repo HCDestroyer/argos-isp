@@ -17918,6 +17918,8 @@ export interface components {
             pass_ppp: string;
             estado: components["schemas"]["EstadoServicio"];
             router_id: number;
+            /** @description network.routers.permitir_otros_nas del router del servicio (RADIUS-9): false = aaa rechaza con nas_distinto si pregunta otro NAS registrado */
+            permitir_otros_nas: boolean;
             /**
              * @description network.routers.control_velocidad del router del servicio
              * @enum {string}
@@ -25359,14 +25361,17 @@ export interface components {
         };
         EventoRed: {
             id: number;
-            /** @enum {string} */
-            tipo: "coa" | "disconnect" | "routeros";
+            /**
+             * @description radius: Access-Reject o accounting ignorado porque el NAS no es el router del servicio (RADIUS-9; `respuesta.motivo` nas_distinto o nas_ip_ajena, `router_id` = el NAS que preguntó)
+             * @enum {string}
+             */
+            tipo: "coa" | "disconnect" | "routeros" | "radius";
             router_id: number | null;
             router_nombre: string | null;
             servicio_id: number | null;
             /** @description ACK del NAS o escritura aceptada por RouterOS */
             ok: boolean;
-            /** @description Lo que se envió. CoA/Disconnect: `evento_id`, `evento`, `razon`, `sesion_id`, `nas_ip`, `puerto`, `atributos`, `intento`. RouterOS: `metodo`, `ruta`, `id`, `propiedades`, `host`, `intento` u `operacion` (fila final de un fallo) */
+            /** @description Lo que se envió. CoA/Disconnect: `evento_id`, `evento`, `razon`, `sesion_id`, `nas_ip`, `puerto`, `atributos`, `intento`. RouterOS: `metodo`, `ruta`, `id`, `propiedades`, `host`, `intento` u `operacion` (fila final de un fallo). radius: `operacion` (access-request o accounting), `tipo`, `user_ppp`, `nas_ip`, `nas_router_id`, `router_dueno_id` */
             comando: {
                 [key: string]: unknown;
             };
@@ -33585,6 +33590,8 @@ export interface components {
             corte_identificacion: "ip" | "codigo";
             /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
             ipv6_desactivado?: boolean;
+            /** @description RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject (nas_distinto). Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            permitir_otros_nas?: boolean;
             /**
              * @description Obsoleto, derivado de estrategia_velocidad: arbol_pcq si PPPoE va por árbol, si no simple
              * @enum {string}
@@ -92253,7 +92260,7 @@ export interface operations {
                 limit?: number;
                 router_id?: number;
                 servicio_id?: number;
-                tipo?: "coa" | "disconnect" | "routeros";
+                tipo?: "coa" | "disconnect" | "routeros" | "radius";
                 /** @description `ok` (ACK o escritura aceptada) o `error` (NAK, timeout, sin secret, fallo) */
                 resultado?: "ok" | "error";
                 desde?: string;
@@ -95385,6 +95392,8 @@ export interface operations {
                     corte_identificacion?: "ip" | "codigo";
                     /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
                     ipv6_desactivado?: boolean;
+                    /** @description Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos) */
+                    permitir_otros_nas?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */
@@ -95549,6 +95558,8 @@ export interface operations {
                     corte_identificacion?: "ip" | "codigo";
                     /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
                     ipv6_desactivado?: boolean;
+                    /** @description Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos) */
+                    permitir_otros_nas?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */

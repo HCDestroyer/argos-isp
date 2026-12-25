@@ -32,6 +32,17 @@ export interface RegistroAccounting {
     causa_fin: string | null
     /** ISO 8601 UTC */
     evento_en: string
+    /** RADIUS-9: router del cliente RADIUS que mandó el paquete (`aaa`, `X-Argos-Nas`); ausente = no se compara */
+    nas_router_id?: number
+}
+
+/** Job `nas_distinto` de la misma cola (`services/aaa/src/accounting.ts`, `RechazoNas`). */
+export const NOMBRE_JOB_NAS_DISTINTO = 'nas_distinto'
+
+export interface RechazoNas {
+    user_ppp: string
+    nas_ip: string | null
+    nas_router_id: number
 }
 
 export class RegistroInvalido extends Error {}
@@ -109,5 +120,24 @@ export function parsearRegistro(dato: unknown): RegistroAccounting {
         duracion_s: (duracion as number | null | undefined) ?? null,
         causa_fin: opcional(o, 'causa_fin', (v) => v.length <= 64),
         evento_en: new Date(eventoEn).toISOString(),
+        ...(idRouter(o.nas_router_id) !== null ? { nas_router_id: idRouter(o.nas_router_id)! } : {}),
     }
+}
+
+function idRouter(v: unknown): number | null {
+    if (v === undefined || v === null) return null
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) {
+        throw new RegistroInvalido('nas_router_id inválido')
+    }
+    return v
+}
+
+/** Job `nas_distinto`: solo lo que hace falta para volver a comprobarlo contra Postgres. */
+export function parsearRechazoNas(dato: unknown): RechazoNas {
+    if (typeof dato !== 'object' || dato === null) throw new RegistroInvalido('job sin datos')
+    const o = dato as Obj
+    const nasIp = opcional(o, 'nas_ip', (v) => isIP(v) !== 0)
+    const nasRouterId = idRouter(o.nas_router_id)
+    if (nasRouterId === null) throw new RegistroInvalido('nas_router_id inválido')
+    return { user_ppp: texto(o, 'user_ppp'), nas_ip: nasIp, nas_router_id: nasRouterId }
 }

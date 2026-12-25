@@ -1,5 +1,6 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { anotarAccounting } from '#network/sesiones/contacto'
+import { nasAjeno, registrarNasAjeno } from '#network/sesiones/nas'
 import type { RegistroAccounting } from '#network/sesiones/registro'
 import {
     archivarSesionCerrada,
@@ -25,6 +26,19 @@ export default class IniciarSesion extends DomainAction<RegistroAccounting, Resu
     readonly nombre = 'sesiones.iniciar'
 
     protected async handle(r: RegistroAccounting, t: Transaccion): Promise<ResultadoAccounting> {
+        // RADIUS-9: un NAS solo reporta a sus propios clientes (y con su propia nas_ip); si no, se ignora.
+        const ajeno = await nasAjeno(t.trx, r)
+        if (ajeno) {
+            // Una fila por sesión ajena (el Start): Interim y Stop solo se ignoran.
+            await registrarNasAjeno(t.trx, ajeno, {
+                operacion: 'accounting',
+                tipo: r.tipo,
+                user_ppp: r.user_ppp,
+                nas_ip: r.nas_ip,
+                request_id: t.ctx.requestId,
+            })
+            return { sesionId: null, efecto: 'ignorada', eventos: [] }
+        }
         // El NAS mandó accounting: contacto del router (Router.en_linea), a lo sumo cada 60 s.
         await anotarAccounting(t.trx, r)
         const ctx = await resolverContexto(t, r)

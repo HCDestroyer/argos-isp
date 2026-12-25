@@ -71,6 +71,8 @@ export const TIPOS_EVENTO_RED: Record<EventoRedApi['tipo'], { etiqueta: string, 
     coa: { etiqueta: 'CoA', icono: 'i-lucide-gauge' },
     disconnect: { etiqueta: 'Disconnect', icono: 'i-lucide-unplug' },
     routeros: { etiqueta: 'RouterOS', icono: 'i-lucide-router' },
+    // RADIUS-9 (A2, auditoría dic-2026): Access-Reject o accounting ignorado por `nas_distinto` / `nas_ip_ajena`
+    radius: { etiqueta: 'RADIUS', icono: 'i-lucide-shield-x' },
 }
 
 export function colorEventoRed(evento: Pick<EventoRedApi, 'ok'>): NonNullable<BadgeProps['color']> {

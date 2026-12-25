@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { isIP } from 'node:net'
 import { Queue, type ConnectionOptions } from 'bullmq'
 import { identificadorValido } from './autenticacion.ts'
@@ -60,6 +61,39 @@ export interface RegistroAccounting {
      * eventos. Opcional: jobs encolados antes de la semana 3 no lo traen.
      */
     request_id?: string
+    /**
+     * RADIUS-9: router del cliente RADIUS que mandó el paquete (`X-Argos-Nas`, `nas.ts`). El worker ignora
+     * el paquete si el servicio es de otro router o si `nas_ip` es de otro router. Ausente con los clientes
+     * fijos de `clients.conf` y en jobs anteriores.
+     */
+    nas_router_id?: number
+}
+
+/**
+ * Job `nas_distinto` de la misma cola: un Access-Reject porque el NAS no es el router del servicio. El
+ * worker lo deja en `audit.red` (tipo `radius`). Uno por NAS, usuario y ventana de 10 min (jobId).
+ */
+export interface RechazoNas {
+    tipo: 'nas_distinto'
+    user_ppp: string
+    nas_ip: string | null
+    nas_router_id: number
+    /** Lo que decía el registro de Redis; el worker lo vuelve a leer de Postgres */
+    servicio_id: number
+    router_id: number
+    evento_en: string
+    request_id?: string
+}
+
+export const NOMBRE_JOB_NAS_DISTINTO = 'nas_distinto'
+/** Un PPPoE rechazado reintenta cada pocos segundos: una fila de `audit.red` por ventana basta. */
+export const VENTANA_NAS_DISTINTO_MS = 10 * 60 * 1000
+
+export function idJobNasDistinto(r: Pick<RechazoNas, 'nas_router_id' | 'user_ppp'>, ahora = Date.now()): string {
+    const ventana = Math.floor(ahora / VENTANA_NAS_DISTINTO_MS)
+    const huella = createHash('sha256').update(`${r.nas_router_id}|${r.user_ppp}`).digest('hex').slice(0, 24)
+    // BullMQ no admite `:` en un jobId propio
+    return `nas_distinto-${huella}-${ventana}`
 }
 
 export class ErrorAccounting extends Error {}
@@ -144,6 +178,8 @@ export function normalizarAccounting(atributos: AtributosPeticion, ahora = new D
 /** Lo que `/aaa/accounting` necesita para encolar (BullMQ en producción, falso en pruebas). */
 export interface ColaAccounting {
     encolar(registro: RegistroAccounting): Promise<void>
+    /** RADIUS-9: Access-Reject `nas_distinto` para `audit.red` (opcional: las pruebas lo omiten). */
+    registrarNasDistinto?(rechazo: RechazoNas): Promise<void>
 }
 
 export interface OpcionesColaBullmq {
@@ -201,6 +237,17 @@ export class ColaAccountingBullmq implements ColaAccounting {
         } catch (e) {
             for (const p of lote) p.rechazar(e)
         }
+    }
+
+    async registrarNasDistinto(rechazo: RechazoNas): Promise<void> {
+        await this.cola.add(NOMBRE_JOB_NAS_DISTINTO, rechazo, {
+            jobId: idJobNasDistinto(rechazo),
+            attempts: 3,
+            backoff: { type: 'exponential' as const, delay: this.#esperaMs },
+            // Debe vivir más que la ventana para que el jobId deduplique los reintentos del PPPoE.
+            removeOnComplete: { age: 3600, count: 10_000 },
+            removeOnFail: { age: 7 * 24 * 3600 },
+        })
     }
 
     async cerrar(): Promise<void> {

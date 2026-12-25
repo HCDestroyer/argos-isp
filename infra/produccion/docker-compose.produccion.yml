@@ -60,6 +60,8 @@ x-api-env: &api-env
   DB_DATABASE: argosisp
   REDIS_HOST: redis
   REDIS_PORT: '6379'
+  # requirepass de Redis (INF-9): lo generan instalar.sh y `argosisp actualizar`. Vacía = sin contraseña
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
   # Correo y Telegram se configuran en el panel (Configuración → Notificaciones). Estas variables
   # solo siembran la configuración global la primera vez (infra/.env.example, "Notificaciones").
   SMTP_HOST: ${SMTP_HOST:-}
@@ -204,11 +206,25 @@ services:
     image: redis:7.4.11-alpine
     restart: unless-stopped
     # Sin TTL ni expulsión (CLAUDE.md, regla 5; BullMQ exige noeviction). AOF para colas y streams.
-    command: [redis-server, --appendonly, 'yes', --appendfsync, everysec, --maxmemory, '0', --maxmemory-policy, noeviction]
+    # Contraseña (INF-9, auditoría de seguridad dic-2026): --requirepass solo si REDIS_PASSWORD tiene valor,
+    # así un .env viejo sin ella sigue igual hasta que `argosisp actualizar` la genera. El entrypoint de la
+    # imagen baja a usuario redis como siempre.
+    command:
+      - sh
+      - -c
+      - >-
+        exec docker-entrypoint.sh redis-server --appendonly yes --appendfsync everysec --maxmemory 0
+        --maxmemory-policy noeviction $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # `docker compose exec redis redis-cli …` (argosisp, scripts del laboratorio) se autentica solo
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
     volumes:
       - redisdata:/data
     healthcheck:
-      test: [CMD, redis-cli, ping]
+      # redis-cli lee REDISCLI_AUTH (vacía la quita: sin contraseña, AUTH fallaría con un aviso); con
+      # NOAUTH sale 0, por eso se busca PONG
+      test: [CMD-SHELL, '[ -n "$$REDISCLI_AUTH" ] || unset REDISCLI_AUTH; redis-cli ping | grep -q PONG']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -359,6 +375,7 @@ services:
       DB_PORT: ${API_PORTAL_DB_PORT:-5432}
       REDIS_HOST: ${API_PORTAL_REDIS_HOST:-redis}
       REDIS_PORT: ${API_PORTAL_REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${API_PORTAL_REDIS_PASSWORD:-${REDIS_PASSWORD:-}}
     volumes:
       - comprobantes:/comprobantes
     depends_on:
@@ -535,6 +552,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       AAA_RESPALDO: api
       AAA_API_URL: http://api:3333/api/v1/
       API_INTERNAL_URL: http://api:3333/api/v1/
@@ -586,6 +604,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       DB_HOST: postgres
       DB_PORT: '5432'
       DB_USER: ${DB_APP_USER:-argosisp_api}
@@ -708,6 +727,7 @@ services:
       INTERNAL_TOKEN: ${AAA_INTERNAL_TOKEN}
       REDIS_HOST: redis
       REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       ARGOSISP_WG_RED: ${ARGOSISP_WG_RED:-10.255.0.0/16}
       ARGOSISP_WG_ESTADO_CADA_S: ${ARGOSISP_WG_ESTADO_CADA_S:-60}
     volumes:

@@ -140,6 +140,14 @@ export const Router = definirEsquema(
                     'pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta ' +
                     'que las fixtures del panel lo traigan',
             },
+            permitir_otros_nas: {
+                ...booleano,
+                description:
+                    'RADIUS-9 (auditoría de seguridad dic-2026): sus clientes PPPoE pueden autorizarse y mandar accounting ' +
+                    'por otro NAS registrado. false (por defecto): solo desde este router; otro NAS recibe Access-Reject ' +
+                    '(nas_distinto). Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta ' +
+                    'que las fixtures del panel lo traigan',
+            },
             control_velocidad: {
                 ...enumerado(['simple', 'arbol_pcq']),
                 description:
@@ -259,7 +267,15 @@ export const Router = definirEsquema(
             },
             ...auditable,
         },
-        ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id', 'ipv6_desactivado'],
+        [
+            'serial',
+            'unido_a_id',
+            'zona_id',
+            'coordenadas',
+            'qos_perfil_id',
+            'ipv6_desactivado',
+            'permitir_otros_nas',
+        ],
     ),
 )
 
@@ -1063,7 +1079,12 @@ export const EventoRed = definirEsquema(
     'EventoRed',
     objeto({
         id,
-        tipo: enumerado(['coa', 'disconnect', 'routeros']),
+        tipo: {
+            ...enumerado(['coa', 'disconnect', 'routeros', 'radius']),
+            description:
+                'radius: Access-Reject o accounting ignorado porque el NAS no es el router del servicio ' +
+                '(RADIUS-9; `respuesta.motivo` nas_distinto o nas_ip_ajena, `router_id` = el NAS que preguntó)',
+        },
         router_id: nulable(id),
         router_nombre: nulable(texto),
         servicio_id: nulable(id),
@@ -1073,7 +1094,8 @@ export const EventoRed = definirEsquema(
             description:
                 'Lo que se envió. CoA/Disconnect: `evento_id`, `evento`, `razon`, `sesion_id`, `nas_ip`, ' +
                 '`puerto`, `atributos`, `intento`. RouterOS: `metodo`, `ruta`, `id`, `propiedades`, `host`, ' +
-                '`intento` u `operacion` (fila final de un fallo)',
+                '`intento` u `operacion` (fila final de un fallo). radius: `operacion` (access-request o ' +
+                'accounting), `tipo`, `user_ppp`, `nas_ip`, `nas_router_id`, `router_dueno_id`',
         },
         respuesta: {
             ...nulable(jsonLibre),

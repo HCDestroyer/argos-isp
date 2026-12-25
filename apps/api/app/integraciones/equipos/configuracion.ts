@@ -21,6 +21,8 @@ import { instanciasDeEmpresa, type InstanciaSmartOlt } from '#integraciones/equi
 export interface ConfigSmartOlt {
     url: string
     token: string
+    /** Empresa de la instancia (null = compartida): va a `audit.red.empresa_id` (INF-12) */
+    empresaId?: number | null
 }
 
 export type { ConfigGenieAcs } from '#integraciones/equipos/acs'

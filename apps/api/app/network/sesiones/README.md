@@ -20,6 +20,17 @@ Payload de ambos eventos: `servicio_id` (null si el `user_ppp` no existe), `nas_
 - Un job inválido (contrato roto) falla sin reintentos; un error de Postgres se reintenta con el backoff que fija `aaa` (8 intentos desde 1 s).
 - Cada paquete pasa por una `DomainAction`. Se audita en `audit.acciones` todo salvo el Interim-Update que solo actualiza contadores (`auditarExito()` en `ActualizarSesion`, excepción de la regla 9); si el Interim abre la sesión, o falla, sí se audita.
 
+## Solo el NAS del servicio (RADIUS-9, `nas.ts`)
+
+El job trae `nas_router_id` (el cliente RADIUS que FreeRADIUS aceptó, `contratos/accounting.md`). Antes de
+tocar nada, Start, Interim, Stop y Accounting-On/Off comprueban con `nasAjeno` que la `nas_ip` del paquete
+no sea la de otro router (`nas_ip_ajena`) y que el servicio del `user_ppp` sea de ese router o tenga
+`permitir_otros_nas` (`nas_distinto`); si no, el paquete se ignora (`efecto: ignorada`, sin sesión, sin
+eventos, sin contacto del router). El Start y el Accounting-On/Off ignorados dejan una fila `tipo = radius`
+en `audit.red` (`router_id` = el NAS, `servicio_id` = el servicio ajeno, `empresa_id`). El job
+`nas_distinto` (Access-Reject de `aaa`) lo registra `sesiones.registrar_nas_distinto`, que audita solo los
+errores. Sin `nas_router_id` (clientes fijos de `clients.conf`, jobs viejos) todo sigue como antes.
+
 ## Servicio eliminado (`contratos/eliminar.md`)
 
 `node ace sesiones:worker` consume además el grupo **`sesiones`** del bus (`consumidor.ts`; `--sin-eventos` lo apaga en una réplica). Con `servicio.eliminado`:
@@ -102,6 +113,11 @@ Fuentes periódicas de `network.routers_contacto` (tabla y `registrarContactoRou
 Desconectar no habla con el NAS: emite `sesion.desconexion_solicitada` (`sesion_id`, `servicio_id`, `nas_ip`, `acct_session_id`, `user_ppp`, `motivo`) en la misma transacción que la auditoría, y `services/coa` manda el Disconnect-Request y deja envío y respuesta en `audit.red`. La sesión se cierra con el Stop que manda el NAS al cortar. No cambia el estado del servicio.
 
 ## Eventos de red para el panel (semana 3)
+
+Multiempresa (RADIUS-5 e INF-12): una fila es de la empresa de su servicio; sin servicio, de su
+`empresa_id` (SmartOLT y ACS de una instancia, rechazos de RADIUS-9) o, sin ella, de la regla de los
+routers. Una llamada a SmartOLT o al ACS sin servicio ni `empresa_id` (anterior a la columna o de una
+instancia compartida) solo la ve quien tiene alcance global. `?tipo=radius` filtra los rechazos de RADIUS-9.
 
 `GET /red/eventos` (`eventos_red.ts`, contrato `EventoRed`, permiso `red.ver`): lectura de `audit.red`, la más reciente primero (`id` descendente), cursor.
 

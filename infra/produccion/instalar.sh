@@ -465,6 +465,8 @@ AAA_INTERNAL_TOKEN=$(aleatorio 48)
 # Bearer de FreeRADIUS hacia aaa (/aaa/*): sin él aaa responde a cualquiera que alcance su puerto
 AAA_REST_TOKEN=$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 RADIUS_LOCAL_SECRET=$(aleatorio 32)
+# requirepass de Redis (api, workers, aaa, coa y el agente WireGuard la usan)
+REDIS_PASSWORD=$(openssl rand -hex 32 2> /dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 METRICS_TOKEN=$(aleatorio 40)
 TELEGRAM_WEBHOOK_SECRET=$(aleatorio 48)
 

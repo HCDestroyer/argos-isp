@@ -34,8 +34,11 @@ escribe valores raros en un router.
 | RADIUS-6  | Baja           | Job de accounting sin cota de largo ni de duración (fallos repetidos del worker)                | Mejorado                                                 |
 | RADIUS-7  | Baja           | Log de `coa` sin enmascarado                                                                    | Mejorado                                                 |
 | RADIUS-8  | Baja           | Tokens de `/metrics` comparados con fuga de largo; identificador RADIUS con `Math.random`       | Mejorado                                                 |
-| RADIUS-9  | Media (diseño) | Un NAS registrado puede autorizar y reportar accounting de cualquier `user_ppp` de otro router  | Pendiente: decisión del PM                               |
+| RADIUS-9  | Media (diseño) | Un NAS registrado puede autorizar y reportar accounting de cualquier `user_ppp` de otro router  | Corregido (segunda ronda)                                |
 | RADIUS-10 | Baja           | Dependencias: `fastify` 5.12.5 y `fast-uri` con avisos                                          | Aceptado (no explotable)                                 |
+| INF-9     | Baja (de A6)   | Redis sin contraseña dentro de la red de compose                                                | Corregido (segunda ronda, con permiso del líder en infra) |
+| INF-12    | Media (de A6)  | Resto: filas de `audit.red` de SmartOLT/ACS sin servicio visibles para todas las empresas       | Corregido (segunda ronda)                                |
+| RADIUS-11 | Media (de A6)  | La URL REST del router no pasaba por `destino_seguro` (SSRF a 127.0.0.1 o 169.254.169.254)      | Corregido (segunda ronda)                                |
 
 Controles revisados que están bien (sin hallazgo):
 
@@ -108,7 +111,7 @@ corte se mandan al `acct_session_id` falso y la sesión real queda sin suspender
 hacia notify e Iris.
 
 **Arreglo y prueba.** El mismo de RADIUS-1 (accounting sin credencial: 401 y nada encolado,
-`seguridad.test.ts`). Desde un NAS registrado sigue siendo posible: ver RADIUS-9.
+`seguridad.test.ts`). Desde un NAS registrado lo cierra RADIUS-9 (segunda ronda).
 
 ### RADIUS-3 · Identificadores y cuerpo sin cota (baja, mejorado)
 
@@ -185,18 +188,78 @@ coincidían (filtraba el largo del token); ahora compara los SHA-256. El identif
 `Math.random`; ahora de `crypto.randomInt` (la protección real sigue siendo el autenticador firmado).
 Pruebas: `seguridad.test.ts` de `aaa` y `coa`.
 
-### RADIUS-9 · Un NAS registrado habla por cualquier usuario (media, diseño)
+### RADIUS-9 · Un NAS registrado habla por cualquier usuario (media, corregido en la segunda ronda)
 
-**Ruta.** Cualquier router dado de alta como cliente RADIUS (de cualquier empresa) puede pedir
-`Access-Request` con el `user_ppp` de un servicio de otro router y recibe el Accept con su perfil, y puede
-mandar accounting de ese usuario (los efectos de RADIUS-2). `aaa` no compara el NAS de la petición con el
-router del servicio, y el worker liga la sesión por `user_ppp` sin mirar `router_id`.
+**Ruta.** Cualquier router dado de alta como cliente RADIUS (de cualquier empresa) podía pedir
+`Access-Request` con el `user_ppp` de un servicio de otro router y recibía el Accept con su perfil (y la
+contraseña se comprobaba con CHAP/PAP en FreeRADIUS), y podía mandar accounting de ese usuario (los efectos
+de RADIUS-2). Además, poniendo en `NAS-IP-Address` la IP de otro router, podía cerrarle todas las sesiones
+con un `Accounting-On`. `aaa` no comparaba el NAS con el router del servicio y el worker ligaba la sesión
+por `user_ppp` y el router por `NAS-IP-Address`.
 
-**Por qué no se corrige aquí.** Cambia el comportamiento visible: hoy un cliente puede conectarse desde
-otro router del ISP (cambios de router, routers unidos, pruebas en campo), y el registro de Redis tendría
-que llevar la `nas_ip` permitida. **Recomendación (decisión del PM):** modo opcional por empresa o global
-«solo desde su router»: `aaa` rechaza si `NAS-IP-Address` no es la del router del servicio (o de los
-unidos a él) y el worker marca la sesión como `nas_inesperado` sin cerrar la anterior.
+**Decisión** (pedido del PM del 25 dic, «sigue las recomendaciones»): encendido por defecto; se abre por
+router con `network.routers.permitir_otros_nas` (bool, false) para redes con varios NAS que comparten
+clientes. La bandera va en el router **del servicio** («sus clientes pueden entrar por otros NAS»).
+
+**Arreglo.**
+
+- Identidad del NAS: FreeRADIUS manda `X-Argos-Nas: %{client:shortname}` en las tres llamadas
+  (`sites-enabled/default`). Es el bloque `client router-<id>` de `clients.d` que aceptó el paquete por la
+  IP de origen y el secret; no se usa `NAS-IP-Address`, que el NAS escribe y puede falsificar.
+- `aaa` (`src/nas.ts`, `app.ts`): si el registro es de otro router y no trae `permitir_otros_nas`,
+  Access-Reject (401) con `motivo: nas_distinto` en el log y job `nas_distinto` a la cola de accounting
+  (deduplicado por NAS, usuario y 10 min). El registro de Redis lleva `permitir_otros_nas`
+  (`app/core/aaa.ts`); `EditarRouter` reescribe los registros del router al cambiarlo (sin TTL).
+- Worker (`app/network/sesiones/nas.ts`): con `nas_router_id` en el job, ignora el paquete si el servicio
+  es de otro router sin la bandera (`nas_distinto`) o si la `nas_ip` es de otro router (`nas_ip_ajena`,
+  también Accounting-On/Off). Ni sesión, ni eventos, ni contacto del router.
+- `audit.red` tipo `radius` (nuevo): el Access-Reject (por el job, `sesiones.registrar_nas_distinto`,
+  vuelto a comprobar en Postgres), el Start ignorado y el Accounting-On/Off ignorado, con `router_id` = el
+  NAS, `servicio_id`, `empresa_id` y el motivo. `GET /red/eventos?tipo=radius`.
+- Clientes fijos de `clients.conf` (`localhost`, `mikrotik-lab`) y jobs sin `nas_router_id`: sin cambios.
+
+**Pruebas.** `services/aaa/test/nas.test.ts` (Reject y job desde otro router, Accept desde el suyo o con
+la bandera, clientes fijos, fallo al encolar, `nas_router_id` en el accounting, registro viejo = false,
+jobId, la cabecera antes de cada `rest`); `freeradius.test.ts` (la cabecera llega expandida con FreeRADIUS
+real, en CI con Docker); `apps/api/tests/network/seguridad_red_2.spec.ts` (Start/Interim/Stop ignorados
+con su fila, propio y sin cabecera abren, la bandera abre, Accounting-On con `nas_ip` ajena no cierra,
+job `nas_distinto` comprobado en Postgres, `PUT /routers/:id` reescribe Redis, alta con la bandera).
+
+**Visible para el usuario.** Un cliente que hoy se conecta por un router distinto al de su servicio queda
+rechazado hasta que se le cambia el router en el servicio o se enciende «Permitir clientes de otros NAS»
+en el router de su servicio. El rechazo se ve en «Eventos de red» del router que preguntó.
+
+### INF-9 · Redis con contraseña (baja, corregido en la segunda ronda; coordinado con infra)
+
+`REDIS_PASSWORD` en `aaa` (sus tres conexiones), `coa` (ya la leía), la API (ya la leía) y el agente
+WireGuard (`REDISCLI_AUTH`). Redis arranca con `--requirepass` solo si la variable tiene valor
+(`sh -c … ${REDIS_PASSWORD:+--requirepass …}`), con el healthcheck autenticado. `instalar.sh` la genera
+(64 hex) y `argosisp levantar`/`actualizar` la crean si falta o es el marcador del ejemplo
+(`fijar_redis_password`); el `up` que sigue recrea Redis y todos sus clientes a la vez, y el AOF conserva
+colas y streams. Durante la transición no se rompe nada: ioredis acepta mandar una contraseña a un Redis
+que aún no la pide, y `redis-cli` con `REDISCLI_AUTH` contra uno sin contraseña solo avisa. Desarrollo: sin
+contraseña por defecto. Pruebas: `services/aaa/test/redis_password.test.ts` (config, las tres conexiones,
+y un `redis-server --requirepass` real: con la clave encola, sin ella falla) e
+`infra/produccion/tokens.test.mjs` (generación, levantar/actualizar, instalar.sh, cada cliente de Redis
+de los dos compose recibe la variable y el agente WireGuard).
+
+### INF-12 (resto) · `audit.red` de equipos por empresa (media, corregido en la segunda ronda)
+
+`audit.red.empresa_id` (migración `1798191777720`): `integraciones/equipos/http.ts` la guarda desde la
+instancia de SmartOLT o el ACS (`ConfigSmartOlt.empresaId`, `ConfigGenieAcs.empresaId`), y RADIUS-9 desde
+el servicio. `GET /red/eventos` filtra con `filtrarPorEmpresaDeEventoRed`: con servicio, su empresa; sin
+servicio, `empresa_id`; sin ella, la regla de los routers; y una fila de SmartOLT/ACS sin servicio ni
+empresa (las anteriores, inmutables, o de una instancia compartida) solo con alcance global. Prueba:
+«INF-12» en `seguridad_red_2.spec.ts`.
+
+### RADIUS-11 · URL REST del router sin `destino_seguro` (media, de A6; corregido en la segunda ronda)
+
+`host`/`api_url` del router podían ser `127.0.0.1`, `localhost` o `169.254.169.254`: Argos mandaba la
+clave de la API del router a sí mismo o a los metadatos de la nube. Ahora `errorDestinoRouter`
+(`routeros/router.ts`, con `errorDestinoProhibido` de A6) da 422 `destino_seguro` al crear y al editar (si
+cambia la URL) y `conexionDeRouter` lanza `RouterDestinoProhibido` al conectar (routers ya guardados). La
+LAN, el túnel y `http://` siguen valiendo. `ROUTEROS_DESTINO_LOCAL=true` solo en laboratorio y pruebas
+(`.env.test`). Prueba: «destino_seguro» en `seguridad_red_2.spec.ts`.
 
 ### RADIUS-10 · Dependencias (aceptado)
 
@@ -219,8 +282,9 @@ alcanzable. Recomendación: subir `fastify` a ≥ 5.12.6 en la próxima actualiz
 1. **A6:** cablear `AAA_REST_TOKEN` en compose, producción, instalador y `freeradius-check.sh`
    (RADIUS-1). Cuando esté en todas las instalaciones, hacerlo obligatorio en `NODE_ENV=production`.
 2. **A1:** validar `radius_secret` contra `${`, `$ENV{` y caracteres de control en la entrada (RADIUS-4).
-3. **PM:** decidir el modo «solo desde su router» (RADIUS-9).
-4. **A6:** Redis con contraseña y red de Docker separada para `aaa`/`coa`/`freeradius`: quien escribe en
-   el stream `argos:eventos` puede pedir CoA y Disconnect de cualquier sesión (el `coa` ya acepta
-   `REDIS_PASSWORD`).
+3. ~~PM: decidir el modo «solo desde su router» (RADIUS-9)~~: hecho en la segunda ronda.
+4. ~~Redis con contraseña~~ (INF-9, hecho en la segunda ronda). Queda la red de Docker separada para
+   `aaa`/`coa`/`freeradius` (INF-15, A6).
+6. **A4:** casilla «Permitir clientes de otros NAS» (`permitir_otros_nas`) en la edición del router y el
+   tipo `radius` en «Eventos de red» (filtro y texto del motivo `nas_distinto` / `nas_ip_ajena`).
 5. Subir `fastify` a ≥ 5.12.6 (RADIUS-10).

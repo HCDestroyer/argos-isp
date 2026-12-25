@@ -25,7 +25,8 @@ Lo expone A2 (los dos extremos son suyos). Interesa a A6 (compose) y a quien lea
   "duracion_s": null,
   "causa_fin": null,
   "evento_en": "2026-10-15T20:00:00.000Z",
-  "request_id": "rad-3f2a0c9e5b7d41a6b8c0e1f2a3b4c5d6"
+  "request_id": "rad-3f2a0c9e5b7d41a6b8c0e1f2a3b4c5d6",
+  "nas_router_id": 1
 }
 ```
 
@@ -41,4 +42,9 @@ Lo expone A2 (los dos extremos son suyos). Interesa a A6 (compose) y a quien lea
 | `duracion_s` | `Acct-Session-Time` |
 | `causa_fin` | `Acct-Terminate-Cause` (solo Stop) |
 | `evento_en` | `Event-Timestamp`, o recepción en `aaa` − `Acct-Delay-Time` (ISO 8601 UTC) |
+| `nas_router_id` | Opcional (25 dic 2026, RADIUS-9). Router del cliente RADIUS que aceptó el paquete: `X-Argos-Nas: %{client:shortname}` (`router-<id>` de `clients.d`; elegido por FreeRADIUS por la IP de origen y verificado con el secret). Ausente con los clientes fijos de `clients.conf` y en jobs anteriores. El worker ignora el paquete (`efecto: ignorada`, sin sesión ni eventos) si el servicio del `user_ppp` es de otro router sin `permitir_otros_nas` (`nas_distinto`) o si `nas_ip` es la de otro router (`nas_ip_ajena`; también en Accounting-On/Off, que no cierra nada). El Start ignorado y el Accounting-On/Off ignorado dejan una fila `tipo = radius` en `audit.red` (`app/network/sesiones/nas.ts`) |
 | `request_id` | Opcional (semana 3). `X-Request-Id` de FreeRADIUS o el derivado por `aaa` (`services/aaa/src/request_id.ts`): estable por NAS + `Acct-Session-Id`. El worker lo usa como `requestId` de las acciones (`audit.*`, outbox); si falta o no cumple `^[A-Za-z0-9._:-]{1,128}$`, usa `accounting-<job>-<intento>` |
+
+## Job `nas_distinto` (25 dic 2026, RADIUS-9)
+
+Misma cola, nombre de job `nas_distinto`. Lo encola `aaa` al responder Access-Reject porque el NAS no es el router del servicio. `jobId` = `nas_distinto-<sha256(nas_router_id|user_ppp)[:24]>-<ventana de 10 min>`: un PPPoE que reintenta cada pocos segundos deja una fila por ventana. Datos: `tipo` (`nas_distinto`), `user_ppp`, `nas_ip` (o null), `nas_router_id`, `servicio_id` y `router_id` (los del registro de Redis, solo diagnóstico), `evento_en`, `request_id`. El worker (`RegistrarNasDistinto`, `sesiones.registrar_nas_distinto`) lo vuelve a comprobar contra Postgres y, si sigue siendo ajeno, escribe en `audit.red` una fila `tipo = radius`, `router_id` = el NAS, `servicio_id` = el servicio, `empresa_id` = la del servicio, `respuesta` `{ resultado: "Access-Reject", motivo: "nas_distinto" }`. Un worker anterior lo descarta (`tipo` desconocido, sin reintentos).
