@@ -55,10 +55,10 @@ Se descartó lo que no se puede trazar desde una entrada real.
 ### INF-2 · Cabeceras de seguridad en el proxy (baja, mejorado)
 
 - **Ruta de ataque:** el atacante consigue un sitio del mismo *site* (por ejemplo, un XSS en otro subdominio del ISP) y enmarca el panel para el *clickjacking*. Desde un sitio de otro dominio la cookie `argos_sesion` (`SameSite=Strict`) no viaja, por eso la severidad es baja. El portal ya traía sus cabeceras (`apps/portal/server/utils/cabecerasSeguridad.ts`); la API y el panel no traían ninguna.
-- **Arreglo:** `infra/produccion/config/Caddyfile` tiene el snippet `(cabeceras_seguridad)`, importado con `DENY` en la API y con `SAMEORIGIN` en el panel. El panel muestra sus PDF con URLs `blob:`, que no dependen de esta cabecera. El snippet pone:
+- **Arreglo:** `infra/produccion/config/Caddyfile`, y también `infra/proxy/Caddyfile` (desarrollo y laboratorio), tiene el snippet `(cabeceras_seguridad)`, importado con `DENY` en la API y con `SAMEORIGIN` en el panel. El panel muestra sus PDF con URLs `blob:`, que no dependen de esta cabecera. El snippet pone:
     - `nosniff`;
     - `Referrer-Policy: strict-origin-when-cross-origin`;
-    - HSTS con el mismo `PORTAL_HSTS_MAX_AGE` del portal (300 al instalar);
+    - HSTS de un año (`ARGOSISP_HSTS_MAX_AGE`, 31536000 por defecto; pedido de A4), sin `preload` ni `includeSubDomains`. La API y el panel solo van por HTTPS (su 80 redirige). El portal conserva su `PORTAL_HSTS_MAX_AGE` propio, que empieza en 300;
     - quita la cabecera `Server`.
 
     Usa `?`, así que solo pone una cabecera si la aplicación no mandó la suya.
@@ -176,6 +176,10 @@ Redis no se publica en el host (bien), pero dentro de la red de compose cualquie
 ### INF-15 · Acceso directo a la red de compose desde la LAN (baja, pendiente)
 
 Con Docker anterior a 28, un host de la misma LAN (o un router comprometido) que agregue una ruta a `COMPOSE_SUBNET_V4` por la IP del servidor llega a los contenedores sin puerto publicado (`aaa:3100`, `redis:6379`), porque Docker deja `ip_forward` encendido. Docker 28 bloquea ese acceso directo. Con WireGuard, el firewall del túnel (`ARGOSISP_WG_FIREWALL=1`) solo deja pasar RADIUS. **Recomendación:** que `instalar.sh` y `argosisp` exijan Docker ≥ 28, o que agreguen en `DOCKER-USER` un `DROP` de lo que entra por la interfaz externa hacia la subred de compose. No se implementó porque toca el firewall del host y necesita prueba en el laboratorio.
+
+### Dependencias actualizadas (pedido de A4, avisos de seguridad)
+
+`nuxt` pasa de 4.6.1 a 4.6.4 en `apps/web` y `apps/portal`, y `vite` (transitiva de `@nuxt/vite-builder`, `^8.3.5`) de 8.3.4 a 8.4.6. Se hizo con `pnpm update nuxt@4.6.4` y `pnpm-lock.yaml` regenerado, sin editarlo a mano. Arrastra las dependencias de nitro y nuxt dentro de sus rangos (`archiver` 8, `glob` 14, `croner` 11…). `vite` 5.4.21 de `apps/docs` (vitepress 1.6.4) no se tocó: pasar a 8 rompe vitepress y el sitio de documentación no se sirve a clientes. Pasaron con las versiones nuevas: Vitest de web y portal (incluido `vitest.servidor.config.ts`), `typecheck`, `lint`, el build de los dos y `pnpm install --frozen-lockfile`.
 
 ## Lo que se revisó y está bien
 
