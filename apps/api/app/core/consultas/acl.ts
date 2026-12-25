@@ -50,7 +50,10 @@ export interface TokenApiVista {
     usuario_id: number
     nombre: string
     alcances: AlcancesToken
+    /** se actualiza como mucho una vez por minuto (guard `tokens`), sin auditoría */
     ultimo_uso: string | null
+    /** vencimiento fijado al crear el token; null = no vence */
+    vence_en: string | null
     revocado_en: string | null
     created_at: string
 }
@@ -65,7 +68,16 @@ const COLUMNAS_USUARIO = [
     'created_at',
     'updated_at',
 ]
-const COLUMNAS_TOKEN = ['id', 'usuario_id', 'nombre', 'alcances', 'ultimo_uso', 'revocado_en', 'created_at']
+const COLUMNAS_TOKEN = [
+    'id',
+    'usuario_id',
+    'nombre',
+    'alcances',
+    'ultimo_uso',
+    'vence_en',
+    'revocado_en',
+    'created_at',
+]
 
 async function asignacionesDe(
     cliente: QueryClientContract,

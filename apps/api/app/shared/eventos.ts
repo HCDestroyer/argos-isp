@@ -860,8 +860,16 @@ export interface CatalogoEventos {
      * token ni el correo. Solo para la bitácora y alertas; el correo ya salió al confirmar.
      */
     'usuario.recuperacion_solicitada': { usuario_id: number }
-    /** La contraseña se cambió con un enlace de recuperación: sus sesiones se cerraron. */
-    'usuario.contrasena_restablecida': { usuario_id: number; sesiones_cerradas: number }
+    /**
+     * La contraseña se cambió con un enlace de recuperación: sus sesiones se cerraron y sus tokens
+     * `atk_` se revocaron (NUC-3; los del usuario técnico de una integración se conservan).
+     */
+    'usuario.contrasena_restablecida': {
+        usuario_id: number
+        sesiones_cerradas: number
+        tokens_revocados: number
+        tokens_conservados: number
+    }
     /**
      * Respaldos (A6, fase E de `contratos/respaldos-y-migracion.md` §6): el servicio `backup` terminó un
      * respaldo (manual o diario) y quedó en la lista. Nunca contenido ni rutas del servidor.

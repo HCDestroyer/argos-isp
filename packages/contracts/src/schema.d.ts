@@ -800,7 +800,7 @@ export interface paths {
         put?: never;
         /**
          * Cambiar la contraseña con el enlace de recuperación
-         * @description El token vale una vez (422 `enlace_invalido` si no existe, se usó o venció). Cierra todas las sesiones del usuario; después se entra con la contraseña nueva.
+         * @description El token vale una vez (422 `enlace_invalido` si no existe, se usó o venció). Cierra todas las sesiones del usuario y revoca sus tokens de API `atk_` (salvo los del usuario técnico de una integración); después se entra con la contraseña nueva.
          */
         post: operations["authRestablecerContrasena"];
         delete?: never;
@@ -17744,7 +17744,7 @@ export interface paths {
         get: operations["usuariosVer"];
         /**
          * Editar usuario y sus roles
-         * @description No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles (tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo.
+         * @description No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles (tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo. Cambiar `password` cierra las sesiones del usuario (si es uno mismo, menos la actual) y revoca sus tokens de API `atk_`, salvo los del usuario técnico de una integración (Iris, Horus, Nodo).
          */
         put: operations["usuariosEditar"];
         post?: never;
@@ -22523,6 +22523,10 @@ export interface components {
         ContrasenaRestablecida: {
             usuario_id: number;
             sesiones_cerradas: number;
+            /** @description Tokens de API `atk_` revocados (NUC-3) */
+            tokens_revocados?: number;
+            /** @description Tokens que se conservaron: solo los del usuario técnico de una integración */
+            tokens_conservados?: number;
         };
         ContratoConectorIris: {
             /** @description Versión del contrato que habla Iris, tal como quedó guardada en el conector */
@@ -34983,8 +34987,16 @@ export interface components {
             usuario_id: number;
             nombre: string;
             alcances: components["schemas"]["AlcancesToken"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Último uso; se actualiza como mucho una vez por minuto
+             */
             ultimo_uso: string | null;
+            /**
+             * Format: date-time
+             * @description Vencimiento fijado al crearlo; null = no vence
+             */
+            vence_en?: string | null;
             /** Format: date-time */
             revocado_en: string | null;
             /** Format: date-time */
@@ -105879,6 +105891,11 @@ export interface operations {
                         zonas?: number[];
                         cajas?: number[];
                     };
+                    /**
+                     * Format: date-time
+                     * @description Vencimiento opcional, en el futuro; no cambia después de crearlo. Ausente o null = no vence. Vencido responde 401 `token_vencido`
+                     */
+                    vence_en?: string | null;
                 };
             };
         };

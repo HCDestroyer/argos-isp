@@ -80,6 +80,13 @@ export interface ContextoAccion {
      */
     tokenApiId?: number | null
     /**
+     * `core.auth_access_tokens.id` de la sesión de login (Bearer `oat_` o cookie del panel) con la que
+     * llegó la petición. Lo pone `contextoAccion()`; `EditarUsuario` lo conserva cuando alguien se
+     * cambia su propia contraseña (se cierran sus otras sesiones, no la que está usando). Ausente con
+     * un token de API y fuera de HTTP.
+     */
+    sesionId?: number | null
+    /**
      * Reserva de `Idempotency-Key` de la petición (`#shared/idempotencia`). La acción de nivel
      * superior marca en su transacción que hizo efecto (`confirmarEfectoIdempotencia`): así una
      * reserva colgada nunca se retoma si el COMMIT ya ocurrió. Ausente sin la cabecera y fuera de HTTP.

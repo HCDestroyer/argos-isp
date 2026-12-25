@@ -1,5 +1,6 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { ReglaNegocio, type ErrorCampo } from '#shared/errores'
+import { EMAIL_USUARIO_IRIS } from '#core/usuarios_tecnicos'
 
 /**
  * Usuarios técnicos que solo pueden tener alcance por empresas (o global), nunca por zona ni
@@ -15,7 +16,7 @@ import { ReglaNegocio, type ErrorCampo } from '#shared/errores'
  * con `routers`/`zonas`. Sumarlo es agregar su correo a esta lista (y cambiar ese contrato).
  */
 
-export const EMAIL_USUARIO_IRIS = 'iris@integraciones.argosisp.local'
+export { EMAIL_USUARIO_IRIS }
 
 const SOLO_EMPRESAS: Record<string, string> = {
     [EMAIL_USUARIO_IRIS]: 'Iris',

@@ -453,7 +453,9 @@ const usuarios: Ruta[] = [
         resumen: 'Editar usuario y sus roles',
         descripcion:
             'No se edita a un usuario con permisos, alcances o empresas que el actor no cubre, ni se asignan roles ' +
-            '(tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo.',
+            '(tampoco a uno mismo) más allá de lo que el actor tenía: 403 `rol_excede_permisos`. Un admin global puede todo. ' +
+            'Cambiar `password` cierra las sesiones del usuario (si es uno mismo, menos la actual) y revoca sus tokens ' +
+            'de API `atk_`, salvo los del usuario técnico de una integración (Iris, Horus, Nodo).',
         etiqueta: 'acl',
         permiso: 'usuarios.editar',
         cuerpo: v.editarUsuarioValidator,

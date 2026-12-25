@@ -31,7 +31,7 @@ Qué se revisó, y qué ya estaba bien:
 | ----- | --------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | NUC-1 | Alta      | Un admin acotado a una empresa podía editar, desactivar, cambiar el logo o el país de **otra** empresa                          | Corregido                           |
 | NUC-2 | Media     | Un usuario acotado veía los usuarios (correo y roles) y los tokens de empresas que no son suyas                                 | Corregido                           |
-| NUC-3 | Media     | Cambiar o restablecer la contraseña no revoca los tokens `atk_` del usuario                                                     | Pendiente (decisión del PM)         |
+| NUC-3 | Media     | Cambiar o restablecer la contraseña no revoca los tokens `atk_` del usuario                                                     | Corregido (2.ª ronda)               |
 | NUC-4 | Baja      | Sin cabeceras `nosniff`, `Referrer-Policy` ni `no-store` en las respuestas con credenciales                                     | Mejorado                            |
 | NUC-5 | Baja      | `INTERNAL_TOKEN` acepta cualquier valor en producción (incluso el de ejemplo)                                                   | Pendiente (recomendación)           |
 | NUC-6 | Baja      | El logger no censura `api_password` ni `x-csrf-token`                                                                           | Pendiente (A6 / dueño de `config/`) |
@@ -78,13 +78,48 @@ Un usuario fuera de su alcance responde 404, igual que uno que no existe. El alc
 - el admin global ve a todos;
 - con una sola empresa nada cambia.
 
-### NUC-3 · Los tokens `atk_` sobreviven al cambio de contraseña (media, pendiente)
+### NUC-3 · Los tokens `atk_` sobreviven al cambio de contraseña (media, corregido en la 2.ª ronda)
 
-**Ruta de ataque.** Quien toma una cuenta con `tokens.crear` puede crearse un token `atk_` para ese mismo usuario. Si el dueño restablece la contraseña (`POST /auth/restablecer-contrasena`) o un admin se la cambia (`PUT /usuarios/:id`), solo se borran las sesiones de login (`core.auth_access_tokens`). El `atk_` sigue valiendo hasta que alguien lo revoque a mano.
+**Ruta de ataque.** Quien toma una cuenta con `tokens.crear` puede crearse un token `atk_` para ese mismo usuario. Si el dueño restablecía la contraseña (`POST /auth/restablecer-contrasena`) o un admin se la cambiaba (`PUT /usuarios/:id`), solo se borraban las sesiones de login (`core.auth_access_tokens`). El `atk_` seguía valiendo hasta que alguien lo revocara a mano, y no vencía nunca.
 
-**Por qué no se corrigió.** Revocar los `atk_` al cambiar la contraseña también cortaría integraciones legítimas: los conectores de Iris y Horus y los agentes de IA son tokens del mismo usuario, y algunos admins rotan su contraseña sin querer romper nada. Es una decisión del PM.
+**Decisión.** El PM pidió seguir la recomendación de la auditoría (instrucción permanente «sigue las recomendaciones, asume y recomienda»). Se tomó la versión completa: se revocan **todos** los `atk_` vigentes del usuario, no solo los de las últimas 72 h, porque un token creado antes del robo tampoco es de fiar. Las integraciones no se rompen: Iris, Horus y Nodo usan usuarios técnicos aparte (confirmado: `iris@`, `horus@` y `nodo@integraciones.argosisp.local`, con una contraseña aleatoria que nadie conoce), y sus tokens no se tocan.
 
-**Recomendación.** Al restablecer por correo (el caso de cuenta comprometida), revocar los `atk_` que creó ese mismo usuario en las últimas 72 h. Al cambiarla desde el panel, ofrecer la casilla «revocar también los tokens de API». El cambio emite `token.revocado` por cada uno.
+**Código.**
+
+- `app/core/auth/credenciales_usuario.ts` (`revocarCredencialesUsuario`): cierra las sesiones del usuario y revoca sus `atk_` vigentes. Cada token revocado deja su diff en `audit.cambios` (`revocado_en`, `motivo: contrasena_cambiada`). Con un usuario técnico (`app/core/usuarios_tecnicos.ts`) no revoca nada y cuenta los conservados.
+- `RestablecerContrasena` (enlace por correo) y `EditarUsuario` (panel y `node ace usuarios:clave`) lo llaman al cambiar la contraseña.
+- Quien se cambia **su propia** contraseña conserva la sesión con la que lo hizo; las demás se cierran. El id de esa sesión viaja en `ctx.sesionId` (`request_id_middleware`).
+- `usuario.contrasena_restablecida` lleva además `tokens_revocados` y `tokens_conservados`; la respuesta de `POST /auth/restablecer-contrasena` también.
+- Cambiar otro dato del usuario (nombre, correo, roles) no toca tokens ni sesiones. Desactivarlo sigue igual: cierra sus sesiones y sus tokens dejan de valer porque el usuario está inactivo.
+
+**Vencimiento opcional.** Migración `1798191557239_tokens_api_vence_en`: columna `core.tokens_api.vence_en` (null = no vence).
+
+- `POST /tokens` acepta `vence_en` (ISO 8601). Debe estar en el futuro: si no, 422 `vence_en_pasado`. No cambia después de crearlo.
+- El guard `tokens` responde 401 `token_vencido` con un token vencido (`TokenVencido`), distinto del genérico `no_autenticado`, para que la integración sepa que debe pedir uno nuevo.
+- `vence_en` sale en `TokenApi` (lista, creación y tokens de Iris, Horus y Nodo).
+- **Instalaciones existentes:** la migración solo agrega una columna nula. Todos los tokens actuales quedan sin vencimiento y siguen funcionando igual.
+
+**Último uso.** Ya existía como `core.tokens_api.ultimo_uso` (no hacía falta `ultimo_uso_en`): el guard lo actualiza como mucho una vez por minuto, con un `UPDATE` condicionado, y no deja fila en `audit.*`. Se documentó en el esquema y quedó cubierto por una prueba.
+
+**Visible para el usuario.**
+
+- Al restablecer o cambiar la contraseña de alguien, sus integraciones propias con `atk_` (scripts, agentes de IA creados con su usuario) dejan de funcionar y hay que crear tokens nuevos. Texto sugerido en el panel: «Al cambiar la contraseña se cierran las demás sesiones y se revocan los tokens de API de este usuario. Las integraciones de Iris, Horus y Nodo no se ven afectadas».
+- La pantalla de tokens puede mostrar «Vence» y «Último uso», y ofrecer el vencimiento al crear. Pedido a A4 (abajo).
+
+**Prueba.** `tests/core/seguridad_tokens.spec.ts` (8 pruebas):
+
+- restablecer por enlace revoca el `atk_`, cierra la sesión, deja el diff por token, la auditoría con el usuario como actor y el evento con los contadores; un token ya revocado conserva su fecha y el de otro usuario sigue valiendo;
+- un admin cambia la contraseña de otro: tokens y sesiones de ese usuario mueren, la del admin no;
+- cambiar la propia contraseña conserva la sesión actual y cierra la otra;
+- cambiar el nombre no toca nada;
+- el usuario técnico de Horus conserva su token;
+- `vence_en` al crear, 401 `token_vencido` al pasar la fecha, sin `vence_en` no vence;
+- `vence_en` en el pasado o mal formado: 422 y no se crea nada;
+- `ultimo_uso`: se registra, no se reescribe dentro del minuto, se actualiza después y no audita.
+
+Sin el arreglo fallan cinco; las tres que pasan igual (cambiar el nombre, usuario técnico, último uso) protegen lo que no debe cambiar.
+
+**Pedido a A4 (panel).** En `/usuarios/tokens`: campo opcional «Vence» al crear (fecha futura, `vence_en`); columnas «Vence» y «Último uso» en la lista; estado «Vencido» cuando `vence_en` ya pasó; aviso de los tokens con más de 90 días sin usarse. En el formulario de usuario, junto a la contraseña, el texto de arriba. Tipos ya regenerados en `packages/contracts` (`TokenApi.vence_en`, `ContrasenaRestablecida.tokens_revocados` y `tokens_conservados`). La API siempre los devuelve, pero en el contrato van opcionales para no romper los fixtures del panel (`fixtures/usuarios`, `tvConfig`, `horus`, `iris`, `operacionPm/recuperacion.ts` y `tests/nuxt/iris.test.ts`), que son de A4: conviene agregarles `vence_en: null` y los dos contadores. Cuando estén, se pueden volver obligatorios.
 
 ### NUC-4 · Cabeceras de seguridad (baja, mejorado)
 
@@ -151,12 +186,11 @@ Sin el arreglo, las dos pruebas fallan.
 
 ## Recomendaciones pendientes
 
-1. **NUC-3.** Que el PM decida si restablecer la contraseña revoca los `atk_` recientes del usuario.
-2. **NUC-5 (A6).** Generar `INTERNAL_TOKEN` en el instalador, avisar al arrancar si es débil y no publicar `/internal/` hacia Internet.
-3. **NUC-6 (A6).** Agregar `api_password` y `x-csrf-token` a `redact.paths`.
-4. **`X-Frame-Options` y CSP (A5).** Decidir las cabeceras de las páginas HTML de la API según se usen o no en un `iframe`.
-5. **Tokens sin vencimiento.** Los `atk_` no vencen. Se recomienda un campo opcional `vence_en` al crearlos, a decidir por el PM, y que el panel avise de los tokens que llevan más de 90 días sin usarse.
-6. **Vigilar en CI.** La prueba estática de NUC-1 queda en la suite. Si se agregan más acciones que reciben el id de un recurso con empresa (por ejemplo `zonas.*` cuando tengan dueño), conviene sumarlas al mismo patrón.
+1. **NUC-5 (A6).** Generar `INTERNAL_TOKEN` en el instalador, avisar al arrancar si es débil y no publicar `/internal/` hacia Internet.
+2. **NUC-6 (A6).** Agregar `api_password` y `x-csrf-token` a `redact.paths`.
+3. **`X-Frame-Options` y CSP (A5).** Decidir las cabeceras de las páginas HTML de la API según se usen o no en un `iframe`.
+4. **Pantalla de tokens (A4).** Mostrar `vence_en` y `ultimo_uso`, ofrecer el vencimiento al crear y avisar de los tokens con más de 90 días sin usarse (la API ya lo expone desde NUC-3).
+5. **Vigilar en CI.** La prueba estática de NUC-1 queda en la suite. Si se agregan más acciones que reciben el id de un recurso con empresa (por ejemplo `zonas.*` cuando tengan dueño), conviene sumarlas al mismo patrón.
 
 ## Pruebas
 
@@ -167,5 +201,6 @@ DB_DATABASE=argosisp_test_a1 PORT=3401 COLAS_PREFIJO=a1 AAA_REDIS_PREFIJO=a1:aaa
 
 - `tests/core/seguridad_nucleo.spec.ts`: 7 pruebas. Sin los arreglos fallan las de NUC-1, NUC-2 y NUC-4.
 - `tests/network/secreto_radius.spec.ts`: 2 pruebas (NUC-7). Sin el arreglo fallan las dos.
+- `tests/core/seguridad_tokens.spec.ts`: 8 pruebas (NUC-3, 2.ª ronda). Sin el arreglo fallan cinco.
 - Suites completas `tests/core` y `tests/network`: 1259 pasan y 7 se omiten; ninguna falla.
 - Pruebas que ya existían del área tocada (empresas, usuarios, ACL, tokens, sesión del panel, login, recuperación, IPTV y logo): pasan.
