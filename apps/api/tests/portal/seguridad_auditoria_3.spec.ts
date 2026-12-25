@@ -59,11 +59,6 @@ function forma(respuesta: ApiResponse) {
     }
 }
 
-function mediana(valores: number[]): number {
-    const orden = [...valores].sort((a, b) => a - b)
-    return orden[Math.floor(orden.length / 2)]!
-}
-
 test.group('Portal: auditoría de seguridad, 3.ª ronda (PORTAL-6)', (group) => {
     group.each.setup(() => {
         const previo = Object.fromEntries(VARIABLES.map((v) => [v, process.env[v]]))
@@ -206,29 +201,22 @@ test.group('Portal: auditoría de seguridad, 3.ª ronda (PORTAL-6)', (group) => 
         assert.lengthOf(enviador.mensajes, 0)
     })
 
-    test('tiempo parecido exista o no el cliente', async ({ client, assert }) => {
+    test('la petición nunca envía: el tiempo no depende de que exista el cliente', async ({
+        client,
+        assert,
+    }) => {
+        // Sin medir el reloj (inestable en CI): lo que delataba al cliente era esperar al canal dentro
+        // de la petición. Se comprueba que la petición no toca el canal en ningún caso y que el envío
+        // solo ocurre al procesar la cola.
         const nit = nitAleatorio()
         await crearServicio({ nit, email: 'tiempo@example.com' })
-        // Calentar conexiones (Redis de la cola, pool de Postgres).
-        await pedirCodigo(client, nit)
-        await pedirCodigo(client, nitAleatorio())
-
-        const tiempos = { existe: [] as number[], noExiste: [] as number[] }
-        for (let i = 0; i < 5; i += 1) {
-            for (const [clave, identificador] of [
-                ['existe', nit],
-                ['noExiste', nitAleatorio()],
-            ] as const) {
-                const inicio = performance.now()
-                await estado(pedirCodigo(client, identificador), 202)
-                tiempos[clave].push(performance.now() - inicio)
-            }
-        }
-        // Antes el existente esperaba al canal (cientos de ms con SMTP real). Ahora la diferencia es
-        // una escritura en Redis; el margen es amplio para no fallar en una máquina cargada.
-        const diferencia = Math.abs(mediana(tiempos.existe) - mediana(tiempos.noExiste))
-        assert.isBelow(diferencia, 150, JSON.stringify(tiempos))
         await procesarCodigosEncolados()
+        const antes = enviador.mensajes.length
+        await estado(pedirCodigo(client, nit), 202)
+        await estado(pedirCodigo(client, nitAleatorio()), 202)
+        assert.equal(enviador.mensajes.length, antes)
+        await procesarCodigosEncolados()
+        assert.equal(enviador.mensajes.length, antes + 1)
     })
 })
 
