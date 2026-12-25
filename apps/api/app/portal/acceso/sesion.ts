@@ -118,6 +118,33 @@ export async function clienteDeLaSesionSiHay(ctx: HttpContext): Promise<number |
     }
 }
 
+/**
+ * 403 `sesion_insuficiente`: la acción cambia por dónde se recupera o se avisa la cuenta (correo,
+ * teléfonos, Telegram, WhatsApp) y la sesión se abrió con «Ver mi cuenta» en `/corte` (origen `corte`).
+ *
+ * Esa sesión se abre solo con la IP de la conexión o el código de corte: cualquiera conectado al Wi-Fi
+ * del cliente, o con el enlace `/corte?c=`, la obtiene. Si pudiera cambiar el correo o vincular su
+ * Telegram, pediría después un código de acceso a ese destino y se quedaría con la cuenta aunque el
+ * servicio se reactive (auditoría de seguridad dic. 2026, PORTAL-1). Ver es «directo» (decisión del
+ * PM); cambiar los canales exige entrar con código o contraseña, como `/portal/contactos`.
+ */
+export class SesionInsuficientePortal extends Problema {
+    constructor() {
+        super(
+            403,
+            'sesion_insuficiente',
+            'Entra a tu cuenta',
+            'Para cambiar tus datos de contacto o tus avisos entra con tu código o tu contraseña.',
+        )
+    }
+}
+
+/** La sesión debe haberse abierto con código o contraseña (no con «Ver mi cuenta» de `/corte`). */
+export function exigirSesionVerificada(sesion: SesionPortal): SesionPortal {
+    if (sesion.origen === 'corte') throw new SesionInsuficientePortal()
+    return sesion
+}
+
 export class SesionPortalRequerida extends NoAutenticado {
     constructor(detalle = 'Entra a tu cuenta para ver esta información.') {
         super(detalle)

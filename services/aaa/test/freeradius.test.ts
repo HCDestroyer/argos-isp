@@ -19,6 +19,8 @@ import { CONF, exec, IMAGEN_FREERADIUS, motivoSinDocker } from './docker.ts'
  */
 
 const SECRET = 'secreto-local-de-prueba'
+/** AAA_REST_TOKEN: aaa exige la credencial; FreeRADIUS la manda desde su entorno (RADIUS-1). */
+const TOKEN_REST = randomBytes(32).toString('hex')
 const motivo = motivoSinDocker()
 
 interface Respuesta {
@@ -126,6 +128,7 @@ describe('FreeRADIUS en Docker → aaa (radtest PAP/CHAP)', { skip: motivo ?? fa
             perfil: PERFIL,
             logLevel: 'silent',
             cola,
+            restToken: TOKEN_REST,
         })
         app.addHook('preHandler', async (req) => {
             ids.push({
@@ -149,6 +152,8 @@ describe('FreeRADIUS en Docker → aaa (radtest PAP/CHAP)', { skip: motivo ?? fa
             `AAA_URL=http://host.docker.internal:${puerto}`,
             '-e',
             `RADIUS_LOCAL_SECRET=${SECRET}`,
+            '-e',
+            `AAA_REST_TOKEN=${TOKEN_REST}`,
             '-e',
             'RADIUS_LAB_NAS_IP=192.0.2.250',
             '-e',

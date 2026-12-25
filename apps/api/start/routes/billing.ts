@@ -476,6 +476,7 @@ const facturas: Ruta[] = [
             ctx.response.header('Content-Disposition', `inline; filename="${pdf.nombre}"`)
             ctx.response.header('Cache-Control', 'private, no-store')
             ctx.response.header('X-Documento', pdf.documento)
+            ctx.response.header('X-Content-Type-Options', 'nosniff')
             ctx.response.send(pdf.contenido)
         },
     }),

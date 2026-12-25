@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 
 /**
  * Métricas Prometheus del coa-dispatcher (`GET /metrics`, texto 0.0.4, sin dependencias). Pedido de
@@ -87,7 +87,7 @@ export class MetricasCoa {
 /** `METRICS_TOKEN` vacío: abierto (red interna). Con token: `Authorization: Bearer <token>`. */
 export function scrapeAutorizado(token: string | undefined, cabecera: string | undefined): boolean {
     if (!token) return true
-    const esperado = Buffer.from(`Bearer ${token}`)
-    const recibido = Buffer.from(cabecera ?? '')
-    return esperado.length === recibido.length && timingSafeEqual(esperado, recibido)
+    // SHA-256 de los dos lados: tiempo constante sin filtrar el largo del token.
+    const resumen = (v: string) => createHash('sha256').update(v).digest()
+    return timingSafeEqual(resumen(`Bearer ${token}`), resumen(cabecera ?? ''))
 }

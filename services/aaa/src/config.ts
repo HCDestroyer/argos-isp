@@ -1,5 +1,6 @@
 import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { leerTokenRest } from './autenticacion.ts'
 import type { ModoDegradado } from './fuentes.ts'
 import type { PerfilSuspendido } from './perfil.ts'
 
@@ -15,6 +16,8 @@ export interface Config {
     api: { url: string; token: string; timeoutMs: number; conexiones: number; lotes: boolean }
     fixturesRuta: string
     claveSecretos: string | undefined
+    /** `AAA_REST_TOKEN`: credencial que FreeRADIUS manda a `/aaa/*` (`autenticacion.ts`). */
+    restToken: string | undefined
     suspendido: PerfilSuspendido
     interimSegundos: number
     /** Modo degradado (Redis y API sin respuesta): `README.md`, "Modo degradado". */
@@ -85,6 +88,7 @@ export function leerConfig(env: NodeJS.ProcessEnv = process.env): Config {
         fixturesRuta:
             env.AAA_FIXTURES_RUTA ?? fileURLToPath(new URL('../fixtures/servicios.json', import.meta.url)),
         claveSecretos: env.AAA_PPP_KEY,
+        restToken: leerTokenRest(env.AAA_REST_TOKEN),
         suspendido: {
             rateLimit: env.AAA_SUSPENDIDO_RATE_LIMIT?.trim() || RATE_LIMIT_SUSPENDIDO_DEFECTO,
             grupo: env.AAA_SUSPENDIDO_GRUPO ?? 'suspendido',
