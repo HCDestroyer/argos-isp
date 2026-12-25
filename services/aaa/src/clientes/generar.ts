@@ -54,6 +54,11 @@ export function renderCliente(router: RouterRadius, secret: string): string {
     if (secret.length < 8) throw new Error('radius_secret demasiado corto (mínimo 8 caracteres)')
     // eslint-disable-next-line no-control-regex
     if (/[\x00-\x1f\x7f]/.test(secret)) throw new Error('radius_secret con caracteres de control')
+    // FreeRADIUS expande `${…}` y `$ENV{…}` dentro de las comillas dobles al leer la configuración: un
+    // secret así cambiaría por otro valor o, si la referencia no existe, dejaría a FreeRADIUS sin
+    // arrancar en el próximo reinicio (todos los routers sin RADIUS).
+    if (/\$(ENV)?\{/.test(secret))
+        throw new Error('radius_secret con «${» o «$ENV{» (FreeRADIUS lo expandiría)')
     const nombre = router.nombre.replace(/[^\p{L}\p{N} ._()/-]/gu, '?')
     return [
         '# -*- text -*-',

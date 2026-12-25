@@ -38,9 +38,18 @@ export class RegistroInvalido extends Error {}
 
 type Obj = Record<string, unknown>
 
+/** Largo máximo de un atributo RADIUS (RFC 2865 §5). Más largo no viene de un NAS y no cabe en el índice. */
+export const MAXIMO_ATRIBUTO = 253
+/** Acct-Session-Time es un entero de 32 bits sin signo. */
+export const MAXIMA_DURACION_S = 4_294_967_295
+
 function texto(o: Obj, campo: string, vacio = false): string {
     const v = o[campo]
     if (typeof v !== 'string' || (!vacio && v === '')) throw new RegistroInvalido(`${campo} inválido`)
+    // eslint-disable-next-line no-control-regex
+    if (Buffer.byteLength(v, 'utf8') > MAXIMO_ATRIBUTO || /[\x00-\x1f\x7f]/.test(v)) {
+        throw new RegistroInvalido(`${campo} inválido`)
+    }
     return v
 }
 
@@ -76,12 +85,14 @@ export function parsearRegistro(dato: unknown): RegistroAccounting {
     const nasIp = texto(o, 'nas_ip')
     if (isIP(nasIp) === 0) throw new RegistroInvalido('nas_ip inválida')
     const eventoEn = texto(o, 'evento_en')
-    if (Number.isNaN(new Date(eventoEn).getTime())) throw new RegistroInvalido('evento_en inválido')
+    if (eventoEn.length > 64 || Number.isNaN(new Date(eventoEn).getTime())) {
+        throw new RegistroInvalido('evento_en inválido')
+    }
     const duracion = o.duracion_s
     if (
         duracion !== null &&
         duracion !== undefined &&
-        (!Number.isInteger(duracion) || (duracion as number) < 0)
+        (!Number.isInteger(duracion) || (duracion as number) < 0 || (duracion as number) > MAXIMA_DURACION_S)
     ) {
         throw new RegistroInvalido('duracion_s inválida')
     }

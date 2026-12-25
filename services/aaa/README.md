@@ -14,6 +14,18 @@ Diagnóstico y operación técnica (métricas, logs, `radtest`, repoblado, modo 
 
 Eventos: `sesion.iniciada` y `sesion.terminada` los emite el worker de accounting de `apps/api` (`app/network/sesiones`) a partir de lo que encola `aaa`; `aaa.caido` / `aaa.recuperado` los emite el vigía de `apps/api` (`node ace aaa:vigilar`, que sondea `GET /health` de cada nodo; ver `apps/api/app/network/sesiones/README.md`). No consume eventos: la caché la mantiene A1.
 
+## Credencial de FreeRADIUS (`AAA_REST_TOKEN`)
+
+`/aaa/authorize` devuelve la contraseña PPPoE en claro y `/aaa/accounting` abre y cierra sesiones, así
+que solo FreeRADIUS debe poder llamarlos. Con `AAA_REST_TOKEN` definido (32 a 256 caracteres de
+`[A-Za-z0-9_-]`, p. ej. `openssl rand -hex 32`), `aaa` exige `Authorization: Bearer <token>` en `/aaa/*`
+y responde 401 sin él (sin leer Redis ni la API). FreeRADIUS lo manda desde su propio entorno
+(`sites-enabled/default`, `$ENV{AAA_REST_TOKEN}`): **la misma variable en los dos contenedores**.
+Sin la variable, `aaa` avisa al arrancar y no exige nada (comportamiento anterior). `/health` y
+`/metrics` (este con `METRICS_TOKEN`) no cambian. Además: cuerpo máximo de 64 KiB y `User-Name` /
+`Acct-Session-Id` de hasta 253 bytes sin caracteres de control (lo que cabe en un atributo RADIUS).
+Auditoría: `docs/seguridad/auditoria-2026-12/radius.md`.
+
 ## `/aaa/authorize`
 
 1. Lee `User-Name` del cuerpo de `rlm_rest`.
