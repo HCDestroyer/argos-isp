@@ -75,8 +75,36 @@ export const TIPOS_EVENTO_RED: Record<EventoRedApi['tipo'], { etiqueta: string, 
     radius: { etiqueta: 'RADIUS', icono: 'i-lucide-shield-x' },
 }
 
-export function colorEventoRed(evento: Pick<EventoRedApi, 'ok'>): NonNullable<BadgeProps['color']> {
-    return evento.ok ? 'success' : 'error'
+type ResultadoEventoRed = { etiqueta: string, icono: string, color: NonNullable<BadgeProps['color']> }
+
+/**
+ * RADIUS-9 (A2): una fila `radius` es un paquete de un NAS que no es el router del servicio.
+ * `respuesta.motivo` `nas_ip_ajena` se ignora siempre; `nas_distinto` se rechaza (modo `rechazar`)
+ * o solo queda registrado (modo `registrar`: el cliente entró igual).
+ */
+function resultadoRadius(respuesta: EventoRedApi['respuesta']): ResultadoEventoRed & { texto: string } {
+    if (respuesta?.motivo === 'nas_ip_ajena') {
+        return { etiqueta: 'Ignorado', icono: 'i-lucide-shield-off', color: 'error', texto: 'Ignorado: el paquete decía ser de otro router' }
+    }
+    if (respuesta?.modo === 'registrar') {
+        return { etiqueta: 'Registrado', icono: 'i-lucide-eye', color: 'warning', texto: 'Registrado: el cliente entró por otro router' }
+    }
+    return { etiqueta: 'Rechazado', icono: 'i-lucide-shield-x', color: 'error', texto: 'Rechazado: el cliente no es de este router' }
+}
+
+/** Resultado de una fila de `audit.red` con ícono, texto y color. */
+export function resultadoEventoRed(evento: Pick<EventoRedApi, 'tipo' | 'ok' | 'respuesta'>): ResultadoEventoRed {
+    if (evento.tipo === 'radius') {
+        const { etiqueta, icono, color } = resultadoRadius(evento.respuesta)
+        return { etiqueta, icono, color }
+    }
+    return evento.ok
+        ? { etiqueta: 'Correcto', icono: 'i-lucide-circle-check', color: 'success' }
+        : { etiqueta: 'Falló', icono: 'i-lucide-circle-x', color: 'error' }
+}
+
+export function colorEventoRed(evento: Pick<EventoRedApi, 'tipo' | 'ok' | 'respuesta'>): NonNullable<BadgeProps['color']> {
+    return resultadoEventoRed(evento).color
 }
 
 function texto(valor: unknown): string | null {
@@ -89,6 +117,10 @@ function texto(valor: unknown): string | null {
 /** Qué se mandó, en una línea: `PUT /ppp/secret · id *1A` o `disconnect · sesión 81A00001`. */
 export function resumenComando(evento: Pick<EventoRedApi, 'tipo' | 'comando'>): string {
     const c = evento.comando
+    if (evento.tipo === 'radius') {
+        const paquete = texto(c.operacion) === 'accounting' ? ['Accounting', texto(c.tipo)].filter(Boolean).join(' ') : 'Access-Request'
+        return [paquete, texto(c.user_ppp), texto(c.nas_ip) ? `NAS ${texto(c.nas_ip)}` : null].filter(Boolean).join(' · ')
+    }
     if (evento.tipo === 'routeros') {
         const partes = [[texto(c.metodo), texto(c.ruta)].filter(Boolean).join(' '), texto(c.operacion), texto(c.id) ? `id ${texto(c.id)}` : null]
         return partes.filter(Boolean).join(' · ') || 'Comando a RouterOS'
@@ -98,7 +130,10 @@ export function resumenComando(evento: Pick<EventoRedApi, 'tipo' | 'comando'>): 
 }
 
 /** Qué respondió el equipo: el error si falló; si no, el resultado o el status. */
-export function resumenRespuesta(evento: Pick<EventoRedApi, 'respuesta' | 'ok'>): string {
+export function resumenRespuesta(evento: Pick<EventoRedApi, 'tipo' | 'respuesta' | 'ok'>): string {
+    if (evento.tipo === 'radius') {
+        return resultadoRadius(evento.respuesta).texto
+    }
     const r = evento.respuesta
     if (!r) {
         return evento.ok ? 'Sin respuesta registrada' : 'Sin respuesta del equipo'

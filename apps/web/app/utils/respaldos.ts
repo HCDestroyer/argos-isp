@@ -79,6 +79,27 @@ export function ubicacionRespaldo(ubicacion: RespaldoApi['ubicacion']): ChipResp
     }
 }
 
+/**
+ * Por qué un respaldo `solo_local` no está en el almacenamiento externo (INF-7, A6): `sin_cifrar` no se
+ * sube porque falta la clave age; `copia_pendiente` la copia falló y se reintenta. `null` en los demás.
+ */
+export function motivoUbicacion(r: Pick<RespaldoApi, 'ubicacion' | 'ubicacion_motivo'>): string | null {
+    if (r.ubicacion !== 'solo_local') {
+        return null
+    }
+    switch (r.ubicacion_motivo) {
+        case 'sin_cifrar':
+            return 'No se copió al almacenamiento externo porque no hay clave de cifrado'
+        case 'copia_pendiente':
+            return 'Copia externa pendiente'
+        default:
+            return null
+    }
+}
+
+/** Comando que crea la clave de cifrado de los respaldos en el servidor (`argosisp clave-respaldos`, A6). */
+export const COMANDO_CLAVE_RESPALDOS = 'sudo argosisp clave-respaldos generar'
+
 /** Un respaldo que todavía avanza: la lista se vuelve a leer sola. */
 export function respaldoAvanza(r: Pick<RespaldoApi, 'estado'>): boolean {
     return r.estado === 'solicitado' || r.estado === 'en_curso'
@@ -112,11 +133,14 @@ export function resumenServicio(s: ServicioApi): { servicio: ChipRespaldo, cifra
             : s.cifrado === false
                 ? { etiqueta: 'Sin cifrar: no se descargan', color: 'warning', icono: 'i-lucide-lock-open' }
                 : { etiqueta: 'Sin dato', color: 'neutral', icono: 'i-lucide-circle-help' },
-        remoto: s.remoto === true
-            ? { etiqueta: 'Sí, copia remota', color: 'success', icono: 'i-lucide-cloud' }
-            : s.remoto === false
-                ? { etiqueta: 'No, solo en el servidor', color: 'warning', icono: 'i-lucide-server' }
-                : { etiqueta: 'Sin dato', color: 'neutral', icono: 'i-lucide-circle-help' },
+        // INF-7: con destino remoto y sin clave age nada sale del servidor
+        remoto: s.remoto === true && s.remoto_sin_cifrar === true
+            ? { etiqueta: 'Detenida: falta la clave', color: 'warning', icono: 'i-lucide-cloud-off' }
+            : s.remoto === true
+                ? { etiqueta: 'Sí, copia remota', color: 'success', icono: 'i-lucide-cloud' }
+                : s.remoto === false
+                    ? { etiqueta: 'No, solo en el servidor', color: 'warning', icono: 'i-lucide-server' }
+                    : { etiqueta: 'Sin dato', color: 'neutral', icono: 'i-lucide-circle-help' },
         retencion: s.retencion_dias === null ? '—' : s.retencion_dias === 1 ? '1 día' : `${s.retencion_dias} días`,
     }
 }

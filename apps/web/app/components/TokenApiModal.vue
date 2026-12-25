@@ -59,7 +59,7 @@ async function enviar(evento: FormSubmitEvent<SalidaToken>) {
         emit('creado', resultado.data)
         return
     }
-    const errores = erroresDeFormulario(resultado.problema).map(e => ({ ...e, name: e.name?.startsWith('alcances.') ? e.name.slice('alcances.'.length) : e.name }))
+    const errores = erroresDeFormulario(resultado.problema).map(e => ({ ...e, name: e.name === 'vence_en' ? 'vence' : e.name?.startsWith('alcances.') ? e.name.slice('alcances.'.length) : e.name }))
     if (errores.length) {
         formulario.value?.setErrors(errores)
     }
@@ -111,6 +111,19 @@ async function enviar(evento: FormSubmitEvent<SalidaToken>) {
                             v-model="estado.nombre"
                             class="w-full"
                             data-prueba="token-nombre"
+                        />
+                    </UFormField>
+                    <UFormField
+                        label="Vence"
+                        name="vence"
+                        help="Opcional. Deja de funcionar al terminar ese día (hora de Guatemala). Vacío: no vence."
+                    >
+                        <CampoFecha
+                            v-model="estado.vence"
+                            :min="primerDiaVenceToken()"
+                            class="w-full"
+                            aria-label="Vence"
+                            data-prueba="token-vence"
                         />
                     </UFormField>
                 </div>

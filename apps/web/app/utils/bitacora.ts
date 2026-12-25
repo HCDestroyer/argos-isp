@@ -64,6 +64,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'sesiones.terminar': 'Sesión PPPoE terminada',
     'sesiones.cerrar_nas': 'Sesiones del router cerradas',
     'sesiones.cerrar_colgadas': 'Sesiones sin accounting cerradas',
+    'sesiones.registrar_nas_distinto': 'Cliente pedido por otro router (RADIUS)',
     'sesiones.sondear_ppp': 'Sesiones PPPoE leídas del router (sin RADIUS)',
     'facturas.emitir': 'Aviso de cobro emitido',
     'facturas.vencer': 'Aviso de cobro vencido',

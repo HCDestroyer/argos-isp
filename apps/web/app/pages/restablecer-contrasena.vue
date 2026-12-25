@@ -46,6 +46,8 @@ const verClave = ref(false)
 const enviando = ref(false)
 const problema = ref<Problem | null>(null)
 const sesionesCerradas = ref(0)
+/** NUC-3 (A1): los tokens de API `atk_` del usuario se revocan al restablecer. */
+const tokensRevocados = ref(0)
 const largoOk = computed(() => (estado.password ?? '').length >= 8)
 
 async function guardar(evento: FormSubmitEvent<DatosRestablecerContrasena>) {
@@ -58,6 +60,7 @@ async function guardar(evento: FormSubmitEvent<DatosRestablecerContrasena>) {
     enviando.value = false
     if (r.ok) {
         sesionesCerradas.value = r.data.sesiones_cerradas
+        tokensRevocados.value = r.data.tokens_revocados
         vista.value = 'listo'
         return
     }
@@ -118,6 +121,13 @@ async function guardar(evento: FormSubmitEvent<DatosRestablecerContrasena>) {
             </h1>
             <p class="text-sm text-muted">
                 {{ sesionesCerradas === 1 ? 'Cerramos tu sesión abierta.' : sesionesCerradas > 1 ? `Cerramos tus ${sesionesCerradas} sesiones abiertas.` : 'No tenías sesiones abiertas.' }} Entra con la contraseña nueva.
+            </p>
+            <p
+                v-if="tokensRevocados > 0"
+                class="text-sm text-muted"
+                data-prueba="tokens-revocados"
+            >
+                {{ tokensRevocados === 1 ? 'También revocamos tu token de API' : `También revocamos tus ${tokensRevocados} tokens de API` }}: crea otros para tus integraciones. Las de Iris, Horus y Nodo siguen funcionando.
             </p>
             <UButton
                 label="Iniciar sesión"
