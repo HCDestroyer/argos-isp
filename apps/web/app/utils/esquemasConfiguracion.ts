@@ -80,12 +80,22 @@ export function entradaDesdeEmpresa(empresa: Schema<'Empresa'>): EntradaEmpresa 
     }
 }
 
-/** Espejo de `editarPlantillaDocumentoValidator` (A5): HTML de 1 a 100 000 caracteres, sin triple bigote. */
+/**
+ * Etiquetas de Mustache que la API rechaza en `html` (`validarPlantilla` de
+ * `apps/api/app/portal/documentos/render.ts`, A5): `{{{ }}}` y `{{& }}` (sin escapar), `{{= =}}`
+ * (cambio de delimitadores, que escondería las demás) y `{{> }}` (parciales), también dentro de
+ * secciones. Sin cambio de delimitadores, toda etiqueta empieza con `{{`, así que basta con el texto.
+ */
+export const ETIQUETA_PLANTILLA_PROHIBIDA = /\{\{\{|\{\{\s*[&=>]/
+
+export const MENSAJE_ETIQUETA_PROHIBIDA = 'No se permite {{{ }}}, {{& }}, {{= =}} ni {{> }}: usa {{variable}}'
+
+/** Espejo de `editarPlantillaDocumentoValidator` (A5): HTML de 1 a 100 000 caracteres, sin etiquetas prohibidas. */
 export const esquemaPlantillaDocumento = z.object({
     html: z.string()
         .min(1, 'La plantilla no puede quedar vacía')
         .max(100_000, 'Máximo 100 000 caracteres')
-        .refine(v => !/\{\{\{|\{\{\s*&/.test(v), 'No se permite {{{ }}} ni {{& }}: usa {{variable}}'),
+        .refine(v => !ETIQUETA_PLANTILLA_PROHIBIDA.test(v), MENSAJE_ETIQUETA_PROHIBIDA),
 })
 
 export type SalidaPlantillaDocumento = z.output<typeof esquemaPlantillaDocumento>

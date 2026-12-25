@@ -222,7 +222,7 @@ const metaAcciones = metaFilaElegida<AccionAuditoria>(fila => fila.id === elegid
 /** CSV de lo que está en pantalla, con el nombre técnico en su columna (decisión 11). */
 function descargarFiltrado() {
     const filas = listaAcciones.filas.value
-    const celdas = (valores: (string | number | null)[]) => valores.map(v => `"${String(v ?? '').replaceAll('"', '""')}"`).join(',')
+    const celdas = (valores: (string | number | null)[]) => valores.map(v => celdaCsv(v, true)).join(',')
     const lineas = [
         celdas(['Fecha y hora (Guatemala)', 'Quién', 'Desde', 'Qué hizo', 'Acción (nombre técnico)', 'Sobre qué', 'Resultado', 'Error', 'Petición']),
         ...filas.map(a => celdas([formatearFechaHora(a.created_at), etiquetaActor(a), etiquetaCanal(a.canal), tituloAccion(a), a.accion, etiquetaEntidad(a), a.resultado === 'ok' ? 'Correcto' : 'Error', a.error, a.request_id])),

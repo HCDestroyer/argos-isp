@@ -110,6 +110,9 @@ export function limpiarSesionLocal(): void {
     liberarEspera(false)
 }
 
+/** Estado que no es de nadie y que el login sigue usando tras cerrar sesión (la marca de la instalación). */
+const ESTADO_PUBLICO = new Set(['apariencia-publica', 'atajos-es-mac'])
+
 /**
  * Sesión del panel con la cookie `HttpOnly` `argos_sesion` que pone la API: el panel nunca ve ni
  * guarda el token. `autenticado` = se leyó el usuario (login o `GET /me` con la cookie).
@@ -220,6 +223,10 @@ export function useAuth() {
         }
         limpiarSesionLocal()
         await navigateTo('/login')
+        // Ya fuera del layout: lo que la persona leyó (cajas, nombres de clientes, empresa elegida,
+        // avisos) no queda en memoria para quien entre después en la misma pestaña (PANEL-5). Solo
+        // se conserva lo público que pinta el login.
+        clearNuxtState(clave => !ESTADO_PUBLICO.has(clave), { reset: true })
     }
 
     /**

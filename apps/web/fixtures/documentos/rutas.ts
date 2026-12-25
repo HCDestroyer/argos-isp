@@ -128,13 +128,13 @@ function validarEmpresa(cuerpo: Record<string, unknown>): Errores {
     return errores
 }
 
-/** Como `validarPlantilla` de la API: sin `{{{ }}}` ni `{{& }}` y secciones bien cerradas. */
+/** Como `validarPlantilla` de la API: sin `{{{ }}}`, `{{& }}`, `{{= =}}` ni `{{> }}` y secciones bien cerradas. */
 function validarPlantilla(html: unknown): Errores {
     if (typeof html !== 'string' || html.length < 1 || html.length > 100_000) {
         return [{ field: 'html', message: 'La plantilla debe tener entre 1 y 100000 caracteres', rule: 'minLength' }]
     }
-    if (/\{\{\{|\{\{\s*&/.test(html)) {
-        return [{ field: 'html', message: 'No se permite {{{ }}} ni {{& }}: usa {{variable}}', rule: 'plantilla' }]
+    if (/\{\{\{|\{\{\s*[&=>]/.test(html)) {
+        return [{ field: 'html', message: 'No se permite {{{ }}}, {{& }}, {{= =}} ni {{> }}: usa {{variable}}', rule: 'plantilla' }]
     }
     const abiertas: string[] = []
     for (const marca of html.matchAll(/\{\{\s*([#^/])\s*([\w.]+)\s*\}\}/g)) {

@@ -10,7 +10,8 @@
     "postinstall": "nuxt prepare",
     "lint": "eslint .",
     "typecheck": "NODE_OPTIONS=--max-old-space-size=6144 nuxt typecheck",
-    "test": "vitest run",
+    "test": "vitest run && vitest run -c vitest.servidor.config.ts",
+    "test:servidor": "vitest run -c vitest.servidor.config.ts",
     "test:e2e": "playwright test",
     "ayuda:indice": "node herramientas/indiceAyuda.mjs"
   },

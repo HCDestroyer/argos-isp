@@ -353,7 +353,7 @@ function exportar() {
     for (const c of cierresFiltrados.value) {
         filas.push([String(c.id), c.caja.nombre, c.cerrado_por_nombre ?? c.abierto_por_nombre ?? '', formatearFechaHora(c.abierto_en), c.cerrado_en ? formatearFechaHora(c.cerrado_en) : '', c.fondo_inicial, c.esperado ?? '', c.contado ?? '', c.diferencia ?? '', c.motivo ?? ''])
     }
-    const csv = filas.map(f => f.map(v => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n')
+    const csv = filas.map(f => f.map(v => celdaCsv(v, true)).join(',')).join('\n')
     const enlace = document.createElement('a')
     enlace.href = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
     enlace.download = `cierres-${mes.value.slice(0, 7)}.csv`

@@ -315,7 +315,6 @@ export interface EmpresaDelRecibo {
  * marcados como tales.
  */
 export function csvRecibos(recibos: readonly Recibo[]): string {
-    const celda = (valor: string) => (/[",\n;]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor)
     const filas = [
         ['Recibo', 'Fecha', 'Caja', 'Cliente', 'Qué pagó', 'Por qué', 'Método', 'Cobró', 'Monto', 'Estado'],
         ...recibos.map(r => [
@@ -331,5 +330,5 @@ export function csvRecibos(recibos: readonly Recibo[]): string {
             r.anulado ? 'Anulado' : 'Vigente',
         ]),
     ]
-    return filas.map(f => f.map(celda).join(',')).join('\n')
+    return textoCsv(filas)
 }
