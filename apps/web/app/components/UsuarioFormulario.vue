@@ -172,9 +172,18 @@ async function enviar(evento: FormSubmitEvent<SalidaUsuario>) {
                     <UFormField
                         :label="usuario ? 'Nueva contraseña' : 'Contraseña'"
                         name="password"
-                        :help="usuario ? 'Déjala vacía para no cambiarla.' : 'Al menos 8 caracteres.'"
+                        :help="usuario ? undefined : 'Al menos 8 caracteres.'"
                         :required="!usuario"
                     >
+                        <template
+                            v-if="usuario"
+                            #help
+                        >
+                            <span class="flex flex-col gap-1">
+                                <span>Déjala vacía para no cambiarla.</span>
+                                <span data-prueba="usuario-password-efecto">{{ EFECTO_CAMBIO_CONTRASENA }}</span>
+                            </span>
+                        </template>
                         <UInput
                             v-model="estado.password"
                             type="password"

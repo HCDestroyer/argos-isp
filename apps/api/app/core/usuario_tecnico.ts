@@ -51,7 +51,16 @@ export async function tokensUsuarioTecnico(
     return (await cliente
         .from('core.tokens_api')
         .where('usuario_id', usuarioId)
-        .select('id', 'usuario_id', 'nombre', 'alcances', 'ultimo_uso', 'revocado_en', 'created_at')
+        .select(
+            'id',
+            'usuario_id',
+            'nombre',
+            'alcances',
+            'ultimo_uso',
+            'vence_en',
+            'revocado_en',
+            'created_at',
+        )
         .orderBy('id', 'desc')) as TokenApiVista[]
 }
 

@@ -24,6 +24,9 @@ import * as z from 'zod'
  * con su enlace y la indicación de usar «Cambiar tipo de conexión» en la ficha (vista previa y
  * servicio por servicio).
  *
+ * «Permitir clientes de otros NAS» (`permitir_otros_nas`, RADIUS-9 de A2): solo con RADIUS. Apagado (de
+ * fábrica), otro router no puede autorizar ni reportar a los clientes de este.
+ *
  * «Identificación del cliente cortado» (`corte_identificacion`, `contratos/corte-identificacion.md` §5
  * P1): obligatoria, muestra el valor actual. «Por código» necesita la API (usuario y una clave guardada o
  * escrita, sin «Borrar la clave»); si no, queda deshabilitado, y la API responde 422
@@ -67,6 +70,7 @@ const esquema = z.object({
     capacidad_bajada_kbps: KBPS,
     capacidad_subida_kbps: KBPS,
     corte_identificacion: z.enum(['codigo', 'ip'], { error: MENSAJE_CORTE_OBLIGATORIO }),
+    permitir_otros_nas: z.boolean(),
     activo: z.boolean(),
 }).superRefine((datos, ctx) => {
     const error = errorNas(datos.modo_seguridad, datos.nas_ip)
@@ -96,6 +100,7 @@ function entradaDe(router: RouterNas): Entrada {
         capacidad_bajada_kbps: router.capacidad_bajada_kbps,
         capacidad_subida_kbps: router.capacidad_subida_kbps,
         corte_identificacion: router.corte_identificacion,
+        permitir_otros_nas: router.permitir_otros_nas,
         activo: router.activo,
     }
 }
@@ -236,6 +241,8 @@ function cambios(datos: Salida): CambiosRouter {
     if (datos.capacidad_bajada_kbps !== anterior.capacidad_bajada_kbps) salida.capacidad_bajada_kbps = datos.capacidad_bajada_kbps
     if (datos.capacidad_subida_kbps !== anterior.capacidad_subida_kbps) salida.capacidad_subida_kbps = datos.capacidad_subida_kbps
     if (datos.corte_identificacion !== anterior.corte_identificacion) salida.corte_identificacion = datos.corte_identificacion
+    // RADIUS-9 (A2): solo cuenta con RADIUS; sin RADIUS no hay NAS que pregunte
+    if (datos.modo_seguridad === 'radius' && datos.permitir_otros_nas !== anterior.permitir_otros_nas) salida.permitir_otros_nas = datos.permitir_otros_nas
     if (datos.activo !== anterior.activo) salida.activo = datos.activo
     return salida
 }
@@ -555,6 +562,18 @@ async function guardar(evento: FormSubmitEvent<Salida>) {
                         description="Sin secreto no se puede generar el script de conexión."
                         class="mt-2"
                         data-prueba="quitar-radius-secret"
+                    />
+                </UFormField>
+                <UFormField
+                    v-if="conRadius"
+                    name="permitir_otros_nas"
+                    data-prueba="router-editar-otros-nas"
+                >
+                    <UCheckbox
+                        v-model="estado.permitir_otros_nas"
+                        label="Permitir clientes de otros NAS"
+                        :description="AYUDA_PERMITIR_OTROS_NAS"
+                        data-prueba="permitir-otros-nas"
                     />
                 </UFormField>
                 <UFormField

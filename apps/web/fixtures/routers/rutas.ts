@@ -312,6 +312,8 @@ export const rutasRouters: RutasFixture = {
             empresa_sugerida_id: 'empresa_sugerida_id' in cuerpo ? (cuerpo.empresa_sugerida_id as number | null) : router.empresa_sugerida_id,
             // «No usar IPv6 en este router» (decisión del PM, 17 dic): sin el campo, se conserva.
             ipv6_desactivado: typeof cuerpo.ipv6_desactivado === 'boolean' ? cuerpo.ipv6_desactivado : (router.ipv6_desactivado ?? false),
+            // RADIUS-9 (A2): sin el campo, se conserva.
+            permitir_otros_nas: typeof cuerpo.permitir_otros_nas === 'boolean' ? cuerpo.permitir_otros_nas : router.permitir_otros_nas,
             version: router.version + 1,
             updated_at: ahora(),
         })
@@ -445,6 +447,7 @@ export const rutasRouters: RutasFixture = {
             ...SIN_UNION,
             ...QOS_PREDETERMINADO,
             ...IPV6_ROUTER,
+            permitir_otros_nas: cuerpo.permitir_otros_nas === true,
             version: 1,
             created_at: creado,
             updated_at: creado,

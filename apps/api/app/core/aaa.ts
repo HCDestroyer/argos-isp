@@ -77,6 +77,12 @@ export interface RegistroAaa {
     pass_ppp: string
     estado: EstadoServicioConPendiente
     router_id: number
+    /**
+     * RADIUS-9 (auditoría de seguridad dic-2026): `network.routers.permitir_otros_nas` del router del
+     * servicio. false: `aaa` rechaza (`nas_distinto`) si pregunta otro NAS registrado. Al cambiar, `EditarRouter`
+     * reescribe los registros del router (`refrescarAaaAlConfirmar`).
+     */
+    permitir_otros_nas: boolean
     /** `network.routers.control_velocidad` del router del servicio (derivado, obsoleto) */
     control_velocidad: ControlVelocidad
     /**
@@ -132,6 +138,7 @@ interface FilaAaa {
     pass_ppp: string
     estado: EstadoServicioConPendiente
     router_id: number
+    permitir_otros_nas: boolean
     ipv6_modo: ModoIpv6 | null
     plan_id: number
     subida_kbps: number
@@ -190,6 +197,7 @@ function consultaBase(cliente: QueryClientContract) {
             's.pass_ppp',
             's.estado',
             's.router_id',
+            'r.permitir_otros_nas',
             's.ipv6_modo',
             'p.id as plan_id',
             'p.subida_kbps',
@@ -313,6 +321,7 @@ function aRegistro(f: FilaAaa, perfilPorServidor = false): RegistroAaa {
         // Access-Reject. Sus usuarios PPPoE son inventados: nunca dan internet en la red real.
         estado: f.empresa_demo ? 'retirado' : f.estado,
         router_id: Number(f.router_id),
+        permitir_otros_nas: Boolean(f.permitir_otros_nas),
         control_velocidad: estrategia.aplicacion === 'arbol_pcq' ? 'arbol_pcq' : 'simple',
         velocidad: grupoConServidor(
             conPromocionAaa(

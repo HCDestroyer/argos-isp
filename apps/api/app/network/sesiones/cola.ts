@@ -4,6 +4,8 @@ import env from '#start/env'
 import { contextoSistema } from '#shared/contexto'
 import {
     NOMBRE_COLA_ACCOUNTING,
+    NOMBRE_JOB_NAS_DISTINTO,
+    parsearRechazoNas,
     parsearRegistro,
     RegistroInvalido,
     type RegistroAccounting,
@@ -12,6 +14,7 @@ import IniciarSesion from '#network/sesiones/actions/iniciar_sesion'
 import ActualizarSesion from '#network/sesiones/actions/actualizar_sesion'
 import TerminarSesion from '#network/sesiones/actions/terminar_sesion'
 import CerrarSesionesNas from '#network/sesiones/actions/cerrar_sesiones_nas'
+import RegistrarNasDistinto from '#network/sesiones/actions/registrar_nas_distinto'
 
 /**
  * Worker de la cola `aaa-accounting` (la llena `services/aaa`). Cada job es un paquete de
@@ -63,7 +66,18 @@ export function requestIdDelJob(job: Pick<Job<unknown>, 'id' | 'data' | 'attempt
     return `accounting-${job.id}-${job.attemptsMade + 1}`
 }
 
-async function procesarJob(job: Job<unknown>) {
+export async function procesarJob(job: Pick<Job<unknown>, 'id' | 'name' | 'data' | 'attemptsMade'>) {
+    // RADIUS-9: Access-Reject por `nas_distinto` (lo encola `aaa`); a `audit.red`.
+    if (job.name === NOMBRE_JOB_NAS_DISTINTO) {
+        let rechazo
+        try {
+            rechazo = parsearRechazoNas(job.data)
+        } catch (error) {
+            if (error instanceof RegistroInvalido) throw new UnrecoverableError(error.message)
+            throw error
+        }
+        return new RegistrarNasDistinto().execute(rechazo, contextoSistema('worker', requestIdDelJob(job)))
+    }
     let registro: RegistroAccounting
     try {
         registro = parsearRegistro(job.data)

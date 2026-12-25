@@ -1,3 +1,4 @@
+import { exigirAccesoTotalRespaldos } from '#operacion/respaldos/alcance'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { Conflicto, NoEncontrado, Problema } from '#shared/errores'
 import { usuarioDelActor } from '#shared/contexto'
@@ -39,6 +40,7 @@ export default class DescargarRespaldo extends DomainAction<
         t: Transaccion,
     ): Promise<SalidaDescargarRespaldo> {
         t.fijarEntidad('respaldo', input.respaldo_id)
+        await exigirAccesoTotalRespaldos(t.ctx, t.trx)
         const fila = (await t.trx
             .from('core.respaldos')
             .where('id', input.respaldo_id)

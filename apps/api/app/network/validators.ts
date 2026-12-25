@@ -1,5 +1,6 @@
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
+import { motivoSecretoRadiusInvalido } from '#network/secreto_radius'
 import { conMensajes, MENSAJE_VERSION } from '#shared/mensajes_validacion'
 import {
     cidrV4,
@@ -84,6 +85,24 @@ const credencialRouter = (descripcion: string) =>
         .optional()
         .meta({ description: `${descripcion}. Vacía o null = sin credencial` })
 
+const reglaSecretoRadius = vine.createRule((valor, _opciones, campo) => {
+    if (typeof valor !== 'string') return
+    const motivo = motivoSecretoRadiusInvalido(valor)
+    if (motivo) campo.report(motivo, 'secreto_radius', campo)
+})
+
+/** Secreto RADIUS del NAS: como `credencialRouter`, sin lo que FreeRADIUS expande o rechaza. */
+const secretoRadius = (descripcion: string) =>
+    vine
+        .string()
+        .maxLength(200)
+        .use(reglaSecretoRadius())
+        .nullable()
+        .optional()
+        .meta({
+            description: `${descripcion}. Sin \`\${\`, \`$ENV{\` ni caracteres de control (422 \`secreto_radius\`)`,
+        })
+
 /** Ubicación del router para factibilidad (Iris 0.3.1); null la quita. */
 const coordenadasRouter = () =>
     coordenadasEnRango().nullable().optional().meta({
@@ -144,6 +163,18 @@ const ipv6Desactivado = () =>
                 '«No se usa». No cambia lo que ya está asignado. Alta sin el campo: false',
         })
 
+/** RADIUS-9 (auditoría de seguridad dic-2026): clientes de este router desde otros NAS. */
+const permitirOtrosNas = () =>
+    vine
+        .boolean()
+        .optional()
+        .meta({
+            description:
+                'Permitir que los clientes PPPoE de este router se autoricen y manden accounting por otro NAS ' +
+                'registrado (redes con varios concentradores que comparten clientes). Por defecto false: un NAS solo ' +
+                'autoriza los user_ppp de sus propios servicios (Access-Reject nas_distinto, en GET /red/eventos)',
+        })
+
 const corteIdentificacion = () =>
     vine
         .enum(CORTE_IDENTIFICACION)
@@ -165,8 +196,8 @@ const camposRouter = {
         .meta({ description: 'Host o IP de la API REST de RouterOS' }),
     api_usuario: vine.string().trim().maxLength(100).nullable().optional(),
     api_password: credencialRouter('Clave del usuario de la API REST. Se guarda cifrada'),
-    radius_secret: credencialRouter(
-        'Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa',
+    radius_secret: secretoRadius(
+        'Secreto RADIUS del NAS (el mismo que usa FreeRADIUS). Se guarda cifrado. Opcional; un router `api` no lo usa. Vacía o null = sin credencial',
     ),
     nas_ip: ipv4()
         .nullable()
@@ -180,6 +211,7 @@ const camposRouter = {
     tipo_conexion: tipoConexionRouter(),
     corte_identificacion: corteIdentificacion(),
     ipv6_desactivado: ipv6Desactivado(),
+    permitir_otros_nas: permitirOtrosNas(),
     empresa_sugerida_id: empresaSugerida(),
     zona_id: zonaRouter(),
     coordenadas: coordenadasRouter(),
@@ -223,9 +255,9 @@ export const editarRouterValidator = conMensajes(
                 .nullable()
                 .optional()
                 .meta({ description: 'Clave nueva de la API REST (cifrada). Vacía o null = no cambiar' }),
-            radius_secret: vine.string().maxLength(200).nullable().optional().meta({
-                description: 'Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar',
-            }),
+            radius_secret: secretoRadius(
+                'Secreto RADIUS nuevo (cifrado; el de FreeRADIUS). Vacío o null = no cambiar',
+            ),
             quitar_api_password: vine
                 .boolean()
                 .optional()
@@ -242,6 +274,7 @@ export const editarRouterValidator = conMensajes(
             tipo_conexion: tipoConexionRouter(),
             corte_identificacion: corteIdentificacion(),
             ipv6_desactivado: ipv6Desactivado(),
+            permitir_otros_nas: permitirOtrosNas(),
             empresa_sugerida_id: empresaSugerida(),
             zona_id: zonaRouter(),
             coordenadas: coordenadasRouter(),
@@ -907,6 +940,15 @@ export const listarEventosRedValidator = vine.compile(
         }),
         desde: instanteIso().optional(),
         hasta: instanteIso().optional(),
+    }),
+)
+
+/** `GET /red/nas-distintos` (RADIUS-9): ventana en días (1 a 90, por defecto 7). */
+export const nasDistintosValidator = vine.compile(
+    vine.object({
+        dias: vine.number().withoutDecimals().min(1).max(90).optional().meta({
+            description: 'Días hacia atrás desde ahora (1 a 90; por defecto 7)',
+        }),
     }),
 )
 

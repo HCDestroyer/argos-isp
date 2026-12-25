@@ -171,7 +171,7 @@ export function esHorusApagado(problema: Problem): boolean {
  * del destino `/routers/:id` también existe en el panel (ficha del router).
  */
 export function rutaLocalSegura(ruta: string | null | undefined): string {
-    return typeof ruta === 'string' && ruta.startsWith('/') && !ruta.startsWith('//') && !ruta.includes('\\') ? ruta : '/'
+    return rutaInternaSegura(ruta)
 }
 
 /** Sistemas conocidos que piden autologin, por `conector`. */

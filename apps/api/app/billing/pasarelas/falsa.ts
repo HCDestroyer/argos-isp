@@ -5,6 +5,7 @@ import { NoEncontrado } from '#shared/errores'
 import { aTexto, dec, redondear } from '#ledger/dinero'
 import {
     FirmaInvalida,
+    SECRETO_FALSA_DE_EJEMPLO,
     VENTANA_WEBHOOK_S,
     type CapacidadesPasarela,
     type DescriptorPasarela,
@@ -32,7 +33,7 @@ export const CABECERA_FIRMA = 'x-pasarela-firma'
 const COMISION_PCT = '3.5'
 
 export function secretoFalsa(): string {
-    return env.get('PASARELA_FALSA_SECRETO') ?? 'secreto-de-la-pasarela-falsa-solo-laboratorio'
+    return env.get('PASARELA_FALSA_SECRETO') || SECRETO_FALSA_DE_EJEMPLO
 }
 
 export function firmar(cuerpo: string, marca: number, secreto = secretoFalsa()): string {

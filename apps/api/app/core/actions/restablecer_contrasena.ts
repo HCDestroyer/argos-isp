@@ -5,22 +5,26 @@ import {
     exigirRecuperacionEncendida,
     hashTokenRecuperacion,
 } from '#core/auth/recuperacion'
+import { revocarCredencialesUsuario, type CredencialesRevocadas } from '#core/auth/credenciales_usuario'
 
 export interface EntradaRestablecerContrasena {
     token: string
     password: string
 }
 
+export type SalidaRestablecerContrasena = { usuario_id: number } & CredencialesRevocadas
+
 /**
  * Cambia la contraseña con el enlace de recuperación (`auth.restablecer_contrasena`, pública; decisión
  * del PM 22). El token vale una vez y hasta su vencimiento (422 `enlace_invalido`). Cierra todas las
- * sesiones del usuario (tokens de login y del panel), anula otros enlaces pendientes y emite
- * `usuario.contrasena_restablecida`. La auditoría queda con el usuario como actor y sin el token ni la
+ * sesiones del usuario (tokens de login y del panel), revoca sus tokens de API `atk_` (NUC-3; salvo
+ * los de un usuario técnico de integración, `revocarCredencialesUsuario`), anula otros enlaces
+ * pendientes y emite `usuario.contrasena_restablecida`. La auditoría queda con el usuario como actor y sin el token ni la
  * contraseña.
  */
 export default class RestablecerContrasena extends DomainAction<
     EntradaRestablecerContrasena,
-    { usuario_id: number; sesiones_cerradas: number }
+    SalidaRestablecerContrasena
 > {
     readonly nombre = 'auth.restablecer_contrasena'
     protected readonly camposEntradaOcultos = ['token', 'password']
@@ -28,7 +32,7 @@ export default class RestablecerContrasena extends DomainAction<
     protected async handle(
         input: EntradaRestablecerContrasena,
         t: Transaccion,
-    ): Promise<{ usuario_id: number; sesiones_cerradas: number }> {
+    ): Promise<SalidaRestablecerContrasena> {
         await exigirRecuperacionEncendida(t.trx)
         const fila = (await t.trx
             .from('core.recuperaciones_contrasena as r')
@@ -65,14 +69,9 @@ export default class RestablecerContrasena extends DomainAction<
             .whereNull('usado_en')
             .whereNull('anulado_en')
             .update({ anulado_en: t.trx.knexRawQuery('now()') } as Record<string, unknown>)
-        const cerradas = Number(
-            await t.trx.from('core.auth_access_tokens').where('tokenable_id', usuarioId).delete(),
-        )
+        const credenciales = await revocarCredencialesUsuario(t, usuarioId)
         await t.registrarCambios({ tipo: 'usuario', id: usuarioId }, {}, { clave_cambiada: true })
-        await t.emit('usuario.contrasena_restablecida', {
-            usuario_id: usuarioId,
-            sesiones_cerradas: cerradas,
-        })
-        return { usuario_id: usuarioId, sesiones_cerradas: cerradas }
+        await t.emit('usuario.contrasena_restablecida', { usuario_id: usuarioId, ...credenciales })
+        return { usuario_id: usuarioId, ...credenciales }
     }
 }

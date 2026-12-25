@@ -114,7 +114,14 @@ test.group('Equipos · GenieACS en otro servidor, varios ACS y varios workers', 
         dir = mkdtempSync(join(tmpdir(), 'acs-tls-'))
         valido = certificado(dir, 'acs-ip', 'IP:127.0.0.1')
         otroNombre = certificado(dir, 'acs-otro', 'DNS:acs.otro.local')
-        return () => rmSync(dir, { recursive: true, force: true })
+        // el simulado HTTPS escucha en 127.0.0.1, un destino prohibido fuera de las pruebas (INF-4)
+        const previo = process.env.INTEGRACIONES_DESTINO_LOCAL
+        process.env.INTEGRACIONES_DESTINO_LOCAL = 'true'
+        return () => {
+            rmSync(dir, { recursive: true, force: true })
+            if (previo === undefined) delete process.env.INTEGRACIONES_DESTINO_LOCAL
+            else process.env.INTEGRACIONES_DESTINO_LOCAL = previo
+        }
     })
     group.each.teardown(async () => {
         await limpiarEquipos()

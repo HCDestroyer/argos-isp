@@ -249,6 +249,10 @@ async function alProbar() {
                 :router-id="nas.id"
                 @unido="alUnir"
             />
+            <NasDistintosTarjeta
+                v-if="!cargando && nas?.activo"
+                :router-id="nas.id"
+            />
             <USkeleton
                 v-if="cargando"
                 class="h-24 w-full rounded-isla"

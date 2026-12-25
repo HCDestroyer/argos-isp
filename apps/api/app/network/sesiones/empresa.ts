@@ -14,6 +14,8 @@ interface ConsultaFiltrable {
     where(callback: (q: ConsultaFiltrable) => void): this
     orWhere(callback: (q: ConsultaFiltrable) => void): this
     whereNull(columna: string): this
+    whereNotNull(columna: string): this
+    whereNotIn(columna: string, valores: string[]): this
     orWhereIn(columna: string, valores: number[]): this
     whereIn(columna: string, valores: number[]): this
     whereRaw(sql: string): this
@@ -53,6 +55,56 @@ export function filtrarPorEmpresaDeRed<Q>(consulta: Q, alias: string, ids: numbe
     )
     return consulta
 }
+
+/**
+ * Filtro de `audit.red` (`GET /red/eventos`, INF-12 de la auditoría dic-2026). Como el de las sesiones,
+ * más la columna `empresa_id` de las filas sin servicio:
+ * - con servicio: la empresa del servicio;
+ * - sin servicio y con `empresa_id` (SmartOLT o ACS de una instancia, rechazo de un NAS): esa empresa;
+ * - sin servicio ni `empresa_id`, con router: la regla de los routers (compartido o su empresa sugerida);
+ * - sin nada: un CoA a un NAS no registrado se sigue viendo (compartido), pero una llamada a SmartOLT o
+ *   al ACS de antes de la columna (o de una instancia compartida) solo la ve quien no filtra (alcance global).
+ */
+export function filtrarPorEmpresaDeEventoRed<Q>(consulta: Q, alias: string, ids: number[]): Q {
+    const q = consulta as unknown as ConsultaFiltrable
+    q.where((w) =>
+        w
+            .whereExists((s) =>
+                s
+                    .from('core.servicios as s_emp')
+                    .whereRaw(`s_emp.id = ${alias}.servicio_id`)
+                    .whereIn('s_emp.empresa_id', ids),
+            )
+            .orWhere((o) => o.whereNull(`${alias}.servicio_id`).whereIn(`${alias}.empresa_id`, ids))
+            .orWhere((o) =>
+                o
+                    .whereNull(`${alias}.servicio_id`)
+                    .whereNull(`${alias}.empresa_id`)
+                    .where((r) =>
+                        r
+                            .where((sinRouter) =>
+                                sinRouter
+                                    .whereNull(`${alias}.router_id`)
+                                    .whereNotIn(`${alias}.tipo`, [...TIPOS_EQUIPOS_SIN_ROUTER]),
+                            )
+                            .orWhereExists((x) =>
+                                x
+                                    .from('network.routers as r_emp')
+                                    .whereRaw(`r_emp.id = ${alias}.router_id`)
+                                    .where((y) =>
+                                        y
+                                            .whereNull('r_emp.empresa_sugerida_id')
+                                            .orWhereIn('r_emp.empresa_sugerida_id', ids),
+                                    ),
+                            ),
+                    ),
+            ),
+    )
+    return consulta
+}
+
+/** Tipos de `audit.red` que escribe `integraciones/equipos/http.ts` (nunca llevan router). */
+export const TIPOS_EQUIPOS_SIN_ROUTER = ['smartolt', 'genieacs'] as const
 
 /** Empresa de una sesión: la de su servicio o, sin servicio, la sugerida de su router (null = compartida). */
 export async function empresaDeSesion(

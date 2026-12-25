@@ -1,3 +1,4 @@
+import { exigirAccesoTotalRespaldos } from '#operacion/respaldos/alcance'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { Conflicto, NoEncontrado, ValidacionFallida } from '#shared/errores'
 import { usuarioDelActor } from '#shared/contexto'
@@ -31,6 +32,7 @@ export default class BorrarRespaldo extends DomainAction<EntradaBorrarRespaldo, 
 
     protected async handle(input: EntradaBorrarRespaldo, t: Transaccion): Promise<SalidaBorrarRespaldo> {
         t.fijarEntidad('respaldo', input.respaldo_id)
+        await exigirAccesoTotalRespaldos(t.ctx, t.trx)
         const fila = (await t.trx
             .from('core.respaldos')
             .where('id', input.respaldo_id)

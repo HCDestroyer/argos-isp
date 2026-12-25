@@ -10,7 +10,8 @@
     "postinstall": "nuxt prepare",
     "lint": "eslint .",
     "typecheck": "NODE_OPTIONS=--max-old-space-size=6144 nuxt typecheck",
-    "test": "vitest run",
+    "test": "vitest run && vitest run -c vitest.servidor.config.ts",
+    "test:servidor": "vitest run -c vitest.servidor.config.ts",
     "test:e2e": "playwright test",
     "ayuda:indice": "node herramientas/indiceAyuda.mjs"
   },
@@ -20,7 +21,7 @@
     "@internationalized/date": "^3.12.4",
     "@nuxt/ui": "^4.11.3",
     "decimal.js": "^10.6.0",
-    "nuxt": "^4.6.1",
+    "nuxt": "^4.6.4",
     "tailwindcss": "^4.3.3",
     "vue": "^3.5.44",
     "vue-router": "^5.4.0",

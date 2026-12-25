@@ -4,6 +4,7 @@ import { credencialValida, identificadorValido } from './autenticacion.ts'
 import { descifrar } from './cifrado.ts'
 import { ErrorSinFuentes, type ResolutorServicios } from './fuentes.ts'
 import { construirReply, type OpcionesPerfil } from './perfil.ts'
+import { CABECERA_NAS, MOTIVO_NAS_DISTINTO, nasPermitido, routerDelNas, type ModoNas } from './nas.ts'
 import { leerAtributos } from './radius.ts'
 import { idDerivado, idEntrante, idNuevo } from './request_id.ts'
 import { esLapida, ESTADOS_RECHAZADOS } from './servicio.ts'
@@ -17,6 +18,8 @@ import type { UltimoConocido } from './ultimo_conocido.ts'
  * 5xx → fail. `sites-enabled/default` rechaza en notfound/fail, así que:
  *   activo / limitado / suspendido → 200 con `control:Cleartext-Password` + atributos `reply:`
  *   retirado, pendiente_instalacion → 401 (el log dice el motivo; `contratos/instalacion.md` §3)
+ *   otro NAS registrado             → 401 `nas_distinto` (RADIUS-9, `nas.ts`) con RADIUS_NAS_MODO=rechazar,
+ *                                    salvo `permitir_otros_nas`; con `registrar` solo queda constancia
  *   inexistente (o lápida)         → 404
  *   error de Redis y del respaldo  → modo degradado: 200/401/404 con el último perfil conocido
  *                                    (`ultimo_conocido.ts`); sin él, o con AAA_DEGRADADO=rechazar → 503
@@ -46,6 +49,11 @@ export interface DependenciasApp {
      * (lo manda FreeRADIUS) y responde 401 sin ella. Sin él, `/aaa/*` queda abierto (se avisa al arrancar).
      */
     restToken?: string
+    /**
+     * `RADIUS_NAS_MODO` (RADIUS-9): `rechazar` responde Access-Reject a otro NAS; `registrar` (por defecto)
+     * solo encola el job `nas_distinto` y sigue como siempre.
+     */
+    nasModo?: ModoNas
 }
 
 /** Cuerpo máximo: un paquete RADIUS cabe en 4096 bytes; en el JSON de rlm_rest, en pocos KiB. */
@@ -249,6 +257,44 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
             req.log.info({ usuario, nas, origen, resultado: 'inexistente', ms }, 'authorize')
             return reply.code(404).send()
         }
+        // RADIUS-9: el NAS que pregunta (cliente RADIUS de FreeRADIUS) debe ser el router del servicio. En
+        // modo `registrar` solo se deja constancia y la autorización sigue como siempre.
+        const nasRouterId = routerDelNas(req.headers[CABECERA_NAS])
+        if (!nasPermitido(nasRouterId, registro)) {
+            const modo = deps.nasModo ?? 'registrar'
+            req.log.warn(
+                {
+                    usuario,
+                    nas,
+                    nas_router_id: nasRouterId,
+                    origen,
+                    servicio_id: registro.servicio_id,
+                    router_id: registro.router_id,
+                    resultado: modo === 'rechazar' ? 'rechazado' : 'registrado',
+                    motivo: MOTIVO_NAS_DISTINTO,
+                    modo,
+                    ms,
+                },
+                'authorize: NAS distinto del router del servicio',
+            )
+            // A `audit.red` por la cola del worker; sin esperar (la respuesta no depende de que se registre).
+            deps.cola
+                ?.registrarNasDistinto?.({
+                    tipo: MOTIVO_NAS_DISTINTO,
+                    user_ppp: usuario,
+                    nas_ip: nas ?? null,
+                    nas_router_id: nasRouterId!,
+                    servicio_id: registro.servicio_id,
+                    router_id: registro.router_id,
+                    evento_en: new Date().toISOString(),
+                    request_id: req.requestId,
+                    modo,
+                })
+                .catch((e: unknown) =>
+                    req.log.warn({ error: (e as Error).message }, 'authorize: nas_distinto sin registrar'),
+                )
+            if (modo === 'rechazar') return reply.code(401).send()
+        }
         if (ESTADOS_RECHAZADOS.includes(registro.estado)) {
             // Retirado, o pendiente de instalación: el CPE ya puede estar configurado, pero no navega
             // hasta que `servicios.activar_instalacion` reescribe el registro como activo.
@@ -342,10 +388,16 @@ export function crearApp(deps: DependenciasApp): FastifyInstance {
             return reply.code(204).send()
         }
         if (!deps.cola) return problema(reply, 503, 'Cola de accounting no configurada')
+        // RADIUS-9: el worker compara este router con el del servicio y con el de `nas_ip` (`nas.ts`).
+        const nasRouterId = routerDelNas(req.headers[CABECERA_NAS])
         try {
             // El worker de la API usa este `request_id` en `audit.*` y en los eventos de la sesión.
             await conLimite(
-                deps.cola.encolar({ ...registro, request_id: req.requestId }),
+                deps.cola.encolar({
+                    ...registro,
+                    request_id: req.requestId,
+                    ...(nasRouterId !== null ? { nas_router_id: nasRouterId } : {}),
+                }),
                 deps.encolarTimeoutMs ?? 1500,
             )
         } catch (e) {

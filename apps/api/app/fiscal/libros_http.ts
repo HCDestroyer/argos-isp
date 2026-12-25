@@ -21,6 +21,7 @@ export async function responderLibro(
     if (!formato || formato === 'json') return libro.reporte
     const nombre = `${libro.reporte.reporte}-${libro.desde}-${libro.hasta}-borrador.${formato}`
     ctx.response.header('Cache-Control', 'private, no-store')
+    ctx.response.header('X-Content-Type-Options', 'nosniff')
     if (formato === 'csv') {
         ctx.response.header('Content-Type', TIPOS_CONTENIDO.csv)
         ctx.response.header('Content-Disposition', `attachment; filename="${nombre}"`)

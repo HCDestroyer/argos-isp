@@ -113,7 +113,8 @@ const subtitulo = computed(() => {
 })
 
 /** «Abrir en SmartOLT» (respuesta 6): la ONU en la web de SmartOLT, o la cuenta si no hay enlace. */
-const urlSmartolt = computed(() => diag.value?.url_smartolt ?? gestion.value?.smartolt.enlace_onu ?? gestion.value?.smartolt.instancia?.url ?? null)
+/** Enlace a SmartOLT: solo `http(s)://` (`urlExternaSegura`, PANEL-4); la API ya lo valida al guardar la instancia. */
+const urlSmartolt = computed(() => urlExternaSegura(diag.value?.url_smartolt ?? gestion.value?.smartolt.enlace_onu ?? gestion.value?.smartolt.instancia?.url ?? null))
 
 /* Wi-Fi. */
 const leidoWifi = computed(() => {

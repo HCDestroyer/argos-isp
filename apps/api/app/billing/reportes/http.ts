@@ -25,6 +25,7 @@ export async function responderReporte(
     ctx.response.header('Content-Type', TIPOS_CONTENIDO[formato])
     ctx.response.header('Content-Disposition', `attachment; filename="${nombreArchivo(reporte, formato)}"`)
     ctx.response.header('Cache-Control', 'private, no-store')
+    ctx.response.header('X-Content-Type-Options', 'nosniff')
     ctx.response.send(archivo)
     return undefined
 }

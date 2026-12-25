@@ -119,7 +119,12 @@ async function verEnIris(intento: IntentoRecuperacionVerificado) {
         toast.add({ title: r.problema.title, description: r.problema.detail, icon: 'i-lucide-circle-alert', color: 'error' })
         return
     }
-    window.open(r.data.url, '_blank', 'noopener')
+    const url = urlExternaSegura(r.data.url)
+    if (!url) {
+        toast.add({ title: 'No se pudo abrir Iris', description: 'Iris devolvió una dirección que no es http:// ni https://.', icon: 'i-lucide-circle-alert', color: 'error' })
+        return
+    }
+    window.open(url, '_blank', 'noopener')
 }
 
 const mapa = (i: IntentoRecuperacionVerificado) => `https://www.openstreetmap.org/?mlat=${i.lat}&mlon=${i.lng}#map=18/${i.lat}/${i.lng}`
