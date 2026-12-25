@@ -29,10 +29,8 @@ socket a `X-Forwarded-For`; la API solo cree esa cabecera si la conexión viene 
 - [x] El código de acceso: 5 intentos por código (`PORTAL_CODIGO_INTENTOS`), 5 códigos por cliente y
   hora (`PORTAL_CODIGO_MAX_HORA`), más el límite por IP de `codigo` y `verificar` (`acceso.spec.ts`,
   `seguridad.spec.ts`).
-- [~] El validador VineJS del cuerpo corre antes del handler (`despachar` en `app/shared/rutas.ts`,
-  de A1): un cuerpo inválido responde 422 sin contar para el límite. Es validación en memoria, sin
-  base de datos ni Redis. Pedido a A1 en `.claude/integration/a5.md`: un gancho para aplicar el
-  límite antes de validar.
+- [x] El límite corre antes del validador VineJS (gancho `antes` de `despachar`, `app/shared/rutas.ts`):
+  un cuerpo inválido (422) también consume el cupo.
 - [~] Si Redis no responde, el límite deja pasar (la página de corte cobra y no debe caerse) y lo
   registra en el log.
 
@@ -49,8 +47,12 @@ socket a `X-Forwarded-For`; la API solo cree esa cabecera si la conexión viene 
   - ninguna respuesta contiene el nombre, NIT, correo o IP de B.
 - [x] Cliente con varios servicios: cada IP ve solo su servicio y su deuda (`varios_servicios.spec.ts`).
 - [x] La sesión es de un cliente: todas las lecturas autenticadas filtran por `cliente_id` de la sesión.
-- [~] `Idempotency-Key` en rutas públicas: hoy el espacio de claves anónimo es compartido. Lo acota A1
-  (próxima tanda); el portal genera UUID v4 por envío, así que no hay colisiones en la práctica.
+- [x] La sesión de «Ver mi cuenta» en `/corte` (origen `corte`: IP en PPPoE vigente o código de corte) ve la
+  cuenta pero no cambia sus canales: correo, teléfonos, Telegram y WhatsApp responden 403
+  `sesion_insuficiente` (`exigirSesionVerificada`; auditoría dic. 2026, PORTAL-1,
+  `tests/portal/seguridad_auditoria.spec.ts`). Los contactos ya lo exigían (`exigirDocumento`).
+- [x] `Idempotency-Key` en rutas públicas: acotada al cliente (cookie de sesión o IP) y con la huella de
+  los archivos en multipart (`app/middleware/idempotencia_middleware.ts`).
 
 ### 3. Cookie de sesión (`argos_portal`)
 
@@ -83,7 +85,8 @@ en HTTP la cookie viaja sin cifrar dentro de la red del ISP.
   `Permissions-Policy` y `Cross-Origin-Opener-Policy` en toda respuesta, también en las
   redirecciones del portal cautivo y en las respuestas del proxy (`server/middleware/0-seguridad.ts`).
 - [x] Sin `X-Powered-By`.
-- [ ] HSTS: no se pone; depende de que el portal tenga HTTPS (ver 3).
+- [x] HSTS: no lo pone Nitro (la página de corte es HTTP); lo pone el Caddy de producción en el portal por
+  HTTPS (`infra/produccion/config/Caddyfile`, `PORTAL_HSTS_MAX_AGE`, 300 s al empezar).
 
 Pruebas: `apps/portal/tests/nuxt/seguridad.test.ts` (reglas) y `apps/portal/tests/servidor/portal.test.ts`
 (servidor de producción: CSP con el hash de cada script de `/corte`, `/entrar`, `/cuenta` y `/contacto`).
@@ -117,8 +120,8 @@ Pruebas: `apps/portal/tests/nuxt/seguridad.test.ts` (reglas) y `apps/portal/test
 
 - [x] `quien-soy` y `estado` se auditan una vez por IP y servicio cada 10 min (`portal.quien_soy`).
 - [x] Sin datos personales en la URL; `Cache-Control: no-store` en todas las respuestas del portal.
-- [~] Las acciones del cliente se auditan como actor `sistema` con canal `portal`; el actor `cliente`
-  lo agrega A1 (próxima tanda).
+- [x] Con la sesión, las acciones del cliente se auditan con actor `cliente` y canal `portal`
+  (`ctx.contextoCliente`); solo por IP o código de corte, actor `sistema` (la IP no autentica a nadie).
 
 ## Pendientes
 
@@ -127,3 +130,5 @@ Pruebas: `apps/portal/tests/nuxt/seguridad.test.ts` (reglas) y `apps/portal/test
 | Probar en el laboratorio que la IP real llega al portal (dst-nat, Docker sin `userland-proxy`) | A6 (necesita el MikroTik del laboratorio) |
 
 Hechos (ya no pendientes): el límite por IP corre antes de validar el cuerpo (gancho `antes` de `despachar`, `app/shared/rutas.ts`: un cuerpo inválido también consume el cupo); `Idempotency-Key` acotada al cliente en rutas públicas (cookie de sesión o IP) y con la huella de los archivos en multipart (`app/middleware/idempotencia_middleware.ts`); HTTPS del portal en producción con certificado de Caddy, `PORTAL_COOKIE_SEGURA=siempre` y HSTS (`infra/produccion/config/Caddyfile`, `PORTAL_HSTS_MAX_AGE`).
+
+Auditoría completa de diciembre de 2026 (hallazgos, arreglos y recomendaciones): `docs/seguridad/auditoria-2026-12/portal.md`.
