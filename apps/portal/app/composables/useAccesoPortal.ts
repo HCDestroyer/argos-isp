@@ -2,12 +2,15 @@ import type { Schema } from '@argosisp/contracts'
 
 export type SolicitudCodigo = Schema<'PortalSolicitudCodigo'>
 export type SesionPortal = Schema<'PortalSesion'>
+export type EntradaPortal = Schema<'PortalEntrada'>
 
 /**
  * Entrada al portal. Las tres formas abren la misma sesión (cookie httpOnly que el portal no ve):
  *
- * - **Documento y contraseña** (`POST /portal/entrar`). Si entró con la contraseña por defecto de la
- *   empresa, la sesión trae `debe_cambiar_contrasena` y hay que ir a `/cambiar-contrasena`.
+ * - **Documento y contraseña** (`POST /portal/entrar`). Con la contraseña propia abre la sesión. Con la
+ *   que la empresa da a todos (primera entrada) responde `codigo_requerido`: la API envió un código al
+ *   correo o Telegram registrado y la sesión se abre al verificarlo, con `debe_cambiar_contrasena`
+ *   (hay que ir a `/cambiar-contrasena`).
  * - **Código** (`POST /portal/codigo` y `POST /portal/verificar`): llega al correo o Telegram
  *   registrado; el portal nunca pide ni envía un destino.
  * - **«Ver mi cuenta» en `/corte`** (`POST /portal/corte/sesion`): la API vuelve a identificar el
@@ -38,11 +41,11 @@ export function useAccesoPortal() {
         documento: string,
         contrasena: string,
         empresaId: number | null = null,
-    ): Promise<Resultado<SesionPortal>> {
+    ): Promise<Resultado<EntradaPortal>> {
         const resultado = await resolver(api.POST('/api/v1/portal/entrar', {
             body: empresaId ? { documento, contrasena, empresa_id: empresaId } : { documento, contrasena },
         }))
-        if (resultado.ok) {
+        if (resultado.ok && resultado.data.resultado === 'sesion') {
             sesion.confirmar()
         }
         return resultado

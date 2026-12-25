@@ -129,19 +129,23 @@ export async function clienteDeLaSesionSiHay(ctx: HttpContext): Promise<number |
  * PM); cambiar los canales exige entrar con código o contraseña, como `/portal/contactos`.
  */
 export class SesionInsuficientePortal extends Problema {
-    constructor() {
-        super(
-            403,
-            'sesion_insuficiente',
-            'Entra a tu cuenta',
-            'Para cambiar tus datos de contacto o tus avisos entra con tu código o tu contraseña.',
-        )
+    constructor(
+        detalle = 'Para cambiar tus datos de contacto o tus avisos entra con tu código o tu contraseña.',
+    ) {
+        super(403, 'sesion_insuficiente', 'Entra a tu cuenta', detalle)
     }
 }
 
-/** La sesión debe haberse abierto con código o contraseña (no con «Ver mi cuenta» de `/corte`). */
-export function exigirSesionVerificada(sesion: SesionPortal): SesionPortal {
-    if (sesion.origen === 'corte') throw new SesionInsuficientePortal()
+/** Texto del 403 al cambiar la contraseña con la sesión de `/corte` (PORTAL-4). */
+export const DETALLE_CONTRASENA_DESDE_CORTE =
+    'Para cambiar tu contraseña entra con tu código o con tu contraseña actual.'
+
+/**
+ * La sesión debe haberse abierto con código o contraseña (no con «Ver mi cuenta» de `/corte`).
+ * `detalle`: el texto del 403 cuando la acción no es cambiar los canales.
+ */
+export function exigirSesionVerificada(sesion: SesionPortal, detalle?: string): SesionPortal {
+    if (sesion.origen === 'corte') throw new SesionInsuficientePortal(detalle)
     return sesion
 }
 

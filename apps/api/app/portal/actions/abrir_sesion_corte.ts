@@ -1,4 +1,5 @@
 import { isIP } from 'node:net'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { ReglaNegocio } from '#shared/errores'
 import { nombreParcial } from '#portal/consultas'
@@ -18,6 +19,9 @@ import type { ResultadoVerificacion } from '#portal/actions/verificar_codigo'
  *   `PORTAL_CODIGO_CORTE_GRACIA_MIN`, la misma vigencia que el resto de la página);
  * - **por IP:** además de no ser de infraestructura, la IP debe estar en una **sesión PPPoE vigente**
  *   (`network.sesiones.fin IS NULL`) de ese servicio. Una asignación estática sin sesión no basta.
+ * - **por un código de corte que `GET /portal/destino-corte` entregó a una IP sin sesión PPPoE**
+ *   (`entregado_sin_sesion_en`, router `ip_estatica` o `dhcp_fija`; PORTAL-2): lo mismo que por IP. El
+ *   código solo prueba que alguien tuvo esa IP, y en esos routers un vecino puede ponérsela.
  *
  * La sesión es corta (`PORTAL_SESION_CORTE_MAX_S`, 15 min por defecto, sin pasar de la inactividad
  * normal), tiene alcance al cliente del servicio, `origen = corte` y guarda el `servicio_id`. La IP
@@ -32,8 +36,11 @@ export default class AbrirSesionCorte extends DomainAction<OrigenPortal, Resulta
         const identificado = await identificarOrigen(origen, t.trx)
         const servicioId = identificado.servicioId
         if (servicioId === null || identificado.por === null) throw new SinIdentificar()
-        if (identificado.por === 'ip' && !(await ipEnSesionVigente(t, servicioId, origen.ip))) {
-            throw new SinIdentificar()
+        const exigeSesionPppoe =
+            identificado.por === 'ip' ||
+            (origen.codigo ? await codigoEntregadoSinSesion(t.trx, origen.codigo) : false)
+        if (exigeSesionPppoe && !(await ipEnSesionVigente(t.trx, servicioId, origen.ip))) {
+            throw new SinIdentificar(DETALLE_SIN_SESION_PPPOE)
         }
 
         const servicio = (await t.trx
@@ -70,9 +77,14 @@ export default class AbrirSesionCorte extends DomainAction<OrigenPortal, Resulta
 }
 
 /** ¿La IP está en una sesión PPPoE abierta de ese servicio (IPv4 exacta o dentro de sus prefijos v6)? */
-async function ipEnSesionVigente(t: Transaccion, servicioId: number, ip: string): Promise<boolean> {
+export async function ipEnSesionVigente(
+    trx: QueryClientContract,
+    servicioId: number,
+    ip: string,
+): Promise<boolean> {
     const v4 = isIP(ip) === 4
-    const resultado = await t.trx.rawQuery(
+    if (!v4 && isIP(ip) !== 6) return false
+    const resultado = await trx.rawQuery(
         `SELECT EXISTS (
              SELECT 1 FROM network.sesiones se
               WHERE se.servicio_id = ? AND se.fin IS NULL
@@ -83,12 +95,27 @@ async function ipEnSesionVigente(t: Transaccion, servicioId: number, ip: string)
     return (resultado.rows[0] as { vigente: boolean }).vigente === true
 }
 
+/** ¿`GET /portal/destino-corte` entregó este código a una IP sin sesión PPPoE (PORTAL-2)? */
+async function codigoEntregadoSinSesion(trx: QueryClientContract, codigo: string): Promise<boolean> {
+    const fila = (await trx
+        .from('core.codigos_corte')
+        .where('codigo', codigo)
+        .whereNotNull('entregado_sin_sesion_en')
+        .select('id')
+        .first()) as { id: number } | null
+    return fila !== null
+}
+
+/** Texto cuando la conexión no basta para abrir la cuenta (IP sin sesión PPPoE, PORTAL-2). */
+export const DETALLE_SIN_SESION_PPPOE =
+    'Con esta conexión no podemos abrir tu cuenta directamente. Entra con tu documento y contraseña o pide un ' +
+    'código a tu correo o Telegram.'
+
 /** 422: la página de corte no identifica ahora el servicio (o la IP no está en una sesión vigente). */
 export class SinIdentificar extends ReglaNegocio {
-    constructor() {
-        super(
-            'No pudimos confirmar tu conexión. Entra con tu documento y contraseña o pide un código.',
-            'no_identificado',
-        )
+    constructor(
+        detalle = 'No pudimos confirmar tu conexión. Entra con tu documento y contraseña o pide un código.',
+    ) {
+        super(detalle, 'no_identificado')
     }
 }

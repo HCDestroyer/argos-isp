@@ -6,6 +6,7 @@ import { Problema } from '#shared/errores'
 import { nombreParcial } from '#portal/consultas'
 import { codigoCoincide, configAcceso, generarToken, hashToken } from '#portal/acceso/codigos'
 import { empresaPrincipalDelCliente, marcaDeEmpresa, type MarcaEmpresa } from '#portal/marca'
+import { contrasenaPropia } from '#portal/acceso/contrasenas'
 
 export interface EntradaVerificarCodigo {
     solicitud: string
@@ -34,6 +35,7 @@ interface Intento {
     id: number
     cliente_id: number
     intentos: number
+    proposito: 'acceso' | 'contrasena_defecto'
 }
 
 /**
@@ -46,6 +48,9 @@ interface Intento {
  *    `codigo_invalido` (auditado como error). Igual si no coincide.
  * 3. Si coincide: marca el código usado y crea la sesión (token opaco; solo se guarda su hash).
  *    La acción queda auditada con actor `cliente` (`t.identificarActor`).
+ *    Si el código lo envió la primera entrada con la contraseña de la empresa (`proposito =
+ *    contrasena_defecto`, PORTAL-4), la sesión queda `origen = contrasena` y, si el cliente aún no
+ *    tiene contraseña propia, con `debe_cambiar_contrasena`: fija la suya antes de ver nada.
  *    El token lo pone la ruta en una cookie httpOnly; nunca va en el cuerpo de la respuesta.
  */
 export default class VerificarCodigoPortal extends DomainAction<
@@ -62,12 +67,17 @@ export default class VerificarCodigoPortal extends DomainAction<
             `UPDATE core.portal_codigos SET intentos = intentos + 1
              WHERE solicitud = ? AND usado_en IS NULL AND reemplazado_en IS NULL
                AND expira_en > now() AND intentos < ?
-             RETURNING id, cliente_id, intentos`,
+             RETURNING id, cliente_id, intentos, proposito`,
             [input.solicitud, codigoIntentos],
         )
         const fila = (resultado.rows as Intento[])[0]
         this.#intento = fila
-            ? { id: Number(fila.id), cliente_id: Number(fila.cliente_id), intentos: Number(fila.intentos) }
+            ? {
+                  id: Number(fila.id),
+                  cliente_id: Number(fila.cliente_id),
+                  intentos: Number(fila.intentos),
+                  proposito: fila.proposito,
+              }
             : null
         return super.execute(input, ctx)
     }
@@ -103,6 +113,11 @@ export default class VerificarCodigoPortal extends DomainAction<
         const ahora = DateTime.utc()
         await t.trx.from('core.portal_codigos').where('id', intento.id).update({ usado_en: ahora.toJSDate() })
 
+        const primeraEntrada = intento.proposito === 'contrasena_defecto'
+        const origen = primeraEntrada ? 'contrasena' : 'codigo'
+        const debeCambiar = primeraEntrada && (await contrasenaPropia(t.trx, intento.cliente_id)) === null
+        if (primeraEntrada) t.anotarAuditoria({ primera_entrada: true })
+
         const token = generarToken()
         const expira = ahora.plus({ seconds: config.sesionInactividadS })
         await t.trx
@@ -116,6 +131,8 @@ export default class VerificarCodigoPortal extends DomainAction<
                 expira_max_en: ahora.plus({ seconds: config.sesionMaxS }).toJSDate(),
                 ultimo_uso: ahora.toJSDate(),
                 ip: input.ip,
+                origen,
+                debe_cambiar_contrasena: debeCambiar,
             })
 
         const cliente = (await t.trx
@@ -132,8 +149,8 @@ export default class VerificarCodigoPortal extends DomainAction<
                     await empresaPrincipalDelCliente(Number(intento.cliente_id), t.trx),
                     t.trx,
                 ),
-                origen: 'codigo',
-                debe_cambiar_contrasena: false,
+                origen,
+                debe_cambiar_contrasena: debeCambiar,
             },
         }
     }

@@ -50,7 +50,16 @@ socket a `X-Forwarded-For`; la API solo cree esa cabecera si la conexión viene 
 - [x] La sesión de «Ver mi cuenta» en `/corte` (origen `corte`: IP en PPPoE vigente o código de corte) ve la
   cuenta pero no cambia sus canales: correo, teléfonos, Telegram y WhatsApp responden 403
   `sesion_insuficiente` (`exigirSesionVerificada`; auditoría dic. 2026, PORTAL-1,
-  `tests/portal/seguridad_auditoria.spec.ts`). Los contactos ya lo exigían (`exigirDocumento`).
+  `tests/portal/seguridad_auditoria.spec.ts`). Los contactos ya lo exigían (`exigirDocumento`). Tampoco fija la
+  contraseña del portal (`POST /portal/contrasena` → 403, PORTAL-4).
+- [x] La contraseña por defecto de la empresa (igual para todos sus clientes) no basta para entrar: la primera
+  entrada con ella pide un código al correo o Telegram registrado y luego obliga a fijar una propia; sin ningún
+  canal registrado no se entra y la pantalla pide ayuda a la empresa (auditoría dic. 2026, PORTAL-4,
+  `tests/portal/seguridad_auditoria_2.spec.ts`).
+- [x] Un código de corte entregado por `GET /portal/destino-corte` a una IP sin sesión PPPoE (router `ip_estatica`
+  o `dhcp_fija`, donde un vecino puede ponerse la IP) queda marcado (`entregado_sin_sesion_en`) y «Ver mi cuenta»
+  con él exige lo mismo que por IP: una sesión PPPoE vigente de la IP de la petición (PORTAL-2). El monto y el
+  estado de `/corte` siguen saliendo con el código.
 - [x] `Idempotency-Key` en rutas públicas: acotada al cliente (cookie de sesión o IP) y con la huella de
   los archivos en multipart (`app/middleware/idempotencia_middleware.ts`).
 

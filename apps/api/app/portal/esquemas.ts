@@ -229,6 +229,25 @@ export const PortalSesion = definirEsquema(
     }),
 )
 
+export const PortalEntrada = definirEsquema(
+    'PortalEntrada',
+    objeto({
+        resultado: {
+            ...enumerado(['sesion', 'codigo_requerido']),
+            description:
+                '`sesion`: entró con su contraseña propia (la cookie ya viene puesta). `codigo_requerido`: entró con ' +
+                'la contraseña que la empresa da a todos sus clientes y aún falta el código que se envió a su correo o ' +
+                'Telegram registrado (POST /portal/verificar con `codigo.solicitud`; la sesión queda obligada a cambiarla)',
+        },
+        sesion: { ...nulable(PortalSesion), description: 'Con `resultado: sesion`; si no, null' },
+        codigo: {
+            ...nulable(PortalSolicitudCodigo),
+            description:
+                'Con `resultado: codigo_requerido`: solicitud, vencimiento y destino enmascarado; si no, null',
+        },
+    }),
+)
+
 export const PortalContrasenaCambiada = definirEsquema(
     'PortalContrasenaCambiada',
     objeto({

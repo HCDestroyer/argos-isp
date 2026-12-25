@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import hash from '@adonisjs/core/services/hash'
+import { DateTime } from 'luxon'
+import { Problema } from '#shared/errores'
 import type { ContextoAccion } from '#shared/contexto'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { nombreParcial } from '#portal/consultas'
@@ -17,7 +20,10 @@ import {
     registrarIntento,
     verificarSenuelo,
 } from '#portal/acceso/contrasenas'
-import type { ResultadoVerificacion } from '#portal/actions/verificar_codigo'
+import { configAcceso } from '#portal/acceso/codigos'
+import { leerEmpresa } from '#portal/empresa'
+import { emitirCodigoAcceso, type SolicitudCodigo } from '#portal/actions/solicitar_codigo'
+import type { SesionPortalVista } from '#portal/actions/verificar_codigo'
 
 export interface EntradaEntrarConContrasena {
     /** NIT, CUI o pasaporte como lo escribió el cliente; se audita como `***` */
@@ -30,6 +36,21 @@ export interface EntradaEntrarConContrasena {
 
 /** Máximo de clientes con el mismo documento que se comparan (un documento repetido es raro). */
 const MAX_CANDIDATOS = 10
+
+/** Espejo del schema `PortalEntrada`. */
+export interface EntradaPortalVista {
+    /** `sesion`: entró (contraseña propia); `codigo_requerido`: primera entrada con la de la empresa */
+    resultado: 'sesion' | 'codigo_requerido'
+    sesion: SesionPortalVista | null
+    /** el código que se envió al correo o Telegram registrado (se verifica en `POST /portal/verificar`) */
+    codigo: SolicitudCodigo | null
+}
+
+export interface ResultadoEntrada {
+    /** token de la sesión (va en la cookie); null si falta el código */
+    token: string | null
+    entrada: EntradaPortalVista
+}
 
 interface Candidato {
     id: number
@@ -50,30 +71,33 @@ interface Candidato {
  *      dice quién es).
  *    Entra si exactamente un cliente coincide. Cualquier otro caso: 422 `credenciales_invalidas`
  *    con el mismo texto (no revela si el documento existe).
- * 4. Abre la sesión (`origen = contrasena`). Si entró con la de por defecto, la sesión queda con
- *    `debe_cambiar_contrasena`: solo puede cambiarla o salir (403 `cambio_contrasena_requerido`).
+ * 4. Con la contraseña **propia**, abre la sesión (`origen = contrasena`).
+ * 5. Con la **por defecto** (la misma para todos los clientes de la empresa, PORTAL-4) no abre sesión:
+ *    envía un código (`proposito = contrasena_defecto`) al correo o Telegram registrado y responde
+ *    `codigo_requerido`. `POST /portal/verificar` con ese código abre la sesión con
+ *    `debe_cambiar_contrasena`: solo puede fijar la suya o salir (403 `cambio_contrasena_requerido`).
+ *    Sin ningún canal registrado (o sin canal disponible) responde 403 `sin_canal_registrado`: debe
+ *    pedir ayuda a la empresa. Así conocer la contraseña de la empresa y el documento de otro ya no basta.
  */
-export default class EntrarConContrasena extends DomainAction<
-    EntradaEntrarConContrasena,
-    ResultadoVerificacion
-> {
+export default class EntrarConContrasena extends DomainAction<EntradaEntrarConContrasena, ResultadoEntrada> {
     readonly nombre = 'portal.entrar_con_contrasena'
     protected readonly camposEntradaOcultos = ['documento']
 
-    #intento: number | null = null
+    #contrasenaCorrecta = false
 
     async execute(input: EntradaEntrarConContrasena, ctx: ContextoAccion) {
         const documento = normalizarDocumento(input.documento)
-        this.#intento = await registrarIntento(claveDocumento(documento), input.ip)
-        const salida = await super.execute(input, ctx)
-        await marcarIntentoExitoso(this.#intento)
-        return salida
+        const intento = await registrarIntento(claveDocumento(documento), input.ip)
+        this.#contrasenaCorrecta = false
+        try {
+            return await super.execute(input, ctx)
+        } finally {
+            // La contraseña acertó aunque falte el código o no haya canal: no cuenta como fallo.
+            if (this.#contrasenaCorrecta) await marcarIntentoExitoso(intento)
+        }
     }
 
-    protected async handle(
-        input: EntradaEntrarConContrasena,
-        t: Transaccion,
-    ): Promise<ResultadoVerificacion> {
+    protected async handle(input: EntradaEntrarConContrasena, t: Transaccion): Promise<ResultadoEntrada> {
         const documento = normalizarDocumento(input.documento)
         const empresaId = input.empresa_id ?? null
         t.fijarEmpresa(empresaId)
@@ -127,28 +151,110 @@ export default class EntrarConContrasena extends DomainAction<
 
         const { cliente, porDefecto } = aciertos[0]!
         const clienteId = Number(cliente.id)
+        this.#contrasenaCorrecta = true
         t.fijarEntidad('cliente', clienteId)
-        t.identificarActor({ tipo: 'cliente', id: clienteId })
         t.anotarAuditoria({ con_contrasena_por_defecto: porDefecto })
 
+        if (porDefecto) return this.#pedirCodigo(input, t, clienteId, empresaId)
+
+        t.identificarActor({ tipo: 'cliente', id: clienteId })
         const sesion = await abrirSesionPortal(t.trx, {
             clienteId,
             origen: 'contrasena',
             ip: input.ip,
-            debeCambiarContrasena: porDefecto,
         })
         return {
             token: sesion.token,
-            sesion: {
-                cliente: { nombre_parcial: nombreParcial(cliente.nombre) },
-                expira_en: sesion.expiraEn.toISO()!,
-                empresa_principal: await marcaDeEmpresa(
-                    empresaId ?? (await empresaPrincipalDelCliente(clienteId, t.trx)),
-                    t.trx,
-                ),
-                origen: 'contrasena',
-                debe_cambiar_contrasena: porDefecto,
+            entrada: {
+                resultado: 'sesion',
+                codigo: null,
+                sesion: {
+                    cliente: { nombre_parcial: nombreParcial(cliente.nombre) },
+                    expira_en: sesion.expiraEn.toISO()!,
+                    empresa_principal: await marcaDeEmpresa(
+                        empresaId ?? (await empresaPrincipalDelCliente(clienteId, t.trx)),
+                        t.trx,
+                    ),
+                    origen: 'contrasena',
+                    debe_cambiar_contrasena: false,
+                },
             },
         }
+    }
+
+    /**
+     * Primera entrada con la contraseña de la empresa (PORTAL-4): el código va al correo o Telegram
+     * registrado del cliente. El actor sigue siendo `sistema` hasta verificarlo.
+     */
+    async #pedirCodigo(
+        input: EntradaEntrarConContrasena,
+        t: Transaccion,
+        clienteId: number,
+        empresaId: number | null,
+    ): Promise<ResultadoEntrada> {
+        const solicitud = randomUUID()
+        const expira = DateTime.utc().plus({ seconds: configAcceso().codigoVigenciaS })
+        const emitido = await emitirCodigoAcceso(t, {
+            clienteId,
+            servicioId: null,
+            ip: input.ip,
+            solicitud,
+            expira,
+            proposito: 'contrasena_defecto',
+            empresaId,
+        })
+        if (emitido.resultado === 'limite') throw new CodigosPrimeraEntradaAgotados(emitido.reintentarEnS)
+        if (emitido.resultado === 'sin_destino') {
+            const empresa = await leerEmpresa(
+                t.trx,
+                empresaId ?? (await empresaPrincipalDelCliente(clienteId, t.trx)),
+            )
+            throw new PrimeraEntradaSinCanal(empresa.nombre, emitido.registrado)
+        }
+        t.anotarAuditoria({ codigo_enviado_por: emitido.canal })
+        return {
+            token: null,
+            entrada: {
+                resultado: 'codigo_requerido',
+                sesion: null,
+                codigo: { solicitud, expira_en: expira.toISO()!, destino: emitido.destino },
+            },
+        }
+    }
+}
+
+/**
+ * 403 `sin_canal_registrado`: entró con la contraseña de la empresa y no hay a dónde enviarle el código
+ * que confirma que es el titular (PORTAL-4). Solo se responde después de acertar la contraseña.
+ */
+export class PrimeraEntradaSinCanal extends Problema {
+    constructor(empresa: string, registrado: boolean) {
+        const nombre = empresa.trim() || 'la empresa'
+        super(
+            403,
+            'sin_canal_registrado',
+            'Pide ayuda para entrar',
+            registrado
+                ? `Es tu primera vez con la contraseña que te dio ${nombre}. Para confirmar que eres tú necesitamos ` +
+                      `enviarte un código, pero ahora no podemos enviarlo. Comunícate con ${nombre} para que te ayuden a entrar.`
+                : `Es tu primera vez con la contraseña que te dio ${nombre}. Para confirmar que eres tú te enviamos un ` +
+                      `código a tu correo o Telegram, pero no tienes ninguno registrado. Comunícate con ${nombre} para que ` +
+                      'registren tu correo o tu Telegram y vuelve a intentarlo.',
+        )
+    }
+}
+
+/** 429: ya se enviaron `PORTAL_CODIGO_MAX_HORA` códigos al cliente en la última hora. */
+export class CodigosPrimeraEntradaAgotados extends Problema {
+    constructor(readonly reintentarEnS: number) {
+        const minutos = Math.max(1, Math.ceil(reintentarEnS / 60))
+        super(
+            429,
+            'demasiadas_peticiones',
+            'Demasiados códigos',
+            `Ya te enviamos varios códigos en la última hora. Intenta de nuevo en ${minutos} minuto${
+                minutos === 1 ? '' : 's'
+            }.`,
+        )
     }
 }

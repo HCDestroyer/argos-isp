@@ -2,7 +2,12 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fijarContrasenaFixture, fijarSesionFixture } from '~~/fixtures'
-import { CONTRASENA_DEFECTO_FIXTURE, CONTRASENA_PROPIA_FIXTURE } from '~~/fixtures/cuenta'
+import {
+    CODIGO_FIXTURE,
+    CONTRASENA_DEFECTO_FIXTURE,
+    CONTRASENA_PROPIA_FIXTURE,
+    SOLICITUD_POR_IP_FIXTURE,
+} from '~~/fixtures/cuenta'
 import PaginaEntrar from '~/pages/entrar.vue'
 import PaginaCambiar from '~/pages/cambiar-contrasena.vue'
 import PaginaCorte from '~/pages/corte.vue'
@@ -63,11 +68,30 @@ describe('/entrar con documento y contraseña', () => {
         expect(useSesionPortal().activa.value).toBe(true)
     })
 
-    it('con la de la empresa va a /cambiar-contrasena', async () => {
+    it('con la de la empresa pide el código enviado al canal registrado y luego va a /cambiar-contrasena', async () => {
         fijarContrasenaFixture(null)
         const wrapper = await montarEntrar()
         await escribirCredenciales(wrapper, '12345679', CONTRASENA_DEFECTO_FIXTURE)
-        expect(navegar).toHaveBeenCalledWith('/cambiar-contrasena')
+        // Sin sesión todavía: el paso del código, con el aviso de primera entrada y el destino enmascarado.
+        expect(navegar).not.toHaveBeenCalled()
+        expect(useSesionPortal().activa.value).toBe(false)
+        expect(wrapper.find('[data-testid="aviso-primera-entrada"]').text()).toContain('Confirma que eres tú')
+        expect(wrapper.find('[data-testid="aviso-primera-entrada"]').text()).toContain('elegirás tu propia contraseña')
+        expect(wrapper.find('[data-testid="destino-codigo"]').text()).toContain('Te lo enviamos a j***z@e***.com.')
+
+        const respuesta = await useAccesoPortal().verificar(SOLICITUD_POR_IP_FIXTURE.solicitud, CODIGO_FIXTURE)
+        expect(respuesta.ok && respuesta.data.debe_cambiar_contrasena).toBe(true)
+    })
+
+    it('con la de la empresa y sin correo ni Telegram: explica que pida ayuda a la empresa', async () => {
+        fijarContrasenaFixture(null)
+        const wrapper = await montarEntrar('/entrar?contrasena=sin_canal')
+        await escribirCredenciales(wrapper, '12345679', CONTRASENA_DEFECTO_FIXTURE)
+        const error = wrapper.find('[data-testid="error-acceso"]').text()
+        expect(error).toContain('no tienes ninguno registrado')
+        expect(error).toContain('Comunícate con')
+        expect(wrapper.find('[data-testid="aviso-primera-entrada"]').exists()).toBe(false)
+        expect(navegar).not.toHaveBeenCalled()
     })
 
     it('datos incorrectos: mensaje genérico, borra la contraseña y no navega', async () => {
@@ -107,6 +131,7 @@ describe('/cambiar-contrasena', () => {
     it('obligatoria tras entrar con la de la empresa: /cuenta lo trae aquí y al guardar vuelve', async () => {
         fijarContrasenaFixture(null)
         await useAccesoPortal().entrarConContrasena('12345679', CONTRASENA_DEFECTO_FIXTURE)
+        await useAccesoPortal().verificar(SOLICITUD_POR_IP_FIXTURE.solicitud, CODIGO_FIXTURE)
 
         // /cuenta responde 403 cambio_contrasena_requerido y manda a cambiarla.
         clearNuxtData('portal:cuenta')

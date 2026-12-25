@@ -5,11 +5,13 @@ import hash from '@adonisjs/core/services/hash'
 import { estado, unico, usuarioConRoles } from '#tests/ayudas'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import {
+    EnviadorFalso,
     cookieDeSesion,
     crearServicio,
     crearSesion,
     nitAleatorio,
     sesionDirecta,
+    usarEnviadorCodigo,
 } from '#tests/portal/ayudas_portal'
 import { generarCodigoCorte } from '#portal/codigos_corte'
 
@@ -26,7 +28,11 @@ const VARIABLES = [
     'PORTAL_CONTRASENA_FALLOS_DOCUMENTO',
     'PORTAL_CONTRASENA_FALLOS_IP',
     'PORTAL_SESION_CORTE_MAX_S',
+    'PORTAL_CODIGO_MAX_HORA',
 ] as const
+
+/** Canales falsos de notify: guardan el código de la primera entrada (PORTAL-4) en vez de enviarlo. */
+let enviador: EnviadorFalso
 
 const CONTRASENA_DEFECTO = 'Bienvenido2026'
 
@@ -64,6 +70,30 @@ function entrar(client: ApiClient, ip: string, cuerpo: Record<string, unknown>) 
     return client.post('/api/v1/portal/entrar').header('X-Forwarded-For', ip).json(cuerpo)
 }
 
+/**
+ * Primera entrada con la contraseña de la empresa (PORTAL-4): `POST /portal/entrar` no abre sesión, envía
+ * el código al canal registrado; `POST /portal/verificar` con ese código abre la sesión.
+ */
+async function entrarConPorDefecto(
+    client: ApiClient,
+    assert: any,
+    ip: string,
+    cuerpo: Record<string, unknown>,
+) {
+    const entrada = await estado(entrar(client, ip, cuerpo), 200)
+    assert.equal(entrada.body().resultado, 'codigo_requerido')
+    assert.isNull(entrada.body().sesion)
+    assert.isNull(cookieDeSesion(entrada))
+    const sesion = await estado(
+        client
+            .post('/api/v1/portal/verificar')
+            .header('X-Forwarded-For', ip)
+            .json({ solicitud: entrada.body().codigo.solicitud, codigo: enviador.ultimoCodigo() }),
+        200,
+    )
+    return { entrada, sesion }
+}
+
 /** Documento escrito como lo haría el cliente: con guion y en minúsculas. */
 function comoLoEscribe(nit: string): string {
     return `${nit.slice(0, -1)}-${nit.slice(-1)}`.toLowerCase()
@@ -90,7 +120,11 @@ test.group('Portal: documento y contraseña', (group) => {
         delete process.env.PORTAL_CONTRASENA_FALLOS_DOCUMENTO
         delete process.env.PORTAL_CONTRASENA_FALLOS_IP
         delete process.env.PORTAL_SESION_CORTE_MAX_S
+        delete process.env.PORTAL_CODIGO_MAX_HORA
+        enviador = new EnviadorFalso()
+        usarEnviadorCodigo(enviador)
         return () => {
+            usarEnviadorCodigo(undefined)
             for (const variable of VARIABLES) {
                 if (previo[variable] === undefined) delete process.env[variable]
                 else process.env[variable] = previo[variable]
@@ -98,7 +132,7 @@ test.group('Portal: documento y contraseña', (group) => {
         }
     })
 
-    test('con la por defecto entra, debe cambiarla antes de seguir y luego entra con la suya', async ({
+    test('con la por defecto pide el código, debe cambiarla antes de seguir y luego entra con la suya', async ({
         client,
         assert,
     }) => {
@@ -107,10 +141,16 @@ test.group('Portal: documento y contraseña', (group) => {
         const s = await crearServicio({ nit, empresaId: 1 })
         const ip = ipNueva()
 
-        const entrada = await estado(
-            entrar(client, ip, { documento: ` ${comoLoEscribe(nit)} `, contrasena: CONTRASENA_DEFECTO }),
-            200,
-        )
+        const { entrada: pedida, sesion: entrada } = await entrarConPorDefecto(client, assert, ip, {
+            documento: ` ${comoLoEscribe(nit)} `,
+            contrasena: CONTRASENA_DEFECTO,
+        })
+        // El código fue al correo registrado, con el aviso de primera entrada; el destino va enmascarado.
+        assert.lengthOf(enviador.mensajes, 1)
+        assert.equal(enviador.mensajes[0]!.destino, 'maria@example.com')
+        assert.include(enviador.mensajes[0]!.cuerpo, 'por primera vez')
+        assert.notInclude(String(pedida.body().codigo.destino), 'maria@example.com')
+        assert.isString(pedida.body().codigo.destino)
         assert.containsSubset(entrada.body(), {
             cliente: { nombre_parcial: 'María J.' },
             origen: 'contrasena',
@@ -192,17 +232,36 @@ test.group('Portal: documento y contraseña', (group) => {
         // Ya con la suya: la por defecto deja de servir y la nueva entra sin pedir cambio.
         await estado(entrar(client, ip, { documento: nit, contrasena: CONTRASENA_DEFECTO }), 422)
         const otraVez = await estado(entrar(client, ip, { documento: nit, contrasena: 'MiClaveNueva1' }), 200)
-        assert.isFalse(otraVez.body().debe_cambiar_contrasena)
+        assert.equal(otraVez.body().resultado, 'sesion')
+        assert.isFalse(otraVez.body().sesion.debe_cambiar_contrasena)
+        assert.isNotNull(cookieDeSesion(otraVez))
+        assert.lengthOf(enviador.mensajes, 1)
 
         // Auditoría: canal portal, actor cliente; contraseñas y documento como ***.
         const filas = await db
             .from('audit.acciones')
-            .whereIn('accion', ['portal.entrar_con_contrasena', 'portal.cambiar_contrasena'])
+            .whereIn('accion', [
+                'portal.entrar_con_contrasena',
+                'portal.verificar_codigo',
+                'portal.cambiar_contrasena',
+            ])
             .where('entidad_id', s.clienteId)
             .where('resultado', 'ok')
+            .orderBy('id')
             .select('accion', 'canal', 'actor_tipo', 'actor_id', 'entrada')
-        assert.isAtLeast(filas.length, 3)
-        for (const fila of filas) {
+        assert.deepEqual(
+            filas.map((f) => f.accion),
+            [
+                'portal.entrar_con_contrasena',
+                'portal.verificar_codigo',
+                'portal.cambiar_contrasena',
+                'portal.entrar_con_contrasena',
+            ],
+        )
+        // La contraseña de la empresa sola no identifica: el actor es el sistema hasta verificar el código.
+        assert.equal(filas[0]!.actor_tipo, 'sistema')
+        assert.equal(filas[0]!.canal, 'portal')
+        for (const fila of filas.slice(1)) {
             assert.equal(fila.canal, 'portal')
             assert.equal(fila.actor_tipo, 'cliente')
             assert.equal(Number(fila.actor_id), s.clienteId)
@@ -257,7 +316,7 @@ test.group('Portal: documento y contraseña', (group) => {
             .table('core.portal_credenciales')
             .insert({ cliente_id: dos.clienteId, contrasena_hash: await hash.make('ClaveDeBeto99') })
         const beto = await estado(entrar(client, ip, { documento: nit, contrasena: 'ClaveDeBeto99' }), 200)
-        assert.equal(beto.body().cliente.nombre_parcial, 'Beto D.')
+        assert.equal(beto.body().sesion.cliente.nombre_parcial, 'Beto D.')
         const cuenta = await estado(
             client.get('/api/v1/portal/cuenta').header('Cookie', cookieDeSesion(beto)!),
             200,
@@ -284,10 +343,11 @@ test.group('Portal: documento y contraseña', (group) => {
             entrar(client, ip, { documento: nit, contrasena: CONTRASENA_DEFECTO, empresa_id: otra }),
             422,
         )
-        const propia = await estado(
-            entrar(client, ip, { documento: nit, contrasena: CONTRASENA_DEFECTO, empresa_id: 1 }),
-            200,
-        )
+        const { sesion: propia } = await entrarConPorDefecto(client, assert, ip, {
+            documento: nit,
+            contrasena: CONTRASENA_DEFECTO,
+            empresa_id: 1,
+        })
         assert.equal(propia.body().empresa_principal.id, 1)
     })
 
@@ -334,7 +394,10 @@ test.group('Panel: contraseña del portal', (group) => {
     group.each.setup(() => {
         const previo = process.env.PORTAL_PROXIES_CONFIABLES
         process.env.PORTAL_PROXIES_CONFIABLES = '127.0.0.1/32, ::1'
+        enviador = new EnviadorFalso()
+        usarEnviadorCodigo(enviador)
         return () => {
+            usarEnviadorCodigo(undefined)
             if (previo === undefined) delete process.env.PORTAL_PROXIES_CONFIABLES
             else process.env.PORTAL_PROXIES_CONFIABLES = previo
         }
@@ -485,10 +548,10 @@ test.group('Panel: contraseña del portal', (group) => {
 
         const ip = ipNueva()
         await estado(entrar(client, ip, { documento: nit, contrasena: 'SuClaveVieja1' }), 422)
-        const nueva = await estado(
-            entrar(client, ip, { documento: nit, contrasena: CONTRASENA_DEFECTO }),
-            200,
-        )
+        const { sesion: nueva } = await entrarConPorDefecto(client, assert, ip, {
+            documento: nit,
+            contrasena: CONTRASENA_DEFECTO,
+        })
         assert.isTrue(nueva.body().debe_cambiar_contrasena)
 
         const fila = await db

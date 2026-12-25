@@ -27,9 +27,9 @@ suspendidos, que solo ven el walled garden). Atacantes considerados:
 | Id | Severidad | Hallazgo | Estado |
 | --- | --- | --- | --- |
 | PORTAL-1 | Alta | La sesión de «Ver mi cuenta» (solo IP o código de corte) podía cambiar el correo, los teléfonos, Telegram y WhatsApp: toma de la cuenta persistente | Corregido |
-| PORTAL-2 | Media | `GET /portal/destino-corte` entrega el código de corte a una IP identificada solo por asignación (sin PPPoE), y con ese código «Ver mi cuenta» abre la sesión que por IP se negaba | Pendiente (decisión del PM) |
+| PORTAL-2 | Media | `GET /portal/destino-corte` entrega el código de corte a una IP identificada solo por asignación (sin PPPoE), y con ese código «Ver mi cuenta» abre la sesión que por IP se negaba | Corregido (2.ª ronda) |
 | PORTAL-3 | Baja | Las plantillas de documentos podían sacar datos sin escapar cambiando los delimitadores de Mustache (`{{=<% %>=}}<%& x %>`) | Corregido (mejorado) |
-| PORTAL-4 | Alta (diseño) | Contraseña por defecto común a todos los clientes de una empresa + documento = entrar como otro cliente que no la cambió, y fijarle una contraseña | Pendiente (decisión del PM) |
+| PORTAL-4 | Alta (diseño) | Contraseña por defecto común a todos los clientes de una empresa + documento = entrar como otro cliente que no la cambió, y fijarle una contraseña | Corregido (2.ª ronda) |
 | PORTAL-5 | Baja | La CSP del portal calcula el hash de **todos** los scripts en línea del HTML, así que no protege contra una inyección de HTML | Pendiente (recomendación) |
 | PORTAL-6 | Baja | `POST /portal/codigo` por identificador: el tiempo de respuesta (y un 503 si el canal falla) dice si el NIT o usuario PPPoE existe | Pendiente (recomendación) |
 | PORTAL-7 | Baja | `POST /portal/anuncios/:id/eventos` acepta cualquier `visitante`: con 30 peticiones por minuto por IP se inflan vistas y clics | Aceptado |
@@ -87,7 +87,7 @@ descripciones nombran el 403).
 corte, cambiar correo, móvil, Telegram y WhatsApp responde 403 y el cliente no cambia; con una sesión por
 código o contraseña el cambio sí pasa. Sin el arreglo fallan 2 de las 3 pruebas.
 
-### PORTAL-2 · Media · Pendiente (decisión del PM)
+### PORTAL-2 · Media · Corregido (2.ª ronda)
 
 **Ruta de ataque.** En un router `ip_estatica` o `dhcp_fija` sin amarre IP-MAC, un vecino se pone la IP de un
 cliente suspendido. `POST /portal/corte/sesion` por IP lo rechaza (exige sesión PPPoE vigente,
@@ -103,6 +103,27 @@ segundo salto con código y verían «no identificado» si su segundo salto sale
 sesión por código exija lo mismo que por IP cuando el código se entregó por IP (los de IP estática no
 podrían usar «Ver mi cuenta»). Es la misma decisión de «Ver mi cuenta» del PM, ahora con el caso de IP
 estática a la vista. Recomendación: (b), guardando en `core.codigos_corte` cómo se entregó el código.
+
+**Arreglo (2.ª ronda, rama `agente/a5-seguridad-2`; se siguió la recomendación (b) por la instrucción
+permanente del PM).** `EmitirCodigoCortePorIp` mira si la IP de la petición está en una sesión PPPoE vigente del
+servicio; si no, marca el código con `core.codigos_corte.entregado_sin_sesion_en` (columna nueva, migración
+`1798191615901_portal_seguridad_2`; la primera marca deja su fila de auditoría, sin el código). `AbrirSesionCorte`
+trata un código marcado como la IP: exige que la IP de la petición esté en una sesión PPPoE vigente del servicio;
+si no, 422 `no_identificado` con el texto «Con esta conexión no podemos abrir tu cuenta directamente. Entra con tu
+documento y contraseña o pide un código a tu correo o Telegram.» (el mismo texto vale ahora para la IP sin sesión).
+La página `/corte` ya muestra ese detalle en su aviso «No pudimos abrir tu cuenta desde aquí» con el botón «Entrar
+con documento o código»; no cambia la pantalla. El monto, el estado en vivo, el comprobante y la promesa siguen
+funcionando con el código (no muestran datos personales). Los clientes PPPoE no cambian: su código no se marca y
+el segundo salto por Internet sigue abriendo la cuenta.
+
+**Instalación existente.** La columna nace vacía: los códigos ya abiertos no quedan marcados hasta que
+`destino-corte` los vuelva a entregar (la siguiente sonda del teléfono del cliente), así que nada se rompe al
+actualizar.
+
+**Prueba.** `tests/portal/seguridad_auditoria_2.spec.ts`, grupo PORTAL-2: router de IP estática → el código
+queda marcado y «Ver mi cuenta» responde 422 desde otra IP y desde la misma; con una sesión PPPoE vigente de la IP
+de la petición sí entra; un cliente PPPoE no queda marcado y entra desde el segundo salto. Sin el arreglo falla la
+primera.
 
 ### PORTAL-3 · Baja · Corregido (mejorado)
 
@@ -122,7 +143,7 @@ sección, triple bigote, `{{ &`, parcial; un nombre con marcas sale escapado). S
 Pendiente para A4: el espejo del panel (`apps/web/app/utils/esquemasConfiguracion.ts`) aún valida solo
 `{{{` y `{{&`; la API responde 422 igual.
 
-### PORTAL-4 · Alta (diseño) · Pendiente (decisión del PM)
+### PORTAL-4 · Alta (diseño) · Corregido (2.ª ronda)
 
 **Ruta de ataque.** La contraseña por defecto de una empresa (`core.portal_contrasenas_defecto`) es la misma
 para todos sus clientes y se les entrega a todos. Un cliente que la conoce y sabe el NIT o DPI de otro (sale
@@ -138,6 +159,40 @@ por IP en 15 min) no ayuda: basta un intento por víctima.
 (generada al crear el cliente y entregada en el contrato o por el canal registrado) en vez de una por
 empresa; o, como mínimo, que la primera entrada con la por defecto pida además un código de acceso al
 correo o Telegram registrado antes de dejar fijar la propia.
+
+**Arreglo (2.ª ronda, la opción «como mínimo» de la recomendación).** Con la contraseña por defecto,
+`POST /portal/entrar` ya no abre sesión: envía un código de acceso (el mismo mecanismo de `POST /portal/codigo`:
+6 dígitos, HMAC, 10 min, 5 intentos, `PORTAL_CODIGO_MAX_HORA`, destino siempre el registrado) con
+`core.portal_codigos.proposito = contrasena_defecto` y responde `200 PortalEntrada { resultado: codigo_requerido,
+codigo: { solicitud, expira_en, destino enmascarado } }`. El mensaje dice «Alguien está entrando por primera vez…
+Si no fuiste tú, ignora este mensaje». `POST /portal/verificar` con ese código abre la sesión `origen: contrasena`
+con `debe_cambiar_contrasena`, y el cliente fija la suya. Sin correo ni Telegram registrado (o sin el canal
+configurado en el servidor): 403 `sin_canal_registrado`, «Es tu primera vez con la contraseña que te dio <empresa>.
+Para confirmar que eres tú te enviamos un código a tu correo o Telegram, pero no tienes ninguno registrado.
+Comunícate con <empresa> para que registren tu correo o tu Telegram y vuelve a intentarlo.» Solo se responde tras
+acertar la contraseña (sin enumeración) y no cuenta como intento fallido. Además, la sesión de «Ver mi cuenta» en
+`/corte` ya no puede llamar `POST /portal/contrasena` (403 `sesion_insuficiente`): quien estuviera en el Wi-Fi del
+cliente y supiera la contraseña de la empresa fijaba una propia. Archivos:
+`actions/entrar_con_contrasena.ts`, `actions/solicitar_codigo.ts` (`emitirCodigoAcceso`), `actions/verificar_codigo.ts`,
+`acceso/sesion.ts`, `start/routes/portal.ts`, `esquemas.ts` (`PortalEntrada`); portal: `pages/entrar.vue`,
+`composables/useAccesoPortal.ts`.
+
+**Lo que ve el cliente.** En `/entrar`, tras escribir documento y la contraseña de la empresa pasa al paso del
+código con el aviso «Confirma que eres tú · Es tu primera vez con la contraseña que te dio la empresa. Escribe el
+código que te enviamos y después elegirás tu propia contraseña.» y «Te lo enviamos a m***a@e***.com». Después,
+`/cambiar-contrasena` como antes. La ayuda del campo dice que se le enviará un código. Sin canal, el aviso de error
+con el texto de arriba. Quien ya tiene contraseña propia no nota nada.
+
+**Instalación existente.** Las filas de `core.portal_codigos` quedan `acceso`; las sesiones ya abiertas siguen
+valiendo. Un cliente sin contraseña propia ni canal registrado ya no entra con la de la empresa: la oficina le
+registra el correo o el Telegram. Cambia el contrato de `POST /portal/entrar` (`PortalSesion` → `PortalEntrada`):
+el portal de esta misma versión es el único cliente; un nodo portal remoto debe actualizarse a la vez.
+
+**Prueba.** `tests/portal/seguridad_auditoria_2.spec.ts`, grupo PORTAL-4 (sin código no hay sesión ni cambio de
+contraseña, un código inventado no sirve, el titular sí entra; sin canal 403 y la contraseña errada sigue genérica;
+la acertada no suma fallos; límite de códigos; la sesión de `/corte` no fija la contraseña) y
+`acceso_contrasena.spec.ts` actualizado. Portal: `tests/nuxt/contrasena.test.ts` y `tests/e2e/acceso.spec.ts`
+(paso del código y caso sin canal, 390 y 1280 px, claro y oscuro, axe).
 
 ### PORTAL-5 · Baja · Pendiente (recomendación)
 
@@ -184,6 +239,5 @@ o `&`, falla. `tests/portal/seguridad.spec.ts` sigue exigiendo límite de petici
 
 | Qué | Quién |
 | --- | --- |
-| PORTAL-2 y PORTAL-4: decidir | PM (vía líder) |
 | Espejo de la validación de plantillas (`{{=`, `{{>`) en `apps/web/app/utils/esquemasConfiguracion.ts` | A4 |
 | Aviso de solapamiento de `PORTAL_PROXIES_CONFIABLES` con redes de clientes | A6 |

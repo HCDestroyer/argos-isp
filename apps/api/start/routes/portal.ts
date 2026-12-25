@@ -35,6 +35,7 @@ import {
     PortalPromesa,
     PortalPromesaSolicitada,
     PortalSesion,
+    PortalEntrada,
     PortalContrasenaCambiada,
     PortalContrasenaDefecto,
     ClienteContrasenaPortal,
@@ -47,7 +48,7 @@ import {
     QuienSoy,
 } from '#portal/esquemas'
 import { exigirCliente, exigirServicio } from '#core/acceso_empresa'
-import EntrarConContrasena from '#portal/actions/entrar_con_contrasena'
+import EntrarConContrasena, { CodigosPrimeraEntradaAgotados } from '#portal/actions/entrar_con_contrasena'
 import AbrirSesionCorte from '#portal/actions/abrir_sesion_corte'
 import CambiarContrasenaPortal from '#portal/actions/cambiar_contrasena'
 import ConfigurarContrasenaDefecto, {
@@ -106,6 +107,7 @@ import {
     clienteDeLaSesionSiHay,
     exigirSesionPortal,
     exigirSesionVerificada,
+    DETALLE_CONTRASENA_DESDE_CORTE,
     ponerCookieSesion,
 } from '#portal/acceso/sesion'
 import { cuentaPortal, facturaPortal, facturasPortal, pagosPortal, promesasPortal } from '#portal/cuenta'
@@ -487,7 +489,9 @@ const publicas: Ruta[] = [
         descripcion:
             'Pone la cookie httpOnly `argos_portal` (SameSite=Strict, ruta /api/v1/portal). El token nunca ' +
             'va en el cuerpo. Código incorrecto, vencido, usado o sin intentos (`PORTAL_CODIGO_INTENTOS`): ' +
-            `422 \`codigo_invalido\`. ${SOBRE_LA_IP}`,
+            '422 `codigo_invalido`. Con el código que envió `POST /portal/entrar` (primera entrada con la contraseña ' +
+            'de la empresa) la sesión queda `origen: contrasena` y `debe_cambiar_contrasena: true`. ' +
+            `${SOBRE_LA_IP}`,
         etiqueta: 'portal',
         seguridad: 'publico',
         limitada: true,
@@ -2217,29 +2221,36 @@ const accesoContrasena: Ruta[] = [
         resumen: 'Entra al portal con el documento y la contraseña (cookie httpOnly)',
         descripcion:
             'Usuario = el documento del cliente (NIT, CUI o pasaporte; sin espacios ni guiones, en mayúsculas; `CF` ' +
-            'no). Contraseña propia o, si no tiene, la por defecto de su empresa (`debe_cambiar_contrasena: true`: ' +
-            'el resto del portal responde 403 `cambio_contrasena_requerido` hasta cambiarla). Un documento de ' +
-            'varios clientes solo entra con una contraseña propia que coincida con uno. Con `empresa_id`, solo ' +
-            'clientes con servicios en esa empresa. Cualquier fallo: 422 `credenciales_invalidas` con el mismo ' +
-            `texto. ${SOBRE_LA_CONTRASENA} ${SOBRE_LA_IP}`,
+            'no). Con su contraseña propia responde `resultado: sesion` y pone la cookie. Con la por defecto de su ' +
+            'empresa (la misma para todos sus clientes) no abre sesión: envía un código al correo o Telegram ' +
+            'registrado y responde `resultado: codigo_requerido` con la solicitud; `POST /portal/verificar` abre la ' +
+            'sesión con `debe_cambiar_contrasena: true` (el resto del portal responde 403 `cambio_contrasena_requerido` ' +
+            'hasta cambiarla). Sin correo ni Telegram registrado (o sin canal disponible): 403 `sin_canal_registrado` ' +
+            '(pedir ayuda a la empresa); con `PORTAL_CODIGO_MAX_HORA` códigos en la hora: 429; si el canal no acepta ' +
+            'el mensaje: 503 `envio_codigo_fallido`. Un documento de varios clientes solo entra con una contraseña ' +
+            'propia que coincida con uno. Con `empresa_id`, solo clientes con servicios en esa empresa. Documento o ' +
+            `contraseña errados: 422 \`credenciales_invalidas\` con el mismo texto. ${SOBRE_LA_CONTRASENA} ${SOBRE_LA_IP}`,
         etiqueta: 'portal',
         seguridad: 'publico',
         limitada: true,
         antes: limitarAntesDeValidar('entrar'),
         permiso: null,
         cuerpo: entrarConContrasenaValidator,
-        respuesta: { status: 200, descripcion: 'Sesión abierta', esquema: PortalSesion },
+        respuesta: { status: 200, descripcion: 'Sesión abierta o código enviado', esquema: PortalEntrada },
         handler: async (ctx, { cuerpo }) => {
             const ip = await ipDelCliente(ctx, 'entrar')
             try {
-                const { token, sesion } = await new EntrarConContrasena().execute(
+                const { token, entrada } = await new EntrarConContrasena().execute(
                     { ...cuerpo, ip },
                     ctx.contextoAccion('portal'),
                 )
-                ponerCookieSesion(ctx, token)
-                return sesion
+                if (token) ponerCookieSesion(ctx, token)
+                return entrada
             } catch (error) {
-                if (error instanceof DemasiadosIntentosPortal) {
+                if (
+                    error instanceof DemasiadosIntentosPortal ||
+                    error instanceof CodigosPrimeraEntradaAgotados
+                ) {
                     ctx.response.header('Retry-After', String(error.reintentarEnS))
                 }
                 throw error
@@ -2308,7 +2319,8 @@ const accesoContrasena: Ruta[] = [
             'La actual es la propia o, si no tiene, la por defecto de su empresa (422 en `contrasena_actual`). La ' +
             'nueva (8 a 128) no puede ser la por defecto ni el documento (422 en `contrasena_nueva`). Quita ' +
             '`debe_cambiar_contrasena` y cierra las demás sesiones del portal del cliente. Admite la sesión que ' +
-            `debe cambiarla. ${SOBRE_LA_CONTRASENA} ${SOBRE_LA_SESION}`,
+            'debe cambiarla; con la de «Ver mi cuenta» en /corte (origen `corte`) responde 403 `sesion_insuficiente`. ' +
+            `${SOBRE_LA_CONTRASENA} ${SOBRE_LA_SESION}`,
         etiqueta: 'portal',
         seguridad: 'portal',
         permiso: null,
@@ -2318,7 +2330,12 @@ const accesoContrasena: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Contraseña cambiada', esquema: PortalContrasenaCambiada },
         handler: async (ctx, { cuerpo }) => {
             const ip = await ipDelCliente(ctx, 'contrasena')
-            const sesion = await exigirSesionPortal(ctx, { permitirCambioPendiente: true })
+            // Con la sesión de /corte (IP o código de corte) no: quien está en el Wi-Fi del cliente y sabe
+            // la contraseña de la empresa fijaría una propia y se quedaría con la cuenta (PORTAL-4).
+            const sesion = exigirSesionVerificada(
+                await exigirSesionPortal(ctx, { permitirCambioPendiente: true }),
+                DETALLE_CONTRASENA_DESDE_CORTE,
+            )
             try {
                 return await new CambiarContrasenaPortal().execute(
                     { ...cuerpo, clienteId: sesion.clienteId, sesionId: sesion.id, ip },

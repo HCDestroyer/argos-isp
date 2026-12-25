@@ -161,6 +161,8 @@ const sesion = {
     /** entró con la contraseña por defecto: todo lo demás responde 403 hasta cambiarla */
     debeCambiar: false,
     propia: CONTRASENA_PROPIA_FIXTURE as string | null,
+    /** se pidió el código de la primera entrada con la contraseña de la empresa (PORTAL-4) */
+    primeraEntrada: false,
 }
 
 function abrirSesion(origen: Schema<'PortalSesion'>['origen'], debeCambiar = false): RespuestaFixture {
@@ -193,6 +195,7 @@ export function fijarSesionFixture(abierta: boolean): void {
     sesion.origen = 'codigo'
     sesion.debeCambiar = false
     sesion.propia = CONTRASENA_PROPIA_FIXTURE
+    sesion.primeraEntrada = false
     telegram.pendienteHasta = null
     telegram.consultas = 0
     telegram.vinculadas.clear()
@@ -712,22 +715,44 @@ const rutasBase: RutasFixture = {
             return problema(422, 'codigo_invalido', 'Código no válido', 'El código no es correcto. Te quedan 4 intentos.')
         }
         // `?cuenta=dos_empresas` de /entrar queda recordado para /cuenta (se navega sin la query).
+        if (sesion.primeraEntrada) {
+            sesion.primeraEntrada = false
+            return abrirSesion('contrasena', true)
+        }
         return abrirSesion('codigo')
     },
     'POST /api/v1/portal/entrar': ({ cuerpo }) => {
         const datos = (cuerpo ?? {}) as { documento?: string, contrasena?: string }
         // `/entrar?contrasena=defecto` (desarrollo y e2e): el cliente aún usa la de la empresa.
         const pedido = typeof window === 'undefined' ? null : new URL(window.location.href).searchParams.get('contrasena')
-        if (pedido === 'defecto' && sesion.propia === CONTRASENA_PROPIA_FIXTURE) {
+        if ((pedido === 'defecto' || pedido === 'sin_canal') && sesion.propia === CONTRASENA_PROPIA_FIXTURE) {
             sesion.propia = null
         }
         const documento = (datos.documento ?? '').replace(/[\s-]/g, '').toUpperCase()
         if (documento === DOCUMENTO_FIXTURE) {
             if (sesion.propia !== null && datos.contrasena === sesion.propia) {
-                return abrirSesion('contrasena')
+                const abierta = abrirSesion('contrasena')
+                return {
+                    status: 200,
+                    cuerpo: { resultado: 'sesion', sesion: abierta.cuerpo as Schema<'PortalSesion'>, codigo: null } satisfies Schema<'PortalEntrada'>,
+                }
             }
             if (sesion.propia === null && datos.contrasena === CONTRASENA_DEFECTO_FIXTURE) {
-                return abrirSesion('contrasena', true)
+                // `/entrar?contrasena=sin_canal`: el cliente no tiene correo ni Telegram registrado.
+                if (pedido === 'sin_canal') {
+                    const nombre = empresa.respuesta?.nombre ?? 'la empresa'
+                    return problema(
+                        403,
+                        'sin_canal_registrado',
+                        'Pide ayuda para entrar',
+                        `Es tu primera vez con la contraseña que te dio ${nombre}. Para confirmar que eres tú te enviamos un código a tu correo o Telegram, pero no tienes ninguno registrado. Comunícate con ${nombre} para que registren tu correo o tu Telegram y vuelve a intentarlo.`,
+                    )
+                }
+                sesion.primeraEntrada = true
+                return {
+                    status: 200,
+                    cuerpo: { resultado: 'codigo_requerido', sesion: null, codigo: SOLICITUD_POR_IP_FIXTURE } satisfies Schema<'PortalEntrada'>,
+                }
             }
         }
         return problema(
