@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.47.0](https://github.com/HCDestroyer/argos-isp/compare/v1.46.0...v1.47.0) (2026-12-24)
+
+
+### Funcionalidades
+
+* **network:** el padre de un plan que pasa de 128 elementos se parte en grupos, sin desconectar ([#503](https://github.com/HCDestroyer/argos-isp/issues/503)) ([6ceed5d](https://github.com/HCDestroyer/argos-isp/commit/6ceed5d9b259a28ffe8322347e3e2592f8a20e64))
+
+
+### Correcciones
+
+* **web:** elegir una IP del mapa ya no desborda «Red e IPs» ([#502](https://github.com/HCDestroyer/argos-isp/issues/502)) ([af77b2d](https://github.com/HCDestroyer/argos-isp/commit/af77b2dbeeb28b0126c75cc0dea94fe68b929ba9))
+
 ## [1.46.0](https://github.com/HCDestroyer/argos-isp/compare/v1.45.1...v1.46.0) (2026-12-24)
 
 
