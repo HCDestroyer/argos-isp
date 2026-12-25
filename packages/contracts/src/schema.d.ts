@@ -11519,7 +11519,7 @@ export interface paths {
         };
         /**
          * Laboratorio: página de pago de la pasarela falsa
-         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no). HTML con el botón "Pagar (simulado)".
+         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). HTML con el botón "Pagar (simulado)".
          */
         get: operations["pasarelaFalsaPagina"];
         put?: never;
@@ -11541,7 +11541,7 @@ export interface paths {
         put?: never;
         /**
          * Laboratorio: botones de la página de la pasarela falsa (pagar o rechazar y volver)
-         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.
+         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Igual que /pagar y luego 303 (como el retorno de un proveedor real): a la url_retorno del cobro con ?estado=<pagado|fallido|pendiente> o, si el cobro no la trae, de vuelta a la página de la pasarela.
          */
         post: operations["pasarelaFalsaFormulario"];
         delete?: never;
@@ -11561,7 +11561,7 @@ export interface paths {
         put?: never;
         /**
          * Laboratorio: simular el pago en la pasarela falsa (envía el webhook firmado)
-         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).
+         * @description Solo con PASARELA_PROVEEDOR=falsa (404 si no; en producción además PASARELA_FALSA_PERMITIR_PRODUCCION=si y un secreto propio, 503 si no). Marca el cobro en el lado del proveedor y procesa el webhook firmado por el mismo camino que uno real; notificar=false simula un webhook perdido. Para scripts y pruebas; el navegador usa /formulario (303).
          */
         post: operations["pasarelaFalsaPagar"];
         delete?: never;

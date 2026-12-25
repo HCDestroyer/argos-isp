@@ -262,6 +262,12 @@ export default await Env.create(new URL('../', import.meta.url), {
     PASARELA_PROVEEDOR: Env.schema.string.optional(),
     /** Secreto HMAC de los webhooks de la pasarela falsa (laboratorio). */
     PASARELA_FALSA_SECRETO: Env.schema.string.optional(),
+    /**
+     * Con `NODE_ENV=production`, la pasarela falsa solo funciona con `si` y un `PASARELA_FALSA_SECRETO`
+     * propio de 32 caracteres o más (DINERO-4). Texto libre a propósito: un valor raro no impide
+     * arrancar, solo deja la falsa apagada.
+     */
+    PASARELA_FALSA_PERMITIR_PRODUCCION: Env.schema.string.optional(),
     /** URL pública de la API para armar `url_pago` de la pasarela falsa (p. ej. https://api.lab.local). */
     PASARELA_URL_PUBLICA: Env.schema.string.optional(),
     PASARELA_RETORNO_ORIGENES: Env.schema.string.optional(),

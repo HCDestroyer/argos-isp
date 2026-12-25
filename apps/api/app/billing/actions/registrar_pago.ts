@@ -28,7 +28,7 @@ import {
     type MotivoNoCertificar,
 } from '#billing/certificacion_caja'
 import { cajaPrincipalId, verPago, type PagoVista } from '#billing/pagos'
-import { cajaDelCajero } from '#ledger/cajas'
+import { cajaDelCajero, cajaVisiblePara } from '#ledger/cajas'
 import { emitirRecibo, exigirSinPagoMixto, sacarDeLaSat, sqlNoFiscalVigente } from '#billing/recibos'
 import EvaluarEstadoServicio, { type ResultadoEvaluarEstado } from '#billing/actions/evaluar_estado_servicio'
 import {
@@ -625,7 +625,9 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
                 .where('id', input.caja_id)
                 .select('id', 'empresa_id', 'cuenta_id', 'activa', 'tipo')
                 .first()) as CajaPedida | null
-            if (!pedida || !pedida.activa) {
+            // DINERO-1 (auditoría 2026-12): una caja con lista de usuarios solo la usan los de la lista;
+            // fuera de ella responde igual que una caja que no existe (no revela cuáles hay)
+            if (!pedida || !pedida.activa || !(await cajaVisiblePara(Number(pedida.id), usuario, t.trx))) {
                 throw new ValidacionFallida([
                     {
                         field: 'caja_id',
@@ -662,7 +664,13 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
             let cajaId: number | null =
                 pedida && Number(pedida.empresa_id) === empresaId ? Number(pedida.id) : null
             cajaId ??= await cajaDelCajero(usuario, input.alcance, t.trx, empresaId)
-            if (cajaId === null && plan.length === 1) cajaId = await cajaPrincipalId(t.trx, empresaId)
+            if (cajaId === null && plan.length === 1) {
+                const principal = await cajaPrincipalId(t.trx, empresaId)
+                // la caja principal de respaldo también respeta su lista de usuarios (DINERO-1)
+                if (principal !== null && (await cajaVisiblePara(principal, usuario, t.trx))) {
+                    cajaId = principal
+                }
+            }
             if (cajaId === null) {
                 throw new CajaNoAbierta(empresaId, nombres.get(empresaId)?.nombre_comercial ?? null)
             }

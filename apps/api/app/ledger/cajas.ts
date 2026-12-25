@@ -258,15 +258,26 @@ export async function veTodasLasCajas(usuarioId: number): Promise<boolean> {
 
 const SQL_VISIBLE = `(cardinality(c.usuarios) = 0 OR c.cajero_id = ? OR ?::bigint = ANY (c.usuarios))`
 
+/**
+ * ¿El usuario ve y usa la caja? (lista de usuarios de la caja, su cajero o
+ * `contabilidad.ver_cuentas_internas`). Sin usuario (sistema, webhook) no hay lista que aplicar.
+ */
+export async function cajaVisiblePara(
+    cajaId: number,
+    usuarioId: number | null,
+    cliente: QueryClientContract = db.connection(),
+): Promise<boolean> {
+    if (usuarioId === null || (await veTodasLasCajas(usuarioId))) return true
+    const { rows } = (await cliente.rawQuery(
+        `SELECT 1 FROM ledger.cajas c WHERE c.id = ? AND ${SQL_VISIBLE}`,
+        [cajaId, usuarioId, usuarioId],
+    )) as { rows: unknown[] }
+    return rows.length > 0
+}
+
 /** 404 si la caja tiene lista de usuarios y el usuario no está (ni puede ver todas). */
 export async function exigirCajaVisible(cajaId: number, usuarioId: number | null) {
-    if (usuarioId === null || (await veTodasLasCajas(usuarioId))) return
-    const { rows } = (await db.rawQuery(`SELECT 1 FROM ledger.cajas c WHERE c.id = ? AND ${SQL_VISIBLE}`, [
-        cajaId,
-        usuarioId,
-        usuarioId,
-    ])) as { rows: unknown[] }
-    if (rows.length === 0) throw new NoEncontrado(`La caja ${cajaId} no existe`)
+    if (!(await cajaVisiblePara(cajaId, usuarioId))) throw new NoEncontrado(`La caja ${cajaId} no existe`)
 }
 
 /** Usuarios de la lista de visibilidad de la caja (vacía = todos los del ACL). */
