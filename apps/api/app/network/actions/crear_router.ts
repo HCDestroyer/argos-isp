@@ -7,6 +7,7 @@ import { exigirEmpresaActiva } from '#core/empresas'
 import { exigirRouterUnico } from '#network/routers_duplicados'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { ValidacionFallida } from '#shared/errores'
+import { motivoSecretoRadiusInvalido } from '#network/secreto_radius'
 import { X509Certificate } from 'node:crypto'
 import { MENSAJE_PROPOSITO } from '#network/diagnostico_routeros'
 import { MENSAJE_NAS_IP_REQUERIDA } from '#network/validators'
@@ -108,6 +109,15 @@ export function columnasRouter(datos: DatosRouter): Record<string, unknown> {
             continue
         }
         if (CREDENCIALES.has(clave) && valor === '') continue
+        // también fuera de HTTP (importación, consola): FreeRADIUS no arrancaría (NUC-7)
+        if (clave === 'radius_secret' && typeof valor === 'string') {
+            const motivo = motivoSecretoRadiusInvalido(valor)
+            if (motivo) {
+                throw new ValidacionFallida([
+                    { field: 'radius_secret', rule: 'secreto_radius', message: motivo },
+                ])
+            }
+        }
         columnas[clave] =
             clave === 'api_password' || clave === 'radius_secret'
                 ? cifrarOpcional(valor as string | null)
