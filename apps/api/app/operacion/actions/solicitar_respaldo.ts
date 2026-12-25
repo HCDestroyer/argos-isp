@@ -1,3 +1,4 @@
+import { exigirAccesoTotalRespaldos } from '#operacion/respaldos/alcance'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { Conflicto } from '#shared/errores'
 import { usuarioDelActor } from '#shared/contexto'
@@ -23,6 +24,7 @@ export default class SolicitarRespaldo extends DomainAction<Record<string, never
     readonly nombre = 'respaldos.crear'
 
     protected async handle(_input: Record<string, never>, t: Transaccion): Promise<SalidaSolicitarRespaldo> {
+        await exigirAccesoTotalRespaldos(t.ctx, t.trx)
         await agente.salud()
         let id: number
         try {
