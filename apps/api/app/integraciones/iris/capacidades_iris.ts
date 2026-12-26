@@ -1,8 +1,15 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import db from '@adonisjs/lucid/services/db'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { configIris, contratoAdmite, contratoArgos, leerFilaIris } from '#integraciones/iris/configuracion'
+import {
+    configIris,
+    contratoAdmite,
+    contratoArgos,
+    leerFilaIris,
+    permiteHttpIris,
+} from '#integraciones/iris/configuracion'
 import type { ModoFirma } from '#integraciones/horus/firma'
 import { contextoSistema } from '#shared/contexto'
 
@@ -227,11 +234,13 @@ export async function mensajeriaIrisDe(
 
 // ── Lectura de Iris ──────────────────────────────────────────────────────────────────────────
 
-let fetchCapacidades: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchCapacidadesSeguro = crearFetchSeguro(permiteHttpIris)
+let fetchCapacidades: typeof fetch = fetchCapacidadesSeguro
 
 /** Las pruebas reemplazan `fetch` (Iris falso). */
 export function fijarFetchCapacidadesIris(fn?: typeof fetch): void {
-    fetchCapacidades = fn ?? ((...args) => fetch(...args))
+    fetchCapacidades = fn ?? fetchCapacidadesSeguro
 }
 
 /** Error de lectura: Iris no respondió, respondió un estado no 2xx o un cuerpo sin `capacidades`. */

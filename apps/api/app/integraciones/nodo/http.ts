@@ -1,3 +1,5 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
+import { permiteHttpNodo } from '#integraciones/nodo/configuracion'
 import { DETALLE_EMPRESA_DEMO, esEmpresaDemo } from '#shared/empresa_demo'
 import { randomUUID } from 'node:crypto'
 import { Problema } from '#shared/errores'
@@ -15,10 +17,12 @@ import type { ConfigNodo } from '#integraciones/nodo/configuracion'
 export const TIMEOUT_NODO_MS = 10_000
 
 /** `fetch` hacia Nodo (las pruebas lo reemplazan para contar o cortar llamadas). */
-let fetchNodo: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchNodoSeguro = crearFetchSeguro(permiteHttpNodo)
+let fetchNodo: typeof fetch = fetchNodoSeguro
 
 export function fijarFetchNodo(fn?: typeof fetch) {
-    fetchNodo = fn ?? ((...args) => fetch(...args))
+    fetchNodo = fn ?? fetchNodoSeguro
 }
 
 export interface PeticionNodo {

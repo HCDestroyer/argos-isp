@@ -1,7 +1,8 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import db from '@adonisjs/lucid/services/db'
 import type { EventoEntrante } from '#shared/eventos_bus'
 import { CAMPOS_CLIENTE_IDENTIDAD } from '#shared/eventos'
-import { configHorus, type ConfigHorus } from '#integraciones/horus/configuracion'
+import { configHorus, type ConfigHorus, permiteHttp } from '#integraciones/horus/configuracion'
 import {
     entregarPendientesDe,
     insertarEnvio,
@@ -190,10 +191,12 @@ export async function registrarEnvio(evento: EventoEntrante): Promise<number | n
 }
 
 /** `fetch` para los envíos (las pruebas lo reemplazan para medir llamadas). */
-let fetchEnvios: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchEnviosSeguro = crearFetchSeguro(permiteHttp)
+let fetchEnvios: typeof fetch = fetchEnviosSeguro
 
 export function fijarFetchEnvios(fn?: typeof fetch) {
-    fetchEnvios = fn ?? ((...args) => fetch(...args))
+    fetchEnvios = fn ?? fetchEnviosSeguro
 }
 
 /**
