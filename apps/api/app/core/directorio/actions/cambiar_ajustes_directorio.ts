@@ -17,7 +17,10 @@ export interface EntradaAjustesDirectorio {
  * enciende o apaga el rol de directorio (`capacidades.directorio_clientes` hacia Iris), el nombre de este
  * servidor y los topes. Diff en `audit.cambios` y `directorio.conexion_cambiada` (`ajustes`).
  */
-export default class CambiarAjustesDirectorio extends DomainAction<EntradaAjustesDirectorio, AjustesDirectorio> {
+export default class CambiarAjustesDirectorio extends DomainAction<
+    EntradaAjustesDirectorio,
+    AjustesDirectorio
+> {
     readonly nombre = 'directorio.cambiar_ajustes'
 
     protected async handle(input: EntradaAjustesDirectorio, t: Transaccion): Promise<AjustesDirectorio> {

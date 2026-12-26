@@ -55,13 +55,18 @@ export class DuenoSimulado {
     demoraMs = 0
     filas: FilaSimulada[] = []
     fichas = new Map<string, Record<string, unknown>>()
-    empresas: Array<{ id: number; nombre: string; es_demo: boolean }> = [{ id: 1, nombre: 'Empresa Sim', es_demo: false }]
+    empresas: Array<{ id: number; nombre: string; es_demo: boolean }> = [
+        { id: 1, nombre: 'Empresa Sim', es_demo: false },
+    ]
     nivel: 'resultado' | 'basica' | 'servicios' = 'servicios'
     peticiones: Array<{ ruta: string; cuerpo: any; firmaValida: boolean }> = []
     private servidor: http.Server | null = null
     puerto = 0
 
-    constructor(readonly nombre: string, uid?: string) {
+    constructor(
+        readonly nombre: string,
+        uid?: string,
+    ) {
         this.uid = uid ?? uuidV7()
     }
 
@@ -116,7 +121,12 @@ export class DuenoSimulado {
                 credencial: this.credencial,
                 secreto_firma: this.secreto,
                 conexion_id: 7,
-                servidor: { servidor_uid: this.uid, nombre: this.nombre, version_argos: '1.50.0', contrato_directorio: '1.0.0' },
+                servidor: {
+                    servidor_uid: this.uid,
+                    nombre: this.nombre,
+                    version_argos: '1.50.0',
+                    contrato_directorio: '1.0.0',
+                },
                 empresas: this.empresas,
                 nivel_maximo: this.nivel,
                 limite_por_minuto: 600,
@@ -153,7 +163,18 @@ export class DuenoSimulado {
         }
         const uid = this.modo === 'uid_cambiado' ? uuidV7() : this.uid
         if (ruta === '/servidor/version') {
-            return this.responder(res, 200, { servidor_uid: uid, contrato_directorio: '1.0.0', version_argos: '1.50.0', expone: true, huella_versiones: [] }, uid)
+            return this.responder(
+                res,
+                200,
+                {
+                    servidor_uid: uid,
+                    contrato_directorio: '1.0.0',
+                    version_argos: '1.50.0',
+                    expone: true,
+                    huella_versiones: [],
+                },
+                uid,
+            )
         }
         if (ruta === '/servidor/buscar') {
             const empresas: number[] = cuerpo?.empresas ?? this.empresas.map((e) => e.id)
@@ -171,13 +192,25 @@ export class DuenoSimulado {
                     huellas: null,
                     ...f,
                 }))
-            return this.responder(res, 200, { servidor_uid: uid, data: data.slice(0, cuerpo?.limite ?? 20), truncado: false }, uid)
+            return this.responder(
+                res,
+                200,
+                { servidor_uid: uid, data: data.slice(0, cuerpo?.limite ?? 20), truncado: false },
+                uid,
+            )
         }
         if (ruta === '/servidor/clientes/leer') {
-            if (!this.empresas.some((e) => e.id === cuerpo?.empresa_id)) return this.problema(res, 403, 'empresa_no_permitida')
+            if (!this.empresas.some((e) => e.id === cuerpo?.empresa_id)) {
+                return this.problema(res, 403, 'empresa_no_permitida')
+            }
             const ficha = this.fichas.get(`${cuerpo?.empresa_id}:${cuerpo?.cliente_id}`)
             if (!ficha) return this.problema(res, 404, 'cliente_no_encontrado')
-            return this.responder(res, 200, { servidor_uid: uid, nivel: cuerpo.nivel, leido_en: new Date().toISOString(), ...ficha }, uid)
+            return this.responder(
+                res,
+                200,
+                { servidor_uid: uid, nivel: cuerpo.nivel, leido_en: new Date().toISOString(), ...ficha },
+                uid,
+            )
         }
         if (ruta === '/conexion/revocar') return this.responder(res, 204, undefined)
         return this.problema(res, 404, 'no_encontrado')
@@ -192,7 +225,10 @@ export async function adminDirectorio() {
 /** Rol con `directorio.buscar` (nadie lo tiene por defecto). */
 export async function rolBuscador(): Promise<number> {
     const nombre = unico('buscador')
-    const [rol] = (await db.table('core.roles').insert({ nombre, descripcion: 'Busca en el directorio' }).returning('id')) as Array<{
+    const [rol] = (await db
+        .table('core.roles')
+        .insert({ nombre, descripcion: 'Busca en el directorio' })
+        .returning('id')) as Array<{
         id: number
     }>
     await db.rawQuery(
@@ -222,8 +258,15 @@ export async function encenderDirectorio(datos: Record<string, unknown> = {}) {
 export async function limpiarDirectorio() {
     await db.from('core.directorio_alcances').delete()
     await db.from('core.directorio_alcance_opciones').delete()
-    await db.from('core.directorio_servidores').where('propio', false).whereNull('dado_de_baja_en').update({ dado_de_baja_en: new Date() })
-    await db.from('core.directorio_credenciales').whereNull('revocada_en').update({ revocada_en: new Date(), motivo_revocacion: 'dueno' })
+    await db
+        .from('core.directorio_servidores')
+        .where('propio', false)
+        .whereNull('dado_de_baja_en')
+        .update({ dado_de_baja_en: new Date() })
+    await db
+        .from('core.directorio_credenciales')
+        .whereNull('revocada_en')
+        .update({ revocada_en: new Date(), motivo_revocacion: 'dueno' })
     const r = redis()
     const claves = await r.keys(`${prefijoColas()}:directorio:*`)
     const limites = await r.keys(`${prefijoColas()}:limite:directorio:*`)
@@ -232,7 +275,9 @@ export async function limpiarDirectorio() {
 
 /** Id del servidor propio. */
 export async function servidorPropio(): Promise<number> {
-    const fila = (await db.from('core.directorio_servidores').where('propio', true).select('id').first()) as { id: number }
+    const fila = (await db.from('core.directorio_servidores').where('propio', true).select('id').first()) as {
+        id: number
+    }
     return Number(fila.id)
 }
 
@@ -258,10 +303,14 @@ export async function operadorIris(opciones: { conPermiso?: boolean } = {}) {
     const roles = ['lectura']
     const local = await usuarioConRoles(roles)
     if (opciones.conPermiso !== false) {
-        await db.table('core.usuarios_roles').insert({ usuario_id: local.usuario.id, role_id: await rolBuscador() })
+        await db
+            .table('core.usuarios_roles')
+            .insert({ usuario_id: local.usuario.id, role_id: await rolBuscador() })
     }
     const idIris = unico('op').replace(/[^A-Za-z0-9_-]/g, '_')
-    await db.table('core.vinculaciones_externas').insert({ conector: 'iris', id_externo: idIris, usuario_id: local.usuario.id })
+    await db
+        .table('core.vinculaciones_externas')
+        .insert({ conector: 'iris', id_externo: idIris, usuario_id: local.usuario.id })
     return { ...local, idIris, actor: `usuario:${idIris}` }
 }
 
@@ -273,7 +322,11 @@ export async function irisDirectorio(contrato: string = '0.20.0', empresas: numb
 }
 
 /** Cliente del servidor propio con un servicio en la empresa dada. */
-export async function clienteConServicio(datos: Record<string, unknown> = {}, empresaId = 1, estado = 'activo') {
+export async function clienteConServicio(
+    datos: Record<string, unknown> = {},
+    empresaId = 1,
+    estado = 'activo',
+) {
     const clienteId = await crearClienteFila(datos)
     await db.table('core.servicios').insert({
         cliente_id: clienteId,
@@ -285,4 +338,25 @@ export async function clienteConServicio(datos: Record<string, unknown> = {}, em
         estado,
     })
     return clienteId
+}
+
+/** Primera fila de una consulta y el valor de una columna. */
+export async function columna<T = any>(
+    consulta: PromiseLike<Record<string, any> | null | undefined>,
+    nombre: string,
+): Promise<T> {
+    const fila = await consulta
+    return fila?.[nombre] as T
+}
+
+/** Mayor id de `audit.acciones` (para ver qué filas dejó una petición). */
+export async function maxAccion(): Promise<number> {
+    const fila = await db.from('audit.acciones').max('id as m').first()
+    return Number(fila?.m ?? 0)
+}
+
+/** Status de una petición del cliente HTTP del directorio. */
+export async function statusDe(peticion: Promise<{ status: number }>): Promise<number> {
+    const r = await peticion
+    return r.status
 }

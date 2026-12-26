@@ -37,7 +37,10 @@ export default class ResponderBusquedaDirectorio extends DomainAction<
         return {}
     }
 
-    protected async handle(input: EntradaResponderBusqueda, t: Transaccion): Promise<SalidaResponderBusqueda> {
+    protected async handle(
+        input: EntradaResponderBusqueda,
+        t: Transaccion,
+    ): Promise<SalidaResponderBusqueda> {
         t.fijarEmpresa(null)
         const credencial = await exigirPeticionDirectorio(input.peticion, t.trx, { exigirExpuesto: true })
         t.fijarEntradaAuditada({ credencial_id: credencial.id })
@@ -52,7 +55,12 @@ export default class ResponderBusquedaDirectorio extends DomainAction<
         }
         const ajustes = await leerAjustesDirectorio(t.trx)
         await exigirTopes([
-            { alcance: 'credencial', clave: claveCredencial(credencial.id), tope: credencial.limite_por_minuto, ventanaS: 60 },
+            {
+                alcance: 'credencial',
+                clave: claveCredencial(credencial.id),
+                tope: credencial.limite_por_minuto,
+                ventanaS: 60,
+            },
             {
                 alcance: 'persona',
                 clave: claveActorDeclarado('busquedas', credencial.id, claveDeActorDeclarado(cuerpo.actor)),

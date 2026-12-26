@@ -233,7 +233,7 @@ const capacidades = {
                     'marca por instalación. Con false, sin el campo o con un contrato < 0.20.0, Iris no muestra el buscador',
             },
         },
-        required: ['aprovisionamiento', 'equipos', 'iptv', 'firma_v2', 'directorio_clientes'],
+        required: ['aprovisionamiento', 'equipos', 'iptv', 'firma_v2'],
         additionalProperties: false,
     },
 }

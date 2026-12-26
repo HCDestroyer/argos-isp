@@ -43,7 +43,11 @@ export default class GenerarCodigoDirectorio extends DomainAction<EntradaGenerar
         const faltan = input.empresas.filter((id) => !activas.some((e) => e.id === id))
         if (faltan.length > 0) {
             throw new ValidacionFallida([
-                { field: 'empresas', rule: 'empresa_activa', message: `Empresas que no existen o están inactivas: ${faltan.join(', ')}` },
+                {
+                    field: 'empresas',
+                    rule: 'empresa_activa',
+                    message: `Empresas que no existen o están inactivas: ${faltan.join(', ')}`,
+                },
             ])
         }
         const codigo = randomBytes(32).toString('base64url')

@@ -66,11 +66,14 @@ export default class BuscarEnDirectorio extends DomainAction<Preparado, Respuest
                     : []),
             ])
             const peticion = validarBusqueda(cuerpo)
-            preparado = { resultado: await buscarEnDirectorio(persona, peticion, inicio), limite: peticion.limite }
+            preparado = {
+                resultado: await buscarEnDirectorio(persona, peticion, inicio),
+                limite: peticion.limite,
+            }
         } catch (error) {
             if (error instanceof RechazoPersona) {
                 ctx = error.ctx
-                preparado = { error: error.error }
+                preparado = { error: error.causa }
             } else {
                 preparado = { error }
             }

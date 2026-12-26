@@ -29,23 +29,37 @@ export async function verAlcanceSujeto(
         .from('core.directorio_alcances')
         .where({ sujeto_tipo: sujetoTipo, sujeto_id: sujetoId })
         .orderBy(['servidor_id', 'empresa_id'])
-        .select('servidor_id', 'empresa_id', 'nivel')) as Array<{ servidor_id: number; empresa_id: number; nivel: string }>
+        .select('servidor_id', 'empresa_id', 'nivel')) as Array<{
+        servidor_id: number
+        empresa_id: number
+        nivel: string
+    }>
     return {
         sujeto_tipo: sujetoTipo,
         sujeto_id: sujetoId,
         excluir_propio: opciones?.excluir_propio ?? null,
-        pares: pares.map((p) => ({ servidor_id: Number(p.servidor_id), empresa_id: Number(p.empresa_id), nivel: p.nivel })),
+        pares: pares.map((p) => ({
+            servidor_id: Number(p.servidor_id),
+            empresa_id: Number(p.empresa_id),
+            nivel: p.nivel,
+        })),
         version: opciones?.version ?? 0,
     }
 }
 
 export async function listarConexiones() {
-    return { data: (await servidoresVivos()).map(vistaServidor) }
+    const servidores = await servidoresVivos()
+    return { data: servidores.map(vistaServidor) }
 }
 
 export async function verAjustesDirectorio() {
     const [ajustes, uid] = await Promise.all([leerAjustesDirectorio(), estadoUidInstalacion()])
-    return { ...ajustes, servidor_uid: uid.uid, uid_estado: uid.estado, contrato_directorio: CONTRATO_DIRECTORIO }
+    return {
+        ...ajustes,
+        servidor_uid: uid.uid,
+        uid_estado: uid.estado,
+        contrato_directorio: CONTRATO_DIRECTORIO,
+    }
 }
 
 /** Credenciales emitidas por este servidor dueño (nunca el token ni el secreto). */
@@ -89,7 +103,11 @@ export async function listarCredencialesDirectorio() {
 
 /** `GET …/directorio/servidor/version` del dueño (§16.9). */
 export async function versionDueno() {
-    const [uid, ajustes, version] = await Promise.all([estadoUidInstalacion(), leerAjustesDirectorio(), versionInstalada()])
+    const [uid, ajustes, version] = await Promise.all([
+        estadoUidInstalacion(),
+        leerAjustesDirectorio(),
+        versionInstalada(),
+    ])
     return {
         servidor_uid: uid.uid,
         contrato_directorio: CONTRATO_DIRECTORIO,

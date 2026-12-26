@@ -31,7 +31,10 @@ export async function alcanceDirectorioDeUsuario(
     cliente: QueryClientContract = db.connection(),
 ): Promise<AlcanceDirectorio> {
     const roles = (
-        (await cliente.from('core.usuarios_roles').where('usuario_id', usuarioId).distinct('role_id')) as Array<{
+        (await cliente
+            .from('core.usuarios_roles')
+            .where('usuario_id', usuarioId)
+            .distinct('role_id')) as Array<{
             role_id: number
         }>
     ).map((r) => Number(r.role_id))
@@ -42,7 +45,9 @@ export async function alcanceDirectorioDeUsuario(
         .whereNull('s.dado_de_baja_en')
         .where((w) => {
             w.where((u) => u.where('a.sujeto_tipo', 'usuario').where('a.sujeto_id', usuarioId))
-            if (roles.length > 0) w.orWhere((r) => r.where('a.sujeto_tipo', 'rol').whereIn('a.sujeto_id', roles))
+            if (roles.length > 0) {
+                w.orWhere((r) => r.where('a.sujeto_tipo', 'rol').whereIn('a.sujeto_id', roles))
+            }
         })
         .select('a.sujeto_tipo', 'a.servidor_id', 'a.empresa_id', 'a.nivel', 's.propio')) as Array<{
         sujeto_tipo: 'rol' | 'usuario'
@@ -59,14 +64,22 @@ export async function alcanceDirectorioDeUsuario(
         const k = clave(Number(f.servidor_id), Number(f.empresa_id))
         const previo = pares.get(k)
         if (!previo || rangoNivel(f.nivel) > rangoNivel(previo.nivel)) {
-            pares.set(k, { servidor_id: Number(f.servidor_id), empresa_id: Number(f.empresa_id), nivel: f.nivel })
+            pares.set(k, {
+                servidor_id: Number(f.servidor_id),
+                empresa_id: Number(f.empresa_id),
+                nivel: f.nivel,
+            })
         }
     }
     for (const f of filas.filter((x) => x.sujeto_tipo === 'usuario')) {
         const k = clave(Number(f.servidor_id), Number(f.empresa_id))
         if (f.nivel === 'ninguno') pares.delete(k)
         else if (esNivel(f.nivel)) {
-            pares.set(k, { servidor_id: Number(f.servidor_id), empresa_id: Number(f.empresa_id), nivel: f.nivel })
+            pares.set(k, {
+                servidor_id: Number(f.servidor_id),
+                empresa_id: Number(f.empresa_id),
+                nivel: f.nivel,
+            })
         }
     }
 

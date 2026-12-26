@@ -37,7 +37,9 @@ export default class DirectorioServidorUid extends BaseCommand {
         if (!this.regenerar && !this.adoptar) {
             const estado = await estadoUidInstalacion()
             this.logger.info(`servidor_uid de la base: ${estado.uid}`)
-            this.logger.info(`marca de la máquina (${rutaMarcaInstalacion()}): ${estado.marca ?? 'sin marca'}`)
+            this.logger.info(
+                `marca de la máquina (${rutaMarcaInstalacion()}): ${estado.marca ?? 'sin marca'}`,
+            )
             this.logger.info(`estado: ${estado.estado}`)
             return
         }
@@ -49,7 +51,9 @@ export default class DirectorioServidorUid extends BaseCommand {
         )
         this.logger.success(
             `servidor_uid ${salida.servidor_uid} (antes ${salida.anterior}); marca escrita en ${salida.marca}` +
-                (salida.credenciales_revocadas > 0 ? `; ${salida.credenciales_revocadas} credenciales revocadas` : ''),
+                (salida.credenciales_revocadas > 0
+                    ? `; ${salida.credenciales_revocadas} credenciales revocadas`
+                    : ''),
         )
     }
 }

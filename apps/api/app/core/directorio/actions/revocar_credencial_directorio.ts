@@ -16,7 +16,10 @@ export interface EntradaRevocarCredencial {
  * `atk_`: el directorio recibe `401` desde entonces (`sin_acceso` / `credencial_revocada`). Repetirla
  * desde el panel no cambia nada; repetirla desde el directorio responde `401` (el token ya no vale).
  */
-export default class RevocarCredencialDirectorio extends DomainAction<EntradaRevocarCredencial, { id: number }> {
+export default class RevocarCredencialDirectorio extends DomainAction<
+    EntradaRevocarCredencial,
+    { id: number }
+> {
     readonly nombre = 'directorio.revocar_credencial'
 
     protected override ajustarEntradaAuditada(entrada: unknown): unknown {
@@ -29,7 +32,9 @@ export default class RevocarCredencialDirectorio extends DomainAction<EntradaRev
         let id: number
         let motivo: 'dueno' | 'directorio'
         if (input.peticion) {
-            const credencial = await exigirPeticionDirectorio(input.peticion, t.trx, { exigirExpuesto: false })
+            const credencial = await exigirPeticionDirectorio(input.peticion, t.trx, {
+                exigirExpuesto: false,
+            })
             id = credencial.id
             motivo = 'directorio'
         } else {
@@ -59,7 +64,11 @@ export async function revocarCredencial(
     await t.trx
         .from('core.directorio_credenciales')
         .where('id', id)
-        .update({ revocada_en: t.trx.knexRawQuery('now()'), motivo_revocacion: motivo, updated_at: t.trx.knexRawQuery('now()') })
+        .update({
+            revocada_en: t.trx.knexRawQuery('now()'),
+            motivo_revocacion: motivo,
+            updated_at: t.trx.knexRawQuery('now()'),
+        })
     await t.trx
         .from('core.tokens_api')
         .where('id', fila.token_api_id)
@@ -70,6 +79,10 @@ export async function revocarCredencial(
         { revocada: false, motivo_revocacion: null },
         { revocada: true, motivo_revocacion: motivo },
     )
-    await t.registrarCambios({ tipo: 'token_api', id: Number(fila.token_api_id) }, { revocado: false }, { revocado: true })
+    await t.registrarCambios(
+        { tipo: 'token_api', id: Number(fila.token_api_id) },
+        { revocado: false },
+        { revocado: true },
+    )
     return true
 }

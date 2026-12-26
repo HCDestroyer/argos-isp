@@ -49,7 +49,7 @@ export default class LeerClienteDirectorio extends DomainAction<Preparado, Ficha
         } catch (error) {
             if (error instanceof RechazoPersona) {
                 ctx = error.ctx
-                preparado = { error: error.error }
+                preparado = { error: error.causa }
             } else {
                 preparado = { error }
             }

@@ -35,7 +35,9 @@ import ConectarServidorDirectorio from '#core/directorio/actions/conectar_servid
 import ProbarServidorDirectorio from '#core/directorio/actions/probar_servidor_directorio'
 import DarBajaServidorDirectorio from '#core/directorio/actions/dar_baja_servidor_directorio'
 import FijarAlcanceDirectorio from '#core/directorio/actions/fijar_alcance_directorio'
-import GenerarCodigoDirectorio, { hashCodigoDirectorio } from '#core/directorio/actions/generar_codigo_directorio'
+import GenerarCodigoDirectorio, {
+    hashCodigoDirectorio,
+} from '#core/directorio/actions/generar_codigo_directorio'
 import CanjearConexionDirectorio from '#core/directorio/actions/canjear_conexion_directorio'
 import RevocarCredencialDirectorio from '#core/directorio/actions/revocar_credencial_directorio'
 import CambiarExposicionDirectorio from '#core/directorio/actions/cambiar_exposicion_directorio'
@@ -83,7 +85,11 @@ const directorio: Ruta[] = [
         validarEnHandler: true,
         limitada: true,
         cuerpo: v.buscarDirectorioValidator,
-        respuesta: { status: 200, descripcion: 'Resultados y estado de cada servidor', esquema: e.BusquedaDirectorio },
+        respuesta: {
+            status: 200,
+            descripcion: 'Resultados y estado de cada servidor',
+            esquema: e.BusquedaDirectorio,
+        },
         handler: (ctx, { cuerpo }) =>
             new BuscarEnDirectorio().buscar(cuerpo as unknown, origenDirectorio(ctx), ctx.contextoAccion()),
     }),
@@ -122,10 +128,14 @@ const directorio: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Servidores', esquema: e.ServidoresDirectorio },
         handler: async (ctx) => {
             try {
-                const { persona } = await resolverPersona(origenDirectorio(ctx), ctx.contextoAccion(), 'directorio.buscar')
+                const { persona } = await resolverPersona(
+                    origenDirectorio(ctx),
+                    ctx.contextoAccion(),
+                    'directorio.buscar',
+                )
                 return { data: await servidoresDelAlcance(persona, ultimoEstado) }
             } catch (error) {
-                throw error instanceof RechazoPersona ? error.error : error
+                throw error instanceof RechazoPersona ? error.causa : error
             }
         },
     }),
@@ -165,7 +175,15 @@ const directorio: Ruta[] = [
         etiqueta: ETIQUETA,
         permiso: 'directorio.conexiones',
         permisosAlternos: ['directorio.alcance'],
-        respuesta: { status: 200, descripcion: 'Conexiones', esquema: { type: 'object', required: ['data'], properties: { data: lista(e.ConexionDirectorio) } } },
+        respuesta: {
+            status: 200,
+            descripcion: 'Conexiones',
+            esquema: {
+                type: 'object',
+                required: ['data'],
+                properties: { data: lista(e.ConexionDirectorio) },
+            },
+        },
         handler: () => listarConexiones(),
     }),
     definirRuta({
@@ -282,9 +300,16 @@ const directorio: Ruta[] = [
         etiqueta: ETIQUETA,
         permiso: 'directorio.exponer',
         cuerpo: v.generarCodigoValidator,
-        respuesta: { status: 201, descripcion: 'Enlace (se muestra una sola vez)', esquema: e.CodigoDirectorio },
+        respuesta: {
+            status: 201,
+            descripcion: 'Enlace (se muestra una sola vez)',
+            esquema: e.CodigoDirectorio,
+        },
         handler: (ctx, { cuerpo }) =>
-            new GenerarCodigoDirectorio().execute({ ...cuerpo, base_url: baseArgos(ctx) }, ctx.contextoAccion()),
+            new GenerarCodigoDirectorio().execute(
+                { ...cuerpo, base_url: baseArgos(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'get',
@@ -293,7 +318,15 @@ const directorio: Ruta[] = [
         resumen: 'Credenciales que este servidor dio a otros directorios (sin token ni secreto)',
         etiqueta: ETIQUETA,
         permiso: 'directorio.exponer',
-        respuesta: { status: 200, descripcion: 'Credenciales', esquema: { type: 'object', required: ['data'], properties: { data: lista(e.CredencialDirectorio) } } },
+        respuesta: {
+            status: 200,
+            descripcion: 'Credenciales',
+            esquema: {
+                type: 'object',
+                required: ['data'],
+                properties: { data: lista(e.CredencialDirectorio) },
+            },
+        },
         handler: () => listarCredencialesDirectorio(),
     }),
     definirRuta({
@@ -322,7 +355,11 @@ const directorio: Ruta[] = [
         seguridad: 'publico',
         permiso: null,
         cuerpo: v.canjearConexionValidator,
-        respuesta: { status: 201, descripcion: 'Credencial y secreto (solo en esta respuesta)', esquema: e.CanjeDirectorio },
+        respuesta: {
+            status: 201,
+            descripcion: 'Credencial y secreto (solo en esta respuesta)',
+            esquema: e.CanjeDirectorio,
+        },
         handler: async (ctx, { cuerpo }) => {
             await cabecerasDueno(ctx)
             return new CanjearConexionDirectorio().execute(
@@ -341,7 +378,10 @@ const directorio: Ruta[] = [
         respuesta: { status: 204, descripcion: 'Revocada' },
         handler: async (ctx) => {
             await cabecerasDueno(ctx)
-            await new RevocarCredencialDirectorio().execute({ peticion: peticionFirmada(ctx) }, ctx.contextoAccion('directorio'))
+            await new RevocarCredencialDirectorio().execute(
+                { peticion: peticionFirmada(ctx) },
+                ctx.contextoAccion('directorio'),
+            )
         },
     }),
     definirRuta({
@@ -385,7 +425,8 @@ const directorio: Ruta[] = [
         ruta: '/directorio/servidor/clientes/leer',
         operacion: 'directorioServidorLeer',
         resumen: 'Ficha que pide otro Argos, recortada al nivel máximo de la credencial',
-        descripcion: '`403 empresa_no_permitida`, `403 nivel_no_permitido`, `404 cliente_no_encontrado` y los de la firma.',
+        descripcion:
+            '`403 empresa_no_permitida`, `403 nivel_no_permitido`, `404 cliente_no_encontrado` y los de la firma.',
         etiqueta: ETIQUETA,
         permiso: 'directorio.responder',
         validarEnHandler: true,

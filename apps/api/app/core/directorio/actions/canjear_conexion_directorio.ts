@@ -4,12 +4,13 @@ import { Problema } from '#shared/errores'
 import { cifrar } from '#shared/cifrado'
 import CrearTokenApi from '#core/actions/crear_token_api'
 import { asegurarUsuarioTecnico } from '#core/usuario_tecnico'
+import { CONTRATO_DIRECTORIO, estadoUidInstalacion, leerAjustesDirectorio } from '#core/directorio/ajustes'
 import {
-    CONTRATO_DIRECTORIO,
-    estadoUidInstalacion,
-    leerAjustesDirectorio,
-} from '#core/directorio/ajustes'
-import { ContratoIncompatible, RechazoDirectorio, UidPorConfirmar, type Nivel } from '#core/directorio/errores'
+    ContratoIncompatible,
+    RechazoDirectorio,
+    UidPorConfirmar,
+    type Nivel,
+} from '#core/directorio/errores'
 import { contratoCompatible } from '#core/directorio/servidores'
 import { empresasActivas, type EmpresaDirectorio } from '#core/directorio/dueno'
 import { versionInstalada } from '#monitoreo/version'
@@ -38,7 +39,12 @@ export interface SalidaCanjearConexion {
 /** 410 `codigo_no_valido`: el código venció, ya se usó, se anuló o no existe. */
 export class CodigoNoValido extends Problema {
     constructor() {
-        super(410, 'codigo_no_valido', 'Código de conexión no válido', 'El código de conexión venció, ya se usó o no existe')
+        super(
+            410,
+            'codigo_no_valido',
+            'Código de conexión no válido',
+            'El código de conexión venció, ya se usó o no existe',
+        )
     }
 }
 
@@ -55,7 +61,10 @@ export const ROL_DIRECTORIO = 'integracion_directorio'
  * Errores: `503 uid_por_confirmar`, `403 directorio_no_expuesto`, `410 codigo_no_valido` y
  * `422 contrato_incompatible`.
  */
-export default class CanjearConexionDirectorio extends DomainAction<EntradaCanjearConexion, SalidaCanjearConexion> {
+export default class CanjearConexionDirectorio extends DomainAction<
+    EntradaCanjearConexion,
+    SalidaCanjearConexion
+> {
     readonly nombre = 'directorio.canjear_conexion'
 
     protected async handle(input: EntradaCanjearConexion, t: Transaccion): Promise<SalidaCanjearConexion> {
@@ -64,13 +73,24 @@ export default class CanjearConexionDirectorio extends DomainAction<EntradaCanje
         if (uid.estado === 'por_confirmar') throw new UidPorConfirmar()
         const ajustes = await leerAjustesDirectorio(t.trx)
         if (!ajustes.expone) {
-            throw new RechazoDirectorio('directorio_no_expuesto', 'Este servidor no expone su directorio de clientes')
+            throw new RechazoDirectorio(
+                'directorio_no_expuesto',
+                'Este servidor no expone su directorio de clientes',
+            )
         }
         const codigo = (await t.trx
             .from('core.directorio_codigos')
             .where('codigo_sha256', input.codigo_sha256)
             .forUpdate()
-            .select('id', 'empresas', 'nivel_maximo', 'limite_por_minuto', 'vence_en', 'usado_en', 'anulado_en')
+            .select(
+                'id',
+                'empresas',
+                'nivel_maximo',
+                'limite_por_minuto',
+                'vence_en',
+                'usado_en',
+                'anulado_en',
+            )
             .first()) as {
             id: number
             empresas: Array<number | string>
@@ -80,7 +100,12 @@ export default class CanjearConexionDirectorio extends DomainAction<EntradaCanje
             usado_en: Date | null
             anulado_en: Date | null
         } | null
-        if (!codigo || codigo.usado_en || codigo.anulado_en || new Date(codigo.vence_en).getTime() <= Date.now()) {
+        if (
+            !codigo ||
+            codigo.usado_en ||
+            codigo.anulado_en ||
+            new Date(codigo.vence_en).getTime() <= Date.now()
+        ) {
             throw new CodigoNoValido()
         }
         t.fijarEntidad('directorio_codigo', Number(codigo.id))
@@ -139,6 +164,7 @@ export default class CanjearConexionDirectorio extends DomainAction<EntradaCanje
             .from('core.directorio_codigos')
             .where('id', codigo.id)
             .update({ usado_en: t.trx.knexRawQuery('now()') })
+        const version = await versionInstalada()
         t.anotarAuditoria({ credencial_id: Number(credencial!.id), usuario_id: usuarioId, empresas: ids })
         return {
             credencial: token.token,
@@ -147,7 +173,7 @@ export default class CanjearConexionDirectorio extends DomainAction<EntradaCanje
             servidor: {
                 servidor_uid: uid.uid,
                 nombre: ajustes.nombre_servidor,
-                version_argos: (await versionInstalada()).version,
+                version_argos: version.version,
                 contrato_directorio: CONTRATO_DIRECTORIO,
             },
             empresas,

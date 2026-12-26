@@ -5,7 +5,12 @@ import { normalizarTelefono } from '#core/telefonos'
 import { paresPorServidor } from '#core/directorio/alcance'
 import { pasoCircuito, registrarResultado } from '#core/directorio/circuito'
 import { FalloConexion, llamarDueno, type RespuestaDueno } from '#core/directorio/cliente_http'
-import { buscarComoDueno, leerComoDueno, type EmpresaDirectorio, type FilaDueno } from '#core/directorio/dueno'
+import {
+    buscarComoDueno,
+    leerComoDueno,
+    type EmpresaDirectorio,
+    type FilaDueno,
+} from '#core/directorio/dueno'
 import {
     ClienteNoEncontradoDirectorio,
     NIVEL_TOPE_API,
@@ -57,7 +62,9 @@ function validarQ(valor: unknown, errores: Array<{ field: string; rule: string; 
     const q = valor.trim()
     const largo = [...q].length
     if (largo < 3) errores.push({ field: 'q', rule: 'min_length', message: 'q lleva al menos 3 caracteres' })
-    else if (largo > 100) errores.push({ field: 'q', rule: 'max_length', message: 'q lleva como mucho 100 caracteres' })
+    else if (largo > 100) {
+        errores.push({ field: 'q', rule: 'max_length', message: 'q lleva como mucho 100 caracteres' })
+    }
     // eslint-disable-next-line no-control-regex
     else if (/[\u0000-\u001F\u007F-\u009F]/.test(q)) {
         errores.push({ field: 'q', rule: 'sin_control', message: 'q no lleva caracteres de control' })
@@ -87,7 +94,11 @@ export function validarBusqueda(cuerpo: unknown): PeticionBusqueda {
     if (c.servidores !== undefined && c.servidores !== null) {
         const lista = Array.isArray(c.servidores) ? c.servidores.map(enteroPositivo) : null
         if (!lista || lista.some((x) => x === null) || lista.length > 20) {
-            errores.push({ field: 'servidores', rule: 'array', message: 'Ids enteros positivos, como mucho 20' })
+            errores.push({
+                field: 'servidores',
+                rule: 'array',
+                message: 'Ids enteros positivos, como mucho 20',
+            })
         } else if (new Set(lista).size !== lista.length) {
             errores.push({ field: 'servidores', rule: 'distinct', message: 'Sin repetir servidores' })
         } else {
@@ -121,14 +132,20 @@ export function validarLectura(cuerpo: unknown): PeticionLectura {
     let servidorUid: string | null = null
     let servidorId: number | null = null
     if (tieneUid === tieneId) {
-        errores.push({ field: 'servidor_uid', rule: 'uno_de_dos', message: 'Lleva servidor_uid o servidor_id (uno de los dos)' })
+        errores.push({
+            field: 'servidor_uid',
+            rule: 'uno_de_dos',
+            message: 'Lleva servidor_uid o servidor_id (uno de los dos)',
+        })
     } else if (tieneUid) {
         if (typeof c.servidor_uid !== 'string' || !FORMATO_UUID.test(c.servidor_uid)) {
             errores.push({ field: 'servidor_uid', rule: 'uuid', message: 'servidor_uid es un UUID' })
         } else servidorUid = c.servidor_uid.toLowerCase()
     } else {
         servidorId = enteroPositivo(c.servidor_id)
-        if (servidorId === null) errores.push({ field: 'servidor_id', rule: 'entero', message: 'Entero positivo' })
+        if (servidorId === null) {
+            errores.push({ field: 'servidor_id', rule: 'entero', message: 'Entero positivo' })
+        }
     }
     const empresaId = enteroPositivo(c.empresa_id)
     if (empresaId === null) errores.push({ field: 'empresa_id', rule: 'entero', message: 'Entero positivo' })
@@ -171,18 +188,32 @@ interface Clasificada extends EstadoConsulta {
 /** Estado de un servidor según la respuesta (§16.9); `ok` solo con `200` y el uid guardado. */
 export function clasificarRespuesta(servidor: FilaServidor, r: RespuestaDueno): Clasificada {
     const contrato = r.cabeceras['x-directorio-contrato'] ?? null
-    if ((r.status === 422 && tipoProblema(r.cuerpo) === 'contrato_incompatible') || (contrato && !contratoCompatible(contrato))) {
+    if (
+        (r.status === 422 && tipoProblema(r.cuerpo) === 'contrato_incompatible') ||
+        (contrato && !contratoCompatible(contrato))
+    ) {
         return {
             estado: 'incompatible',
             motivo: 'version',
-            marca: contrato && !contratoCompatible(contrato) ? { servidor_id: servidor.id, contrato_directorio: contrato } : undefined,
+            marca:
+                contrato && !contratoCompatible(contrato)
+                    ? { servidor_id: servidor.id, contrato_directorio: contrato }
+                    : undefined,
         }
     }
     if (r.status === 401) {
-        return { estado: 'sin_acceso', motivo: 'credencial_revocada', marca: { servidor_id: servidor.id, sin_acceso_motivo: 'credencial_revocada' } }
+        return {
+            estado: 'sin_acceso',
+            motivo: 'credencial_revocada',
+            marca: { servidor_id: servidor.id, sin_acceso_motivo: 'credencial_revocada' },
+        }
     }
     if (r.status === 403 && tipoProblema(r.cuerpo) === 'directorio_no_expuesto') {
-        return { estado: 'sin_acceso', motivo: 'no_expuesto', marca: { servidor_id: servidor.id, sin_acceso_motivo: 'no_expuesto' } }
+        return {
+            estado: 'sin_acceso',
+            motivo: 'no_expuesto',
+            marca: { servidor_id: servidor.id, sin_acceso_motivo: 'no_expuesto' },
+        }
     }
     if (r.status === 429) return { estado: 'sin_respuesta', motivo: 'limite' }
     if (r.status !== 200) {
@@ -210,8 +241,12 @@ export function clasificarRespuesta(servidor: FilaServidor, r: RespuestaDueno): 
 /** Estado sin llamar: marcas guardadas (sin acceso, versión) o circuito abierto. */
 async function estadoPrevio(servidor: FilaServidor): Promise<EstadoConsulta | null> {
     if (servidor.sin_acceso_motivo) return { estado: 'sin_acceso', motivo: servidor.sin_acceso_motivo }
-    if (!contratoCompatible(servidor.contrato_directorio)) return { estado: 'incompatible', motivo: 'version' }
-    if ((await pasoCircuito(servidor.id)) === 'en_pausa') return { estado: 'en_pausa', motivo: 'circuito_abierto' }
+    if (!contratoCompatible(servidor.contrato_directorio)) {
+        return { estado: 'incompatible', motivo: 'version' }
+    }
+    if ((await pasoCircuito(servidor.id)) === 'en_pausa') {
+        return { estado: 'en_pausa', motivo: 'circuito_abierto' }
+    }
     return null
 }
 
@@ -289,7 +324,8 @@ function filaSegura(servidor: FilaServidor, f: unknown): FilaDirectorio | null {
     const clienteId = enteroPositivo(x.cliente_id)
     if (!empresaId || !clienteId || typeof x.nombre !== 'string') return null
     const zona = x.zona as { id?: unknown; nombre?: unknown } | null | undefined
-    const coincidencia = x.coincidencia === 'telefono' || x.coincidencia === 'codigo' ? x.coincidencia : 'nombre'
+    const coincidencia =
+        x.coincidencia === 'telefono' || x.coincidencia === 'codigo' ? x.coincidencia : 'nombre'
     return {
         servidor_id: servidor.id,
         servidor_uid: servidor.servidor_uid!,
@@ -304,13 +340,18 @@ function filaSegura(servidor: FilaServidor, f: unknown): FilaDirectorio | null {
         tipo: x.tipo === 'empresa' ? 'empresa' : 'persona',
         estado_general: typeof x.estado_general === 'string' ? x.estado_general : 'sin_servicios',
         servicios_total: Number.isInteger(x.servicios_total) ? (x.servicios_total as number) : 0,
-        servicios_total_cliente: Number.isInteger(x.servicios_total_cliente) ? (x.servicios_total_cliente as number) : 0,
+        servicios_total_cliente: Number.isInteger(x.servicios_total_cliente)
+            ? (x.servicios_total_cliente as number)
+            : 0,
         zona:
             zona && enteroPositivo(zona.id) && typeof zona.nombre === 'string'
                 ? { id: enteroPositivo(zona.id)!, nombre: zona.nombre }
                 : null,
         municipio: typeof x.municipio === 'string' ? x.municipio : null,
-        telefono_final: typeof x.telefono_final === 'string' && /^\d{4}$/.test(x.telefono_final) ? x.telefono_final : null,
+        telefono_final:
+            typeof x.telefono_final === 'string' && /^\d{4}$/.test(x.telefono_final)
+                ? x.telefono_final
+                : null,
         coincidencia,
         grupo: null,
         grupo_tipo: null,
@@ -353,7 +394,13 @@ async function buscarEnServidor(
     persona: PersonaDirectorio,
 ): Promise<ConsultaServidor> {
     if (empresas.length === 0) {
-        return { servidor, estado: { estado: 'ok', motivo: null }, filas: [], truncado: false, respondio: true }
+        return {
+            servidor,
+            estado: { estado: 'ok', motivo: null },
+            filas: [],
+            truncado: false,
+            respondio: true,
+        }
     }
     if (servidor.propio) {
         const r = await buscarComoDueno({ q: peticion.q, empresas, limite: peticion.limite })
@@ -375,7 +422,14 @@ async function buscarEnServidor(
         actor: actorParaDueno(persona),
     })
     if (clasificada.estado !== 'ok' || !respuesta) {
-        return { servidor, estado: clasificada, filas: [], truncado: false, marca: clasificada.marca, respondio: false }
+        return {
+            servidor,
+            estado: clasificada,
+            filas: [],
+            truncado: false,
+            marca: clasificada.marca,
+            respondio: false,
+        }
     }
     const cuerpo = respuesta.cuerpo as { data?: unknown; truncado?: unknown }
     const permitidas = new Set(empresas)
@@ -387,7 +441,11 @@ async function buscarEnServidor(
 }
 
 /** Empresas a consultar en un servidor: las del alcance ∩ lo que expone el dueño (∩ token en el propio). */
-function empresasDelServidor(servidor: FilaServidor, pares: Array<{ empresa_id: number }>, persona: PersonaDirectorio) {
+function empresasDelServidor(
+    servidor: FilaServidor,
+    pares: Array<{ empresa_id: number }>,
+    persona: PersonaDirectorio,
+) {
     const expuestas = new Set(servidor.empresas.map((e) => e.id))
     return pares
         .map((p) => p.empresa_id)
@@ -396,7 +454,10 @@ function empresasDelServidor(servidor: FilaServidor, pares: Array<{ empresa_id: 
 }
 
 /** Orden de §16.4: exactas primero; las filas de un mismo grupo juntas; `misma_ficha` numerado. */
-export function ordenarYAgrupar(filas: FilaDirectorio[], ordenServidor: Map<number, number>): FilaDirectorio[] {
+export function ordenarYAgrupar(
+    filas: FilaDirectorio[],
+    ordenServidor: Map<number, number>,
+): FilaDirectorio[] {
     const rango = (f: FilaDirectorio) => (f.coincidencia === 'nombre' ? 1 : 0)
     const base = filas
         .map((f, i) => ({ f, i }))
@@ -462,7 +523,12 @@ export async function buscarEnDirectorio(
     const consultas = await Promise.all(
         alcance.map((servidor) =>
             conTope<ConsultaServidor>(
-                buscarEnServidor(servidor, empresasDelServidor(servidor, porServidor.get(servidor.id)!, persona), peticion, persona),
+                buscarEnServidor(
+                    servidor,
+                    empresasDelServidor(servidor, porServidor.get(servidor.id)!, persona),
+                    peticion,
+                    persona,
+                ),
                 restante,
                 () => ({
                     servidor,
@@ -479,18 +545,16 @@ export async function buscarEnDirectorio(
         consultas.flatMap((c) => c.filas),
         orden,
     )
-    const servidores = consultas.map(
-        (c): ServidorRespuesta => ({
-            id: c.servidor.id,
-            servidor_uid: c.servidor.servidor_uid,
-            nombre: c.servidor.nombre,
-            propio: c.servidor.propio,
-            estado: c.estado.estado,
-            motivo: c.estado.motivo,
-            resultados: c.respondio ? c.filas.length : null,
-            truncado: c.respondio ? c.truncado : false,
-        }),
-    )
+    const servidores = consultas.map((c): ServidorRespuesta => ({
+        id: c.servidor.id,
+        servidor_uid: c.servidor.servidor_uid,
+        nombre: c.servidor.nombre,
+        propio: c.servidor.propio,
+        estado: c.estado.estado,
+        motivo: c.estado.motivo,
+        resultados: c.respondio ? c.filas.length : null,
+        truncado: c.respondio ? c.truncado : false,
+    }))
     const tipoQ: ResultadoBusqueda['tipoQ'] = normalizarTelefono(peticion.q)
         ? 'telefono'
         : data.some((f) => f.coincidencia === 'codigo')
@@ -541,7 +605,11 @@ const CAMPOS_CLIENTE = [
 ] as const
 
 /** Solo los campos de §16.5 (C6): nada más pasa de la ficha del dueño. */
-function fichaSegura(servidor: FilaServidor, nivel: 'basica' | 'servicios', cuerpo: unknown): FichaDirectorio {
+function fichaSegura(
+    servidor: FilaServidor,
+    nivel: 'basica' | 'servicios',
+    cuerpo: unknown,
+): FichaDirectorio {
     const c = (typeof cuerpo === 'object' && cuerpo !== null ? cuerpo : {}) as Record<string, unknown>
     const cli = (c.cliente ?? {}) as Record<string, unknown>
     const empresa = (c.empresa ?? {}) as Record<string, unknown>
@@ -581,26 +649,50 @@ function fichaSegura(servidor: FilaServidor, nivel: 'basica' | 'servicios', cuer
  * Resuelve el servidor y comprueba el alcance de la persona (primer candado), luego lee en el dueño o en
  * proceso. Los errores de negocio (403, 404, 503) vuelven en `error` para que la acción los audite.
  */
-export async function leerEnDirectorio(persona: PersonaDirectorio, peticion: PeticionLectura): Promise<ResultadoLectura> {
+export async function leerEnDirectorio(
+    persona: PersonaDirectorio,
+    peticion: PeticionLectura,
+): Promise<ResultadoLectura> {
     const vivos = await servidoresVivos()
     const porServidor = paresPorServidor(persona.alcance)
     const servidor =
         vivos.find((s) =>
-            peticion.servidor_uid !== null ? s.servidor_uid === peticion.servidor_uid : s.id === peticion.servidor_id,
+            peticion.servidor_uid !== null
+                ? s.servidor_uid === peticion.servidor_uid
+                : s.id === peticion.servidor_id,
         ) ?? null
     const pares = servidor ? porServidor.get(servidor.id) : undefined
     const vacio = { ficha: null, servidor, marcas: [], estado: null }
     if (!servidor || !pares) {
-        return { ...vacio, servidor: null, error: new RechazoDirectorio('fuera_de_alcance', 'Ese servidor no existe o no está en tu alcance del directorio') }
+        return {
+            ...vacio,
+            servidor: null,
+            error: new RechazoDirectorio(
+                'fuera_de_alcance',
+                'Ese servidor no existe o no está en tu alcance del directorio',
+            ),
+        }
     }
     const par = pares.find((p) => p.empresa_id === peticion.empresa_id)
     const empresas = empresasDelServidor(servidor, pares, persona)
     if (!par || !empresas.includes(peticion.empresa_id)) {
-        return { ...vacio, error: new RechazoDirectorio('fuera_de_alcance', 'Esa empresa no está en tu alcance del directorio') }
+        return {
+            ...vacio,
+            error: new RechazoDirectorio(
+                'fuera_de_alcance',
+                'Esa empresa no está en tu alcance del directorio',
+            ),
+        }
     }
     const maximo: Nivel = nivelMenor(par.nivel, servidor.nivel_maximo, NIVEL_TOPE_API)
     if (rangoNivel(peticion.nivel) > rangoNivel(maximo)) {
-        return { ...vacio, error: new RechazoDirectorio('nivel_no_permitido', `Tu alcance en ese servidor y empresa llega hasta el nivel ${maximo}`) }
+        return {
+            ...vacio,
+            error: new RechazoDirectorio(
+                'nivel_no_permitido',
+                `Tu alcance en ese servidor y empresa llega hasta el nivel ${maximo}`,
+            ),
+        }
     }
     if (servidor.propio) {
         const ficha = await leerComoDueno({
@@ -618,7 +710,12 @@ export async function leerEnDirectorio(persona: PersonaDirectorio, peticion: Pet
         }
     }
     const noDisponible = (e: EstadoConsulta) =>
-        new ServidorNoDisponible({ id: servidor.id, servidor_uid: servidor.servidor_uid, estado: e.estado, motivo: e.motivo })
+        new ServidorNoDisponible({
+            id: servidor.id,
+            servidor_uid: servidor.servidor_uid,
+            estado: e.estado,
+            motivo: e.motivo,
+        })
     const previo = await estadoPrevio(servidor)
     if (previo) return { ...vacio, estado: previo, error: noDisponible(previo) }
     const { clasificada, respuesta } = await llamarYClasificar(servidor, '/servidor/clientes/leer', {
@@ -632,17 +729,40 @@ export async function leerEnDirectorio(persona: PersonaDirectorio, peticion: Pet
         const tipo = tipoProblema(respuesta.cuerpo)
         // el segundo candado del dueño
         if (respuesta.status === 403 && tipo === 'empresa_no_permitida') {
-            return { ...vacio, estado: clasificada, error: new RechazoDirectorio('fuera_de_alcance', 'El servidor dueño ya no permite esa empresa') }
+            return {
+                ...vacio,
+                estado: clasificada,
+                error: new RechazoDirectorio(
+                    'fuera_de_alcance',
+                    'El servidor dueño ya no permite esa empresa',
+                ),
+            }
         }
         if (respuesta.status === 403 && tipo === 'nivel_no_permitido') {
-            return { ...vacio, estado: clasificada, error: new RechazoDirectorio('nivel_no_permitido', 'El servidor dueño no permite ese nivel') }
+            return {
+                ...vacio,
+                estado: clasificada,
+                error: new RechazoDirectorio('nivel_no_permitido', 'El servidor dueño no permite ese nivel'),
+            }
         }
         if (respuesta.status === 404 && tipo === 'cliente_no_encontrado') {
-            return { ...vacio, estado: { estado: 'ok', motivo: null }, error: new ClienteNoEncontradoDirectorio() }
+            return {
+                ...vacio,
+                estado: { estado: 'ok', motivo: null },
+                error: new ClienteNoEncontradoDirectorio(),
+            }
         }
     }
-    if (clasificada.estado !== 'ok' || !respuesta) return { ...vacio, marcas, estado: clasificada, error: noDisponible(clasificada) }
-    return { ...vacio, marcas, estado: clasificada, error: null, ficha: fichaSegura(servidor, peticion.nivel, respuesta.cuerpo) }
+    if (clasificada.estado !== 'ok' || !respuesta) {
+        return { ...vacio, marcas, estado: clasificada, error: noDisponible(clasificada) }
+    }
+    return {
+        ...vacio,
+        marcas,
+        estado: clasificada,
+        error: null,
+        ficha: fichaSegura(servidor, peticion.nivel, respuesta.cuerpo),
+    }
 }
 
 /* ------------------------------------------------------------------ servidores del alcance */
@@ -667,7 +787,10 @@ export async function servidoresDelAlcance(
     for (const s of vivos) {
         const pares = porServidor.get(s.id)
         if (!pares) continue
-        const dePersona = pares.map((p) => p.nivel).filter(esNivel).reduce((a, b) => (rangoNivel(a) >= rangoNivel(b) ? a : b))
+        const dePersona = pares
+            .map((p) => p.nivel)
+            .filter(esNivel)
+            .reduce((a, b) => (rangoNivel(a) >= rangoNivel(b) ? a : b))
         let estado: EstadoServidor | null
         if (s.sin_acceso_motivo) estado = 'sin_acceso'
         else if (!contratoCompatible(s.contrato_directorio)) estado = 'incompatible'

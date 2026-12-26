@@ -83,7 +83,7 @@ export interface PersonaResuelta {
 /** Error de una comprobación, con el contexto que ya se conocía (para auditarlo con ese actor). */
 export class RechazoPersona extends Error {
     constructor(
-        readonly error: unknown,
+        readonly causa: unknown,
         readonly ctx: ContextoAccion,
     ) {
         super('rechazo del directorio')
@@ -112,7 +112,9 @@ export async function resolverPersona(
             // 0. un conector < 0.20.0 no tiene el directorio (su token no debería tener el permiso)
             const fila = await leerFilaIris()
             if (!contratoAdmite(fila?.contrato ?? null, CONTRATO_DIRECTORIO_IRIS)) {
-                throw new Prohibido('El conector Iris informa un contrato anterior a 0.20.0: no tiene el directorio')
+                throw new Prohibido(
+                    'El conector Iris informa un contrato anterior a 0.20.0: no tiene el directorio',
+                )
             }
             // 1. cabeceras y actor
             const actor = origen.actorIris?.trim()
@@ -128,7 +130,11 @@ export async function resolverPersona(
                 )
             }
             const iris: OrigenIris = { actor, conversacion: conversacion ?? null }
-            ctx = { ...ctx, iris, canal: actor === 'asistente_ia' ? 'ia' : actor === 'sistema' ? 'sistema' : 'api' }
+            ctx = {
+                ...ctx,
+                iris,
+                canal: actor === 'asistente_ia' ? 'ia' : actor === 'sistema' ? 'sistema' : 'api',
+            }
             if (actor === 'asistente_ia') {
                 throw new RechazoDirectorio(
                     'actor_ia_no_permitido',
@@ -136,14 +142,19 @@ export async function resolverPersona(
                 )
             }
             if (actor === 'sistema') {
-                throw new RechazoDirectorio('actor_no_permitido', 'El directorio lo usa una persona de Iris, nunca `sistema`')
+                throw new RechazoDirectorio(
+                    'actor_no_permitido',
+                    'El directorio lo usa una persona de Iris, nunca `sistema`',
+                )
             }
             // 2. conector vigente y encendido (§7.7)
             if (origen.tokenApiId === null || !(await conectorVigente('iris', origen.tokenApiId))) {
                 throw new IrisApagado()
             }
             if (fila?.conectado_por_enlace_en) {
-                if (Number(fila.token_argos_id) !== Number(origen.tokenApiId) || !fila.activo) throw new IrisApagado()
+                if (Number(fila.token_argos_id) !== Number(origen.tokenApiId) || !fila.activo) {
+                    throw new IrisApagado()
+                }
             }
             // 3. vínculo y usuario activo
             const vinculo = await resolverActorIris(actor)
@@ -154,7 +165,10 @@ export async function resolverPersona(
                 )
             }
             if (!vinculo.activo) {
-                throw new RechazoDirectorio('actor_inactivo', 'El usuario de Argos vinculado está desactivado')
+                throw new RechazoDirectorio(
+                    'actor_inactivo',
+                    'El usuario de Argos vinculado está desactivado',
+                )
             }
             // 4. su propio permiso, sin las restricciones del token Iris
             if (!(await alcanceDePermiso(vinculo.usuarioId, 'directorio.buscar', null))) {
@@ -182,7 +196,8 @@ export async function resolverPersona(
                 },
             }
         } else {
-            empresasPropio = origen.empresa?.empresas ?? (await alcanceEmpresasDeUsuario(usuarioId)).empresas
+            const propias = origen.empresa ? null : await alcanceEmpresasDeUsuario(usuarioId)
+            empresasPropio = origen.empresa?.empresas ?? propias!.empresas
         }
 
         // 5. alcance de directorio

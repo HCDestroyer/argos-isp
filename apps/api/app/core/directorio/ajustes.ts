@@ -72,7 +72,8 @@ export async function uidInstalacion(cliente: QueryClientContract = db.connectio
 /** Lee la marca de la máquina (`/etc/argosisp/instalacion`): el uid en minúsculas, o null si no hay. */
 export async function leerMarcaInstalacion(): Promise<string | null> {
     try {
-        const texto = (await readFile(rutaMarcaInstalacion(), 'utf8')).trim().toLowerCase()
+        const crudo = await readFile(rutaMarcaInstalacion(), 'utf8')
+        const texto = crudo.trim().toLowerCase()
         return texto === '' ? null : texto
     } catch {
         return null

@@ -15,7 +15,11 @@ import { ESTADOS_SERVIDOR, MOTIVOS_SERVIDOR, NIVELES } from '#core/directorio/er
 
 /** Esquemas de respuesta del directorio de clientes (contrato Iris 0.20.0 §16). */
 
-const uid: EsquemaJson = { type: 'string', format: 'uuid', description: 'UUID estable de esa instalación de Argos' }
+const uid: EsquemaJson = {
+    type: 'string',
+    format: 'uuid',
+    description: 'UUID estable de esa instalación de Argos',
+}
 
 const EmpresaDirectorio = objeto({
     id: { ...id, description: 'Id de la empresa en ese servidor' },
@@ -29,33 +33,47 @@ const camposResultado = {
     servidor_id: { ...id, description: 'Id de la conexión en el Argos directorio: vale solo en la sesión' },
     servidor_uid: uid,
     empresa: EmpresaDirectorio,
-    cliente_id: { ...id, description: 'Id del cliente en ese servidor (la clave es el trío con servidor_uid y empresa.id)' },
+    cliente_id: {
+        ...id,
+        description: 'Id del cliente en ese servidor (la clave es el trío con servidor_uid y empresa.id)',
+    },
     codigo: texto,
     nombre: texto,
     tipo: enumerado(['persona', 'empresa']),
-    estado_general: enumerado(['suspendido', 'limitado', 'pendiente_instalacion', 'activo', 'retirado', 'sin_servicios']),
+    estado_general: enumerado([
+        'suspendido',
+        'limitado',
+        'pendiente_instalacion',
+        'activo',
+        'retirado',
+        'sin_servicios',
+    ]),
     servicios_total: { ...entero, description: 'Servicios no retirados del cliente en esa empresa' },
     servicios_total_cliente: {
         ...entero,
-        description: 'Servicios no retirados del cliente en las empresas del alcance de la persona en ese servidor',
+        description:
+            'Servicios no retirados del cliente en las empresas del alcance de la persona en ese servidor',
     },
     zona: ZonaDirectorio,
-    municipio: { ...nulable(texto), description: 'El de la zona del cliente; nunca se deduce de la dirección' },
+    municipio: {
+        ...nulable(texto),
+        description: 'El de la zona del cliente; nunca se deduce de la dirección',
+    },
 }
 
-export const FilaDirectorio = definirEsquema(
-    'FilaDirectorio',
-    {
-        ...objeto({
-            ...camposResultado,
-            telefono_final: { ...nulable(texto), description: 'Últimos 4 dígitos del primer teléfono normalizado' },
-            coincidencia: enumerado(['nombre', 'telefono', 'codigo']),
-            grupo: { ...nulable(entero), description: 'Número de grupo válido solo en esta respuesta' },
-            grupo_tipo: nulable(enumerado(['misma_ficha', 'misma_persona', 'misma_empresa', 'posible'])),
-        }),
-        additionalProperties: false,
-    },
-)
+export const FilaDirectorio = definirEsquema('FilaDirectorio', {
+    ...objeto({
+        ...camposResultado,
+        telefono_final: {
+            ...nulable(texto),
+            description: 'Últimos 4 dígitos del primer teléfono normalizado',
+        },
+        coincidencia: enumerado(['nombre', 'telefono', 'codigo']),
+        grupo: { ...nulable(entero), description: 'Número de grupo válido solo en esta respuesta' },
+        grupo_tipo: nulable(enumerado(['misma_ficha', 'misma_persona', 'misma_empresa', 'posible'])),
+    }),
+    additionalProperties: false,
+})
 
 const EstadoServidor = enumerado(ESTADOS_SERVIDOR)
 const MotivoServidor = nulable(enumerado(MOTIVOS_SERVIDOR))
@@ -118,7 +136,10 @@ export const FichaDirectorio = definirEsquema(
                 }),
                 additionalProperties: false,
             },
-            servicios: { ...lista(ServicioDirectorio), description: 'Solo con nivel servicios (retirados incluidos)' },
+            servicios: {
+                ...lista(ServicioDirectorio),
+                description: 'Solo con nivel servicios (retirados incluidos)',
+            },
             leido_en: instante,
         },
         ['servicios'],
@@ -135,7 +156,10 @@ export const ServidoresDirectorio = definirEsquema(
                 nombre: texto,
                 propio: booleano,
                 nivel_maximo: enumerado(NIVELES),
-                estado: { ...nulable(EstadoServidor), description: 'Último estado conocido, sin consultar al dueño' },
+                estado: {
+                    ...nulable(EstadoServidor),
+                    description: 'Último estado conocido, sin consultar al dueño',
+                },
             }),
         ),
     }),
@@ -158,7 +182,10 @@ export const ConexionDirectorio = definirEsquema(
         limite_por_minuto: nulable(entero),
         sin_acceso_motivo: nulable(enumerado(['credencial_revocada', 'no_expuesto', 'uid_cambiado'])),
         sin_acceso_desde: nulable(instante),
-        uid_rechazado: { ...nulable(texto), description: 'Uid con que respondió el dueño cuando no era el guardado' },
+        uid_rechazado: {
+            ...nulable(texto),
+            description: 'Uid con que respondió el dueño cuando no era el guardado',
+        },
         dado_de_baja_en: nulable(instante),
         version: entero,
         created_at: instante,
@@ -174,7 +201,10 @@ export const AjustesDirectorio = definirEsquema(
     'AjustesDirectorio',
     objeto(
         {
-            activo: { ...booleano, description: 'Rol de directorio encendido (capacidades.directorio_clientes)' },
+            activo: {
+                ...booleano,
+                description: 'Rol de directorio encendido (capacidades.directorio_clientes)',
+            },
             expone: { ...booleano, description: 'Servidor dueño: expone su directorio a otros Argos' },
             nombre_servidor: texto,
             busquedas_persona_minuto: entero,
@@ -235,7 +265,12 @@ export const CanjeDirectorio = definirEsquema(
         credencial: { ...texto, description: '`atk_` del usuario técnico «Directorio · …»; solo aquí' },
         secreto_firma: { ...texto, description: 'Secreto de la firma v2; solo aquí' },
         conexion_id: id,
-        servidor: objeto({ servidor_uid: uid, nombre: texto, version_argos: texto, contrato_directorio: texto }),
+        servidor: objeto({
+            servidor_uid: uid,
+            nombre: texto,
+            version_argos: texto,
+            contrato_directorio: texto,
+        }),
         empresas: lista(EmpresaDirectorio),
         nivel_maximo: enumerado(NIVELES),
         limite_por_minuto: entero,
@@ -259,7 +294,11 @@ export const BusquedaDueno = definirEsquema(
         servidor_uid: uid,
         data: lista(
             objeto({
-                ...Object.fromEntries(Object.entries(camposResultado).filter(([k]) => k !== 'servidor_id' && k !== 'servidor_uid')),
+                ...Object.fromEntries(
+                    Object.entries(camposResultado).filter(
+                        ([k]) => k !== 'servidor_id' && k !== 'servidor_uid',
+                    ),
+                ),
                 telefono_final: nulable(texto),
                 coincidencia: enumerado(['nombre', 'telefono', 'codigo']),
                 huellas: { ...nulable(objeto({})), description: 'Fase F3; null en esta versión' },

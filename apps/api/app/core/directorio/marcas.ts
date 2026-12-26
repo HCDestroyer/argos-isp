@@ -34,7 +34,10 @@ export async function guardarMarcas(t: Transaccion, marcas: MarcaServidor[]): Pr
             await t.emit('directorio.conexion_cambiada', {
                 servidor_id: marca.servidor_id,
                 accion: 'sin_acceso',
-                campos: ['sin_acceso_motivo', ...(marca.sin_acceso_motivo === 'uid_cambiado' ? ['uid_rechazado'] : [])],
+                campos: [
+                    'sin_acceso_motivo',
+                    ...(marca.sin_acceso_motivo === 'uid_cambiado' ? ['uid_rechazado'] : []),
+                ],
             })
         } else if (marca.contrato_directorio) {
             const filas = (await t.trx
@@ -42,7 +45,10 @@ export async function guardarMarcas(t: Transaccion, marcas: MarcaServidor[]): Pr
                 .where('id', marca.servidor_id)
                 .whereNot('contrato_directorio', marca.contrato_directorio)
                 .update(
-                    { contrato_directorio: marca.contrato_directorio, updated_at: t.trx.knexRawQuery('now()') },
+                    {
+                        contrato_directorio: marca.contrato_directorio,
+                        updated_at: t.trx.knexRawQuery('now()'),
+                    },
                     ['id'],
                 )) as Array<{ id: number }>
             if (filas.length === 0) continue

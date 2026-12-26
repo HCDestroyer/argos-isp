@@ -29,20 +29,30 @@ const actorDeclarado = () =>
 /** `POST /directorio/buscar` (Iris y panel del Argos directorio). */
 export const buscarDirectorioValidator = vine.compile(
     vine.object({
-        q: vine.string().meta({ description: 'Texto buscado: de 3 a 100 caracteres (se recorta), sin caracteres de control' }),
-        servidores: vine
-            .array(idEntidad())
-            .maxLength(20)
+        q: vine.string().meta({
+            description: 'Texto buscado: de 3 a 100 caracteres (se recorta), sin caracteres de control',
+        }),
+        servidores: vine.array(idEntidad()).maxLength(20).optional().meta({
+            description: 'Ids de servidores del alcance, sin repetir; sin el campo, todos los del alcance',
+        }),
+        limite: vine
+            .number()
+            .withoutDecimals()
+            .min(1)
+            .max(20)
             .optional()
-            .meta({ description: 'Ids de servidores del alcance, sin repetir; sin el campo, todos los del alcance' }),
-        limite: vine.number().withoutDecimals().min(1).max(20).optional().meta({ description: 'Por servidor; 20 por defecto' }),
+            .meta({ description: 'Por servidor; 20 por defecto' }),
     }),
 )
 
 /** `POST /directorio/clientes/leer`. */
 export const leerDirectorioValidator = vine.compile(
     vine.object({
-        servidor_uid: vine.string().uuid().optional().meta({ description: 'UUID del servidor (el que Iris guarda)' }),
+        servidor_uid: vine
+            .string()
+            .uuid()
+            .optional()
+            .meta({ description: 'UUID del servidor (el que Iris guarda)' }),
         servidor_id: idEntidad().optional().meta({ description: 'Id de la conexión en esta sesión' }),
         empresa_id: idEntidad(),
         cliente_id: idEntidad(),
@@ -77,7 +87,8 @@ export const canjearConexionValidator = vine.compile(
         directorio: vine.object({
             nombre: vine.string().trim().minLength(1).maxLength(80),
             url_base: vine.string().trim().maxLength(500).nullable().optional().meta({
-                description: 'URL pública del Argos directorio (informativa; null si no la tiene configurada)',
+                description:
+                    'URL pública del Argos directorio (informativa; null si no la tiene configurada)',
             }),
             version_argos: vine.string().trim().maxLength(50).nullable().optional(),
             contrato_directorio: vine.string().trim().maxLength(20),
@@ -104,7 +115,11 @@ export const cambiarExposicionValidator = vine.compile(
 /** `POST /directorio/conexiones` (Argos directorio, `directorio.conexiones`). */
 export const conectarServidorValidator = vine.compile(
     vine.object({
-        enlace: vine.string().trim().maxLength(800).meta({ description: '`https://<dueño>/conectar#<codigo>`' }),
+        enlace: vine
+            .string()
+            .trim()
+            .maxLength(800)
+            .meta({ description: '`https://<dueño>/conectar#<codigo>`' }),
         nombre: vine.string().trim().minLength(1).maxLength(80).optional().meta({
             description: 'Nombre con que se muestra (por defecto, el que informa el dueño)',
         }),
@@ -141,6 +156,10 @@ export const alcanceDirectorioValidator = vine.compile(
                 }),
             )
             .maxLength(500),
-        version: vine.number().withoutDecimals().min(0).meta({ description: 'Versión leída (0 si no existía)' }),
+        version: vine
+            .number()
+            .withoutDecimals()
+            .min(0)
+            .meta({ description: 'Versión leída (0 si no existía)' }),
     }),
 )

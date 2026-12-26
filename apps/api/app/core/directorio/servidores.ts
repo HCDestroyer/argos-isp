@@ -68,7 +68,9 @@ function normalizarFila(f: FilaServidor): FilaServidor {
 }
 
 /** Servidores vivos (sin baja), el propio primero y luego en orden de id. */
-export async function servidoresVivos(cliente: QueryClientContract = db.connection()): Promise<FilaServidor[]> {
+export async function servidoresVivos(
+    cliente: QueryClientContract = db.connection(),
+): Promise<FilaServidor[]> {
     const filas = (await cliente
         .from('core.directorio_servidores')
         .whereNull('dado_de_baja_en')
@@ -103,7 +105,11 @@ async function completarPropio(filas: FilaServidor[], cliente: QueryClientContra
         .from('core.empresas')
         .where('activa', true)
         .orderBy('id')
-        .select('id', 'nombre_comercial', 'es_demo')) as Array<{ id: number; nombre_comercial: string; es_demo: boolean }>
+        .select('id', 'nombre_comercial', 'es_demo')) as Array<{
+        id: number
+        nombre_comercial: string
+        es_demo: boolean
+    }>
     return filas.map((f) =>
         f.propio
             ? {

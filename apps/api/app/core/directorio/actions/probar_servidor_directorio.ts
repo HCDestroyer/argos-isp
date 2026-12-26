@@ -4,7 +4,12 @@ import { descifrar } from '#shared/cifrado'
 import { registrarResultado } from '#core/directorio/circuito'
 import { FalloConexion, llamarDueno } from '#core/directorio/cliente_http'
 import { clasificarRespuesta, type EstadoConsulta } from '#core/directorio/consulta'
-import { contratoCompatible, servidorPorId, vistaServidor, type VistaServidor } from '#core/directorio/servidores'
+import {
+    contratoCompatible,
+    servidorPorId,
+    vistaServidor,
+    type VistaServidor,
+} from '#core/directorio/servidores'
 
 export interface SalidaProbar extends EstadoConsulta {
     servidor: VistaServidor
@@ -25,7 +30,12 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
         t.fijarEntidad('directorio_servidor', input.id)
         const antes = await servidorPorId(input.id, t.trx, { bloquear: true })
         if (!antes || antes.dado_de_baja_en) throw new NoEncontrado(`El servidor ${input.id} no existe`)
-        if (antes.propio) throw new ReglaNegocio('El servidor propio no se prueba: se consulta en proceso', 'servidor_propio')
+        if (antes.propio) {
+            throw new ReglaNegocio(
+                'El servidor propio no se prueba: se consulta en proceso',
+                'servidor_propio',
+            )
+        }
 
         let estado: EstadoConsulta
         const cambios: Record<string, unknown> = {}
@@ -41,7 +51,8 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
             estado = { estado: clasificada.estado, motivo: clasificada.motivo }
             const cuerpo = (r.cuerpo ?? {}) as Record<string, unknown>
             if (clasificada.estado === 'ok') {
-                const contrato = typeof cuerpo.contrato_directorio === 'string' ? cuerpo.contrato_directorio : null
+                const contrato =
+                    typeof cuerpo.contrato_directorio === 'string' ? cuerpo.contrato_directorio : null
                 if (contrato) cambios.contrato_directorio = contrato
                 if (typeof cuerpo.version_argos === 'string') cambios.version_argos = cuerpo.version_argos
                 if (!contratoCompatible(contrato)) estado = { estado: 'incompatible', motivo: 'version' }
@@ -54,7 +65,9 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
                 }
             } else if (clasificada.marca?.sin_acceso_motivo) {
                 cambios.sin_acceso_motivo = clasificada.marca.sin_acceso_motivo
-                if (clasificada.marca.uid_rechazado !== undefined) cambios.uid_rechazado = clasificada.marca.uid_rechazado
+                if (clasificada.marca.uid_rechazado !== undefined) {
+                    cambios.uid_rechazado = clasificada.marca.uid_rechazado
+                }
             } else if (clasificada.marca?.contrato_directorio) {
                 cambios.contrato_directorio = clasificada.marca.contrato_directorio
             }

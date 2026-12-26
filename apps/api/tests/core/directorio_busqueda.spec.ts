@@ -15,6 +15,8 @@ import {
     modoLaboratorio,
     operadorIris,
     servidorPropio,
+    columna,
+    maxAccion,
 } from '#tests/core/ayudas_directorio'
 import { clavePausa } from '#core/directorio/circuito'
 import { redis } from '#shared/redis'
@@ -57,7 +59,10 @@ async function dueno(nombre: string, uid?: string): Promise<DuenoSimulado> {
 }
 
 async function conectar(client: ApiClient, d: DuenoSimulado, esperado = 201) {
-    const r = await estado(client.post('/api/v1/directorio/conexiones').bearerToken(admin.token).json({ enlace: d.enlace() }), esperado)
+    const r = await estado(
+        client.post('/api/v1/directorio/conexiones').bearerToken(admin.token).json({ enlace: d.enlace() }),
+        esperado,
+    )
     return r.body() as { id: number; servidor_uid: string }
 }
 
@@ -71,7 +76,11 @@ function buscar(client: ApiClient, actor: string, cuerpo: Record<string, unknown
 }
 
 function leer(client: ApiClient, actor: string, cuerpo: Record<string, unknown>) {
-    return client.post('/api/v1/directorio/clientes/leer').bearerToken(iris).header('X-Iris-Actor', actor).json(cuerpo)
+    return client
+        .post('/api/v1/directorio/clientes/leer')
+        .bearerToken(iris)
+        .header('X-Iris-Actor', actor)
+        .json(cuerpo)
 }
 
 test.group('Directorio · buscar y leer en varios servidores', (group) => {
@@ -90,13 +99,36 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         await soloEmpresaPrincipal()
     })
 
-    test('1 · mismo cliente_id y empresa_id en dos servidores: dos filas, cada una con su uid; leer por el trío no se cruza', async ({ client, assert }) => {
+    test('1 · mismo cliente_id y empresa_id en dos servidores: dos filas, cada una con su uid; leer por el trío no se cruza', async ({
+        client,
+        assert,
+    }) => {
         const norte = await dueno('Norte')
         const sur = await dueno('Sur')
-        norte.filas = [{ empresa: { id: 1, nombre: 'Internet Norte', es_demo: false }, cliente_id: 5, codigo: 'C-5', nombre: 'Juan Pérez' }]
-        sur.filas = [{ empresa: { id: 1, nombre: 'Internet Sur', es_demo: false }, cliente_id: 5, codigo: 'C-5', nombre: 'Juana Pérez' }]
-        norte.fichas.set('1:5', { empresa: norte.empresas[0], cliente: { id: 5, nombre: 'Juan Pérez', codigo: 'C-5' } })
-        sur.fichas.set('1:5', { empresa: sur.empresas[0], cliente: { id: 5, nombre: 'Juana Pérez', codigo: 'C-5' } })
+        norte.filas = [
+            {
+                empresa: { id: 1, nombre: 'Internet Norte', es_demo: false },
+                cliente_id: 5,
+                codigo: 'C-5',
+                nombre: 'Juan Pérez',
+            },
+        ]
+        sur.filas = [
+            {
+                empresa: { id: 1, nombre: 'Internet Sur', es_demo: false },
+                cliente_id: 5,
+                codigo: 'C-5',
+                nombre: 'Juana Pérez',
+            },
+        ]
+        norte.fichas.set('1:5', {
+            empresa: norte.empresas[0],
+            cliente: { id: 5, nombre: 'Juan Pérez', codigo: 'C-5' },
+        })
+        sur.fichas.set('1:5', {
+            empresa: sur.empresas[0],
+            cliente: { id: 5, nombre: 'Juana Pérez', codigo: 'C-5' },
+        })
         const n = await conectar(client, norte)
         const s = await conectar(client, sur)
         const op = await operadorIris()
@@ -107,7 +139,10 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         const r = await estado(buscar(client, op.actor, { q: 'Pérez' }), 200)
         const data = r.body().data as any[]
         assert.lengthOf(data, 2)
-        assert.sameMembers(data.map((f) => f.servidor_uid), [norte.uid, sur.uid])
+        assert.sameMembers(
+            data.map((f) => f.servidor_uid),
+            [norte.uid, sur.uid],
+        )
         assert.isTrue(data.every((f) => f.grupo === null && f.grupo_tipo === null))
         for (const fila of data) assert.deepEqual(Object.keys(fila).sort(), NIVELES_FILA)
         assert.isTrue(r.body().completa)
@@ -115,26 +150,59 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         assert.isTrue(norte.peticiones.every((p) => p.firmaValida))
         assert.deepEqual(norte.peticiones[0]!.cuerpo.actor.via, { sistema: 'iris', actor: op.actor })
 
-        const fichaSur = await estado(leer(client, op.actor, { servidor_uid: sur.uid, empresa_id: 1, cliente_id: 5, nivel: 'basica' }), 200)
+        const fichaSur = await estado(
+            leer(client, op.actor, { servidor_uid: sur.uid, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+            200,
+        )
         assert.equal(fichaSur.body().cliente.nombre, 'Juana Pérez')
         assert.equal(fichaSur.body().servidor_uid, sur.uid)
-        const fichaNorte = await estado(leer(client, op.actor, { servidor_id: n.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }), 200)
+        const fichaNorte = await estado(
+            leer(client, op.actor, { servidor_id: n.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+            200,
+        )
         assert.equal(fichaNorte.body().cliente.nombre, 'Juan Pérez')
         // uno de dos
-        const ambos = await estado(leer(client, op.actor, { servidor_uid: sur.uid, servidor_id: n.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }), 422)
+        const ambos = await estado(
+            leer(client, op.actor, {
+                servidor_uid: sur.uid,
+                servidor_id: n.id,
+                empresa_id: 1,
+                cliente_id: 5,
+                nivel: 'basica',
+            }),
+            422,
+        )
         assert.deepInclude(ambos.body().errors[0], { field: 'servidor_uid', rule: 'uno_de_dos' })
         await estado(leer(client, op.actor, { empresa_id: 1, cliente_id: 5, nivel: 'basica' }), 422)
-        const detallada = await estado(leer(client, op.actor, { servidor_uid: sur.uid, empresa_id: 1, cliente_id: 5, nivel: 'detallada' }), 422)
+        const detallada = await estado(
+            leer(client, op.actor, {
+                servidor_uid: sur.uid,
+                empresa_id: 1,
+                cliente_id: 5,
+                nivel: 'detallada',
+            }),
+            422,
+        )
         assert.equal(detallada.body().errors[0].field, 'nivel')
     })
 
-    test('2, 4 y 5 · caído, versión mayor, credencial revocada y no expuesto: 200 con el estado de cada uno', async ({ client, assert }) => {
+    test('2, 4 y 5 · caído, versión mayor, credencial revocada y no expuesto: 200 con el estado de cada uno', async ({
+        client,
+        assert,
+    }) => {
         const bien = await dueno('Bien')
         const caido = await dueno('Caido')
         const version = await dueno('Version')
         const revocada = await dueno('Revocada')
         const oculto = await dueno('Oculto')
-        bien.filas = [{ empresa: { id: 1, nombre: 'E', es_demo: false }, cliente_id: 1, codigo: 'C-1', nombre: 'Ana Caída' }]
+        bien.filas = [
+            {
+                empresa: { id: 1, nombre: 'E', es_demo: false },
+                cliente_id: 1,
+                codigo: 'C-1',
+                nombre: 'Ana Caída',
+            },
+        ]
         const op = await operadorIris()
         for (const d of [bien, caido, version, revocada, oculto]) {
             const c = await conectar(client, d)
@@ -159,12 +227,18 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         assert.equal(revocada.peticiones.length, antes)
         // caído del todo (sin conexión)
         await caido.detener()
-        const r2 = await estado(buscar(client, op.actor, { q: 'Ana', servidores: [porNombre.get('Caido').id] }), 200)
+        const r2 = await estado(
+            buscar(client, op.actor, { q: 'Ana', servidores: [porNombre.get('Caido').id] }),
+            200,
+        )
         assert.include(r2.body().servidores[0], { estado: 'sin_respuesta', motivo: 'error' })
         assert.isFalse(r2.body().completa)
     })
 
-    test('3 · servidor lento: timeout y la búsqueda responde en 2,5 s; tras 3 seguidos, en pausa y una sola prueba', async ({ client, assert }) => {
+    test('3 · servidor lento: timeout y la búsqueda responde en 2,5 s; tras 3 seguidos, en pausa y una sola prueba', async ({
+        client,
+        assert,
+    }) => {
         const lento = await dueno('Lento')
         lento.modo = 'lento'
         const c = await conectar(client, lento)
@@ -184,12 +258,18 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         await redis().del(clavePausa(c.id))
         lento.modo = 'ok'
         lento.demoraMs = 800
-        const [a, b] = await Promise.all([buscar(client, op.actor, { q: 'Lento' }), buscar(client, op.actor, { q: 'Lento' })])
+        const [a, b] = await Promise.all([
+            buscar(client, op.actor, { q: 'Lento' }),
+            buscar(client, op.actor, { q: 'Lento' }),
+        ])
         assert.equal(lento.peticiones.length, antes + 1)
         assert.sameMembers([a.body().servidores[0].estado, b.body().servidores[0].estado], ['ok', 'en_pausa'])
     }).timeout(30_000)
 
-    test('6 · alcance: servidor y empresa fuera, empresa no expuesta, niveles y token de Iris', async ({ client, assert }) => {
+    test('6 · alcance: servidor y empresa fuera, empresa no expuesta, niveles y token de Iris', async ({
+        client,
+        assert,
+    }) => {
         const otra = await crearEmpresaFila()
         const tercera = await crearEmpresaFila()
         const dentro = await dueno('Dentro')
@@ -200,8 +280,18 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         ]
         dentro.nivel = 'basica'
         dentro.filas = [
-            { empresa: { id: 1, nombre: 'Uno', es_demo: false }, cliente_id: 10, codigo: 'C-10', nombre: 'Alcance Uno' },
-            { empresa: { id: 2, nombre: 'Dos', es_demo: false }, cliente_id: 11, codigo: 'C-11', nombre: 'Alcance Dos' },
+            {
+                empresa: { id: 1, nombre: 'Uno', es_demo: false },
+                cliente_id: 10,
+                codigo: 'C-10',
+                nombre: 'Alcance Uno',
+            },
+            {
+                empresa: { id: 2, nombre: 'Dos', es_demo: false },
+                cliente_id: 11,
+                codigo: 'C-11',
+                nombre: 'Alcance Dos',
+            },
         ]
         dentro.fichas.set('1:10', { empresa: dentro.empresas[0], cliente: { id: 10, nombre: 'Alcance Uno' } })
         const d = await conectar(client, dentro)
@@ -232,44 +322,96 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         assert.isTrue(propias.length > 0 && propias.every((x) => x.empresa.id === otra))
 
         const fueraPedido = await estado(buscar(client, op.actor, { q: 'Alcance', servidores: [f.id] }), 422)
-        assert.deepInclude(fueraPedido.body().errors[0], { field: 'servidores', rule: 'servidor_no_disponible' })
+        assert.deepInclude(fueraPedido.body().errors[0], {
+            field: 'servidores',
+            rule: 'servidor_no_disponible',
+        })
         await estado(buscar(client, op.actor, { q: 'Alcance', servidores: [999999] }), 422)
 
         // nivel: el del dueño (basica) manda sobre el de la persona (servicios)
-        const nivelDueno = await estado(leer(client, op.actor, { servidor_id: d.id, empresa_id: 1, cliente_id: 10, nivel: 'servicios' }), 403)
+        const nivelDueno = await estado(
+            leer(client, op.actor, { servidor_id: d.id, empresa_id: 1, cliente_id: 10, nivel: 'servicios' }),
+            403,
+        )
         assert.equal(nivelDueno.body().type, 'urn:argosisp:problema:nivel_no_permitido')
-        await estado(leer(client, op.actor, { servidor_id: d.id, empresa_id: 1, cliente_id: 10, nivel: 'basica' }), 200)
+        await estado(
+            leer(client, op.actor, { servidor_id: d.id, empresa_id: 1, cliente_id: 10, nivel: 'basica' }),
+            200,
+        )
         // nivel de la persona (resultado) en el propio
-        const nivelPersona = await estado(leer(client, op.actor, { servidor_id: propio, empresa_id: otra, cliente_id: propias[0].cliente_id, nivel: 'basica' }), 403)
+        const nivelPersona = await estado(
+            leer(client, op.actor, {
+                servidor_id: propio,
+                empresa_id: otra,
+                cliente_id: propias[0].cliente_id,
+                nivel: 'basica',
+            }),
+            403,
+        )
         assert.equal(nivelPersona.body().type, 'urn:argosisp:problema:nivel_no_permitido')
         // empresa del propio fuera del token de Iris
-        const fueraToken = await estado(leer(client, op.actor, { servidor_id: propio, empresa_id: tercera, cliente_id: propias[0].cliente_id, nivel: 'basica' }), 403)
+        const fueraToken = await estado(
+            leer(client, op.actor, {
+                servidor_id: propio,
+                empresa_id: tercera,
+                cliente_id: propias[0].cliente_id,
+                nivel: 'basica',
+            }),
+            403,
+        )
         assert.equal(fueraToken.body().type, 'urn:argosisp:problema:fuera_de_alcance')
         // empresa que el dueño dejó de exponer (2) aunque la persona la tenga: el segundo candado
         dentro.empresas = [dentro.empresas[0]!]
         await darAlcance(op.usuario.id, [{ servidor_id: d.id, empresa_id: 2 }])
-        const noExpuesta = await estado(leer(client, op.actor, { servidor_id: d.id, empresa_id: 2, cliente_id: 11, nivel: 'basica' }), 403)
+        const noExpuesta = await estado(
+            leer(client, op.actor, { servidor_id: d.id, empresa_id: 2, cliente_id: 11, nivel: 'basica' }),
+            403,
+        )
         assert.equal(noExpuesta.body().type, 'urn:argosisp:problema:fuera_de_alcance')
         // servidor fuera del alcance (uid desconocido o fuera)
-        const sinAlcance = await estado(leer(client, op.actor, { servidor_uid: fuera.uid, empresa_id: 1, cliente_id: 1, nivel: 'basica' }), 403)
+        const sinAlcance = await estado(
+            leer(client, op.actor, {
+                servidor_uid: fuera.uid,
+                empresa_id: 1,
+                cliente_id: 1,
+                nivel: 'basica',
+            }),
+            403,
+        )
         assert.equal(sinAlcance.body().type, 'urn:argosisp:problema:fuera_de_alcance')
         // el tope de Iris (servicios) y `detallada` no tiene API
-        await estado(leer(client, op.actor, { servidor_id: d.id, empresa_id: 1, cliente_id: 10, nivel: 'detallada' }), 422)
+        await estado(
+            leer(client, op.actor, { servidor_id: d.id, empresa_id: 1, cliente_id: 10, nivel: 'detallada' }),
+            422,
+        )
     })
 
-    test('7, 8, 10 y 11 · CF homónimos sin grupo, zona y servicios para distinguir; nada de documentos, huellas ni montos', async ({ client, assert }) => {
+    test('7, 8, 10 y 11 · CF homónimos sin grupo, zona y servicios para distinguir; nada de documentos, huellas ni montos', async ({
+        client,
+        assert,
+    }) => {
         const propio = await servidorPropio()
         const zona1 = await crearZonaFila()
         const zona2 = await crearZonaFila()
         await db.from('core.zonas').where('id', zona1).update({ municipio: 'Escuintla' })
         const nombre = unico('Homonimo Pérez')
-        const a = await clienteConServicio({ nombre, tipo_documento_fiscal: 'cf', zona_id: zona1, direccion: 'Calle secreta 1' })
-        const b = await clienteConServicio({ nombre, tipo_documento_fiscal: 'cf', zona_id: zona2, referencia: 'Portón' })
+        const a = await clienteConServicio({
+            nombre,
+            tipo_documento_fiscal: 'cf',
+            zona_id: zona1,
+            direccion: 'Calle secreta 1',
+        })
+        const b = await clienteConServicio({
+            nombre,
+            tipo_documento_fiscal: 'cf',
+            zona_id: zona2,
+            referencia: 'Portón',
+        })
         await clienteConServicio({ nombre: 'otro' }).then(async () => {
             await db.table('core.servicios').insert({
                 cliente_id: b,
-                router_id: (await db.from('network.routers').first()).id,
-                plan_id: (await db.from('network.planes').first()).id,
+                router_id: await columna(db.from('network.routers').first(), 'id'),
+                plan_id: await columna(db.from('network.planes').first(), 'id'),
                 user_ppp: unico('ppp'),
                 pass_ppp: 'x',
                 empresa_id: 1,
@@ -296,7 +438,18 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         ])
         const r = await estado(buscar(client, op.actor, { q: nombre.toUpperCase() }), 200)
         const crudo = JSON.stringify(r.body())
-        for (const prohibido of ['huellas', '"h"', '"v"', 'nit_cui', 'saldo', '150.00', 'no debe pasar', 'Calle secreta', 'Portón', 'coordenadas']) {
+        for (const prohibido of [
+            'huellas',
+            '"h"',
+            '"v"',
+            'nit_cui',
+            'saldo',
+            '150.00',
+            'no debe pasar',
+            'Calle secreta',
+            'Portón',
+            'coordenadas',
+        ]) {
             assert.notInclude(crudo, prohibido)
         }
         const propias = (r.body().data as any[]).filter((x) => x.servidor_id === propio)
@@ -307,27 +460,47 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         assert.include(fb, { municipio: null, servicios_total_cliente: 2, grupo: null })
         for (const fila of r.body().data) assert.deepEqual(Object.keys(fila).sort(), NIVELES_FILA)
         // servicios: sin router, precios ni IPs
-        const ficha = await estado(leer(client, op.actor, { servidor_id: propio, empresa_id: 1, cliente_id: b, nivel: 'servicios' }), 200)
+        const ficha = await estado(
+            leer(client, op.actor, { servidor_id: propio, empresa_id: 1, cliente_id: b, nivel: 'servicios' }),
+            200,
+        )
         const texto = JSON.stringify(ficha.body())
-        for (const prohibido of ['router', 'precio', 'user_ppp', 'pass_ppp', 'ipv4', 'nit_cui', 'saldo']) assert.notInclude(texto, prohibido)
+        for (const prohibido of ['router', 'precio', 'user_ppp', 'pass_ppp', 'ipv4', 'nit_cui', 'saldo']) {
+            assert.notInclude(texto, prohibido)
+        }
         assert.lengthOf(ficha.body().servicios, 2)
-        assert.deepEqual(Object.keys(ficha.body().servicios[0]).sort(), ['codigo', 'desde', 'direccion', 'estado', 'id', 'plan', 'tipo_servicio'])
+        assert.deepEqual(Object.keys(ficha.body().servicios[0]).sort(), [
+            'codigo',
+            'desde',
+            'direccion',
+            'estado',
+            'id',
+            'plan',
+            'tipo_servicio',
+        ])
         assert.equal(ficha.body().cliente.referencia, 'Portón')
         // auditoría sin el texto buscado
-        const filas = await db.from('audit.acciones').whereIn('accion', ['directorio.buscar', 'directorio.leer_cliente']).orderBy('id', 'desc').limit(5)
+        const filas = await db
+            .from('audit.acciones')
+            .whereIn('accion', ['directorio.buscar', 'directorio.leer_cliente'])
+            .orderBy('id', 'desc')
+            .limit(5)
         assert.notInclude(JSON.stringify(filas), nombre)
         assert.notInclude(JSON.stringify(filas).toLowerCase(), nombre.toLowerCase())
     })
 
-    test('14 · el mismo cliente en dos empresas del mismo servidor: misma_ficha y filas juntas', async ({ client, assert }) => {
+    test('14 · el mismo cliente en dos empresas del mismo servidor: misma_ficha y filas juntas', async ({
+        client,
+        assert,
+    }) => {
         const otra = await crearEmpresaFila()
         const propio = await servidorPropio()
         const nombre = unico('Ficha Doble')
         const id = await clienteConServicio({ nombre }, 1)
         await db.table('core.servicios').insert({
             cliente_id: id,
-            router_id: (await db.from('network.routers').first()).id,
-            plan_id: (await db.from('network.planes').first()).id,
+            router_id: await columna(db.from('network.routers').first(), 'id'),
+            plan_id: await columna(db.from('network.planes').first(), 'id'),
             user_ppp: unico('ppp'),
             pass_ppp: 'x',
             empresa_id: otra,
@@ -347,19 +520,31 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         assert.equal(dobles[0].grupo, dobles[1].grupo)
         assert.equal(dobles[0].grupo_tipo, 'misma_ficha')
         assert.equal(Math.abs(data.indexOf(dobles[0]) - data.indexOf(dobles[1])), 1)
-        assert.sameMembers(dobles.map((x) => x.estado_general), ['activo', 'suspendido'])
+        assert.sameMembers(
+            dobles.map((x) => x.estado_general),
+            ['activo', 'suspendido'],
+        )
         assert.isTrue(dobles.every((x) => x.servicios_total_cliente === 2))
         assert.isNull(data.find((x) => x.cliente_id === solo).grupo)
     })
 
-    test('15 · auditoría con este Argos como dueño por la interfaz local: una fila en el directorio y una en el dueño', async ({ client, assert }) => {
+    test('15 · auditoría con este Argos como dueño por la interfaz local: una fila en el directorio y una en el dueño', async ({
+        client,
+        assert,
+    }) => {
         // este Argos se expone y se conecta a sí mismo como otro servidor
         const codigo = await estado(
-            client.post('/api/v1/directorio/exposicion/codigos').bearerToken(admin.token).json({ empresas: [1], nivel_maximo: 'servicios' }),
+            client
+                .post('/api/v1/directorio/exposicion/codigos')
+                .bearerToken(admin.token)
+                .json({ empresas: [1], nivel_maximo: 'servicios' }),
             201,
         )
         const enlace = String(codigo.body().enlace).replace(/^https?:\/\/[^/]+/, BASE_API)
-        const conectada = await client.post('/api/v1/directorio/conexiones').bearerToken(admin.token).json({ enlace, nombre: 'Local' })
+        const conectada = await client
+            .post('/api/v1/directorio/conexiones')
+            .bearerToken(admin.token)
+            .json({ enlace, nombre: 'Local' })
         assert.equal(conectada.status(), 201, JSON.stringify(conectada.body()))
         const conexion = conectada
         assert.equal(conexion.body().servidor_uid, await uidInstalacion())
@@ -367,15 +552,15 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         const cliente = await clienteConServicio({ nombre })
         const op = await operadorIris()
         await darAlcance(op.usuario.id, [{ servidor_id: conexion.body().id, empresa_id: 1 }])
-        const antes = Number((await db.from('audit.acciones').max('id as m').first()).m)
+        const antes = await maxAccion()
         const r = await estado(buscar(client, op.actor, { q: nombre }), 200)
         assert.equal(r.body().data[0].cliente_id, cliente)
         assert.isTrue(r.body().completa)
         const filas = await db.from('audit.acciones').where('id', '>', antes).orderBy('id')
         const directorio = filas.filter((f) => f.accion === 'directorio.buscar')
-        const dueno = filas.filter((f) => f.accion === 'directorio.responder_busqueda')
+        const delDueno = filas.filter((f) => f.accion === 'directorio.responder_busqueda')
         assert.lengthOf(directorio, 1)
-        assert.lengthOf(dueno, 1)
+        assert.lengthOf(delDueno, 1)
         assert.equal(Number(directorio[0].actor_id), op.usuario.id)
         assert.equal(directorio[0].iris_actor, op.actor)
         assert.equal(directorio[0].iris_conversacion, 'wa:conv-dir')
@@ -385,19 +570,42 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
             limite: 20,
             servidores: [{ id: conexion.body().id, estado: 'ok', motivo: null, resultados: 1 }],
         })
-        assert.deepEqual(dueno[0].entrada.actor.via, { sistema: 'iris', actor: op.actor })
+        assert.deepEqual(delDueno[0].entrada.actor.via, { sistema: 'iris', actor: op.actor })
         assert.notInclude(JSON.stringify(filas), nombre)
         // leer por el dueño local
-        await estado(leer(client, op.actor, { servidor_id: conexion.body().id, empresa_id: 1, cliente_id: cliente, nivel: 'servicios' }), 200)
-        const lectura = await db.from('audit.acciones').where('accion', 'directorio.leer_cliente').orderBy('id', 'desc').first()
-        assert.include(lectura.entrada, { empresa_id: 1, cliente_id: cliente, nivel: 'servicios', estado: 'ok' })
+        await estado(
+            leer(client, op.actor, {
+                servidor_id: conexion.body().id,
+                empresa_id: 1,
+                cliente_id: cliente,
+                nivel: 'servicios',
+            }),
+            200,
+        )
+        const lectura = await db
+            .from('audit.acciones')
+            .where('accion', 'directorio.leer_cliente')
+            .orderBy('id', 'desc')
+            .first()
+        assert.include(lectura.entrada, {
+            empresa_id: 1,
+            cliente_id: cliente,
+            nivel: 'servicios',
+            estado: 'ok',
+        })
         // GET /directorio/servidores no deja fila
-        const antesServ = Number((await db.from('audit.acciones').max('id as m').first()).m)
-        await estado(client.get('/api/v1/directorio/servidores').bearerToken(iris).header('X-Iris-Actor', op.actor), 200)
-        assert.equal(Number((await db.from('audit.acciones').max('id as m').first()).m), antesServ)
+        const antesServ = await maxAccion()
+        await estado(
+            client.get('/api/v1/directorio/servidores').bearerToken(iris).header('X-Iris-Actor', op.actor),
+            200,
+        )
+        assert.equal(await maxAccion(), antesServ)
     })
 
-    test('16 · servidor_uid estable: baja y reconexión cambian el servidor_id, no el uid; uid cambiado y uid duplicado', async ({ client, assert }) => {
+    test('16 · servidor_uid estable: baja y reconexión cambian el servidor_id, no el uid; uid cambiado y uid duplicado', async ({
+        client,
+        assert,
+    }) => {
         const norte = await dueno('Norte')
         const sur = await dueno('Sur')
         sur.fichas.set('1:5', { empresa: sur.empresas[0], cliente: { id: 5, nombre: 'De Sur' } })
@@ -415,18 +623,37 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
             { servidor_id: s2.id, empresa_id: 1 },
             { servidor_id: n2.id, empresa_id: 1 },
         ])
-        const porUid = await estado(leer(client, op.actor, { servidor_uid: sur.uid, empresa_id: 1, cliente_id: 5, nivel: 'basica' }), 200)
+        const porUid = await estado(
+            leer(client, op.actor, { servidor_uid: sur.uid, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+            200,
+        )
         assert.equal(porUid.body().cliente.nombre, 'De Sur')
-        const viejo = await estado(leer(client, op.actor, { servidor_id: s1.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }), 403)
+        const viejo = await estado(
+            leer(client, op.actor, { servidor_id: s1.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+            403,
+        )
         assert.equal(viejo.body().type, 'urn:argosisp:problema:fuera_de_alcance')
         // canje con un uid que ya tiene conexión viva
         const gemelo = await dueno('Gemelo', sur.uid)
-        const dup = await estado(client.post('/api/v1/directorio/conexiones').bearerToken(admin.token).json({ enlace: gemelo.enlace() }), 409)
+        const dup = await estado(
+            client
+                .post('/api/v1/directorio/conexiones')
+                .bearerToken(admin.token)
+                .json({ enlace: gemelo.enlace() }),
+            409,
+        )
         assert.equal(dup.body().type, 'urn:argosisp:problema:servidor_uid_duplicado')
         assert.isTrue(gemelo.peticiones.some((p) => p.ruta === '/conexion/revocar'))
         // el dueño empieza a responder con otro uid: sin acceso, sin datos, y leer responde 503
         sur.modo = 'uid_cambiado'
-        sur.filas = [{ empresa: { id: 1, nombre: 'S', es_demo: false }, cliente_id: 5, codigo: 'C-5', nombre: 'De Sur' }]
+        sur.filas = [
+            {
+                empresa: { id: 1, nombre: 'S', es_demo: false },
+                cliente_id: 5,
+                codigo: 'C-5',
+                nombre: 'De Sur',
+            },
+        ]
         const r = await estado(buscar(client, op.actor, { q: 'De Sur' }), 200)
         const servidor = (r.body().servidores as any[]).find((x) => x.id === s2.id)
         assert.include(servidor, { estado: 'sin_acceso', motivo: 'uid_cambiado', resultados: null })
@@ -434,11 +661,22 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
         const fila = await db.from('core.directorio_servidores').where('id', s2.id).firstOrFail()
         assert.equal(fila.sin_acceso_motivo, 'uid_cambiado')
         assert.isNotNull(fila.uid_rechazado)
-        const l = await estado(leer(client, op.actor, { servidor_uid: sur.uid, empresa_id: 1, cliente_id: 5, nivel: 'basica' }), 503)
-        assert.deepEqual(l.body().extensions.servidor, { id: s2.id, servidor_uid: sur.uid, estado: 'sin_acceso', motivo: 'uid_cambiado' })
+        const l = await estado(
+            leer(client, op.actor, { servidor_uid: sur.uid, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+            503,
+        )
+        assert.deepEqual(l.body().extensions.servidor, {
+            id: s2.id,
+            servidor_uid: sur.uid,
+            estado: 'sin_acceso',
+            motivo: 'uid_cambiado',
+        })
         assert.notProperty(l.body(), 'cliente')
         // probar no limpia un uid cambiado
-        const prueba = await estado(client.post(`/api/v1/directorio/conexiones/${s2.id}/probar`).bearerToken(admin.token), 200)
+        const prueba = await estado(
+            client.post(`/api/v1/directorio/conexiones/${s2.id}/probar`).bearerToken(admin.token),
+            200,
+        )
         assert.include(prueba.body(), { estado: 'sin_acceso', motivo: 'uid_cambiado' })
     })
 })

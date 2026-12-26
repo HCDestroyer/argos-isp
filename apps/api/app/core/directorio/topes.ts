@@ -38,6 +38,10 @@ export function claveCredencial(credencialId: number): string {
     return claveLimite('directorio', 'credencial', credencialId)
 }
 
-export function claveActorDeclarado(tipo: 'busquedas' | 'lecturas', credencialId: number, actor: string): string {
+export function claveActorDeclarado(
+    tipo: 'busquedas' | 'lecturas',
+    credencialId: number,
+    actor: string,
+): string {
     return claveLimite('directorio', 'dueno', tipo, credencialId, actor)
 }

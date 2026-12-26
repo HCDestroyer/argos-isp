@@ -6,10 +6,20 @@ import { FORMATO_UUID } from '#shared/uuid_v7'
 import { urlPublicaApi } from '#integraciones/horus/panel'
 import { versionInstalada } from '#monitoreo/version'
 import { CONTRATO_DIRECTORIO, leerAjustesDirectorio } from '#core/directorio/ajustes'
-import { FalloConexion, cabecerasDirectorio, normalizarUrlServidor, peticionHttp } from '#core/directorio/cliente_http'
+import {
+    FalloConexion,
+    cabecerasDirectorio,
+    normalizarUrlServidor,
+    peticionHttp,
+} from '#core/directorio/cliente_http'
 import { olvidarServidor } from '#core/directorio/circuito'
 import { ContratoIncompatible, esNivel } from '#core/directorio/errores'
-import { contratoCompatible, servidorPorId, vistaServidor, type VistaServidor } from '#core/directorio/servidores'
+import {
+    contratoCompatible,
+    servidorPorId,
+    vistaServidor,
+    type VistaServidor,
+} from '#core/directorio/servidores'
 
 export interface EntradaConectarServidor {
     /** `https://<dueño>/conectar#<codigo>` */
@@ -57,19 +67,23 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
 
     protected override ajustarEntradaAuditada(entrada: unknown): unknown {
         const e = entrada as EntradaConectarServidor
-        return { enlace: typeof e.enlace === 'string' ? e.enlace.replace(/#.*$/, '#***') : null, nombre: e.nombre ?? null }
+        return {
+            enlace: typeof e.enlace === 'string' ? e.enlace.replace(/#.*$/, '#***') : null,
+            nombre: e.nombre ?? null,
+        }
     }
 
     protected async handle(input: EntradaConectarServidor, t: Transaccion): Promise<VistaServidor> {
         t.fijarEmpresa(null)
         const { base, codigo } = leerEnlace(input.enlace)
         const ajustes = await leerAjustesDirectorio(t.trx)
+        const version = await versionInstalada()
         const cuerpo = JSON.stringify({
             codigo,
             directorio: {
                 nombre: ajustes.nombre_servidor,
                 url_base: urlPublicaApi(),
-                version_argos: (await versionInstalada()).version,
+                version_argos: version.version,
                 contrato_directorio: CONTRATO_DIRECTORIO,
             },
         })
@@ -78,7 +92,7 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
             respuesta = await peticionHttp({
                 url: `${base}/api/v1/directorio/conexion/canjear`,
                 metodo: 'POST',
-                cabeceras: { 'content-type': 'application/json', 'accept': 'application/json' },
+                cabeceras: { 'content-type': 'application/json', accept: 'application/json' },
                 cuerpo,
                 conectarMs: CONECTAR_CANJE_MS,
                 totalMs: TOTAL_CANJE_MS,
@@ -94,7 +108,12 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
         if (respuesta.status !== 201) {
             const tipo = (respuesta.cuerpo as { type?: unknown } | null)?.type
             const codigoDueno = typeof tipo === 'string' ? tipo.replace(/^urn:argosisp:problema:/, '') : null
-            const conocido = ['codigo_no_valido', 'directorio_no_expuesto', 'contrato_incompatible', 'uid_por_confirmar']
+            const conocido = [
+                'codigo_no_valido',
+                'directorio_no_expuesto',
+                'contrato_incompatible',
+                'uid_por_confirmar',
+            ]
             throw new ReglaNegocio(
                 `El servidor dueño rechazó el canje (${respuesta.status})`,
                 codigoDueno && conocido.includes(codigoDueno) ? codigoDueno : 'canje_fallido',
@@ -111,9 +130,13 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
             !esNivel(r.nivel_maximo) ||
             !Array.isArray(r.empresas)
         ) {
-            throw new ReglaNegocio('La respuesta del canje no tiene la forma del contrato del directorio', 'canje_fallido')
+            throw new ReglaNegocio(
+                'La respuesta del canje no tiene la forma del contrato del directorio',
+                'canje_fallido',
+            )
         }
-        const contrato = typeof r.servidor.contrato_directorio === 'string' ? r.servidor.contrato_directorio : null
+        const contrato =
+            typeof r.servidor.contrato_directorio === 'string' ? r.servidor.contrato_directorio : null
         if (!contratoCompatible(contrato) || !contrato) {
             await this.devolverCredencial(base, r.credencial, r.secreto_firma)
             throw new ContratoIncompatible(contrato)
@@ -135,7 +158,11 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
             .map((e) => e as Record<string, unknown>)
             .filter((e) => Number.isSafeInteger(e.id) && Number(e.id) > 0)
             .map((e) => ({ id: Number(e.id), nombre: String(e.nombre ?? ''), es_demo: e.es_demo === true }))
-        const nombre = (input.nombre ?? (typeof r.servidor.nombre === 'string' ? r.servidor.nombre : '') ?? '').slice(0, 80)
+        const nombre = (
+            input.nombre ??
+            (typeof r.servidor.nombre === 'string' ? r.servidor.nombre : '') ??
+            ''
+        ).slice(0, 80)
         const [fila] = (await t.trx
             .table('core.directorio_servidores')
             .insert({

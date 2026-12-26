@@ -19,8 +19,15 @@ export default class DarBajaServidorDirectorio extends DomainAction<{ id: number
         t.fijarEmpresa(null)
         t.fijarEntidad('directorio_servidor', input.id)
         const antes = await servidorPorId(input.id, t.trx, { bloquear: true })
-        if (!antes || antes.dado_de_baja_en) throw new NoEncontrado(`El servidor ${input.id} no existe o ya se dio de baja`)
-        if (antes.propio) throw new ReglaNegocio('El servidor propio no se da de baja: se excluye en el alcance', 'servidor_propio')
+        if (!antes || antes.dado_de_baja_en) {
+            throw new NoEncontrado(`El servidor ${input.id} no existe o ya se dio de baja`)
+        }
+        if (antes.propio) {
+            throw new ReglaNegocio(
+                'El servidor propio no se da de baja: se excluye en el alcance',
+                'servidor_propio',
+            )
+        }
         await t.trx
             .from('core.directorio_servidores')
             .where('id', input.id)
@@ -50,7 +57,11 @@ export default class DarBajaServidorDirectorio extends DomainAction<{ id: number
             { dado_de_baja_en: null },
             { dado_de_baja_en: despues.dado_de_baja_en },
         )
-        await t.emit('directorio.conexion_cambiada', { servidor_id: input.id, accion: 'baja', campos: ['dado_de_baja_en'] })
+        await t.emit('directorio.conexion_cambiada', {
+            servidor_id: input.id,
+            accion: 'baja',
+            campos: ['dado_de_baja_en'],
+        })
         t.alConfirmar(() => olvidarServidor(input.id))
         return vistaServidor(despues)
     }

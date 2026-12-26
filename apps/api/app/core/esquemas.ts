@@ -249,24 +249,28 @@ export const TokenApiCreado = definirEsquema(
 
 export const Zona = definirEsquema(
     'Zona',
-    objeto({
-        id,
-        nombre: texto,
-        empresa_sugerida_id: {
-            ...nulable(id),
-            description: 'Empresa por defecto de los servicios nuevos de clientes de esta zona',
+    objeto(
+        {
+            id,
+            nombre: texto,
+            empresa_sugerida_id: {
+                ...nulable(id),
+                description: 'Empresa por defecto de los servicios nuevos de clientes de esta zona',
+            },
+            municipio: {
+                ...nulable(texto),
+                description:
+                    'Municipio de la zona (opcional). El directorio de clientes lo da como lugar del cliente (contrato Iris 0.20.0 §16.4)',
+            },
+            activo: {
+                ...booleano,
+                description:
+                    'false: desactivada (no se ofrece en el panel; sus clientes y routers no cambian)',
+            },
+            ...auditable,
         },
-        municipio: {
-            ...nulable(texto),
-            description:
-                'Municipio de la zona (opcional). El directorio de clientes lo da como lugar del cliente (contrato Iris 0.20.0 §16.4)',
-        },
-        activo: {
-            ...booleano,
-            description: 'false: desactivada (no se ofrece en el panel; sus clientes y routers no cambian)',
-        },
-        ...auditable,
-    }),
+        ['municipio'],
+    ),
 )
 
 /** Campo del catálogo de campos personalizados del cliente (`GET /campos-personalizados`). */

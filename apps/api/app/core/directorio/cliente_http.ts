@@ -31,7 +31,9 @@ export function permiteHttpDirectorio(): boolean {
  * Normaliza la URL base de un servidor Argos: `https://host[:puerto][/ruta]` sin consulta, fragmento,
  * credenciales, `/api/v1` ni `/` final.
  */
-export function normalizarUrlServidor(valor: string): { url: string; error: null } | { url: null; error: string } {
+export function normalizarUrlServidor(
+    valor: string,
+): { url: string; error: null } | { url: null; error: string } {
     let url: URL
     try {
         url = new URL(valor)
@@ -39,7 +41,10 @@ export function normalizarUrlServidor(valor: string): { url: string; error: null
         return { url: null, error: 'No es una URL válida' }
     }
     if (url.protocol === 'http:' && !permiteHttpDirectorio()) {
-        return { url: null, error: 'Solo https:// (http:// solo en laboratorio con DIRECTORIO_PERMITIR_HTTP)' }
+        return {
+            url: null,
+            error: 'Solo https:// (http:// solo en laboratorio con DIRECTORIO_PERMITIR_HTTP)',
+        }
     }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return { url: null, error: 'Solo https://' }
     if (url.username || url.password) return { url: null, error: 'La URL no lleva usuario ni contraseña' }
@@ -57,7 +62,9 @@ export interface RespuestaDueno {
 
 export class FalloConexion extends Error {
     constructor(readonly tipo: 'timeout' | 'error') {
-        super(tipo === 'timeout' ? 'El servidor no respondió a tiempo' : 'No se pudo conectar con el servidor')
+        super(
+            tipo === 'timeout' ? 'El servidor no respondió a tiempo' : 'No se pudo conectar con el servidor',
+        )
     }
 }
 
@@ -144,9 +151,9 @@ export function cabecerasDirectorio(
 ): Record<string, string> {
     const timestamp = Math.floor(ahora.getTime() / 1000)
     return {
-        'authorization': `Bearer ${credencial}`,
+        authorization: `Bearer ${credencial}`,
         'content-type': 'application/json',
-        'accept': 'application/json',
+        accept: 'application/json',
         'x-directorio-contrato': CONTRATO_DIRECTORIO,
         'x-directorio-id': id,
         'x-directorio-timestamp': String(timestamp),

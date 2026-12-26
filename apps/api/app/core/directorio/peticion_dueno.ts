@@ -107,9 +107,14 @@ export async function exigirPeticionDirectorio(
     cliente: QueryClientContract,
     opciones: { exigirExpuesto: boolean },
 ): Promise<CredencialDirectorio> {
-    if ((await estadoUidInstalacion(cliente)).estado === 'por_confirmar') throw new UidPorConfirmar()
-    if (opciones.exigirExpuesto && !(await leerAjustesDirectorio(cliente)).expone) {
-        throw new RechazoDirectorio('directorio_no_expuesto', 'Este servidor no expone su directorio de clientes')
+    const uid = await estadoUidInstalacion(cliente)
+    if (uid.estado === 'por_confirmar') throw new UidPorConfirmar()
+    const ajustes = opciones.exigirExpuesto ? await leerAjustesDirectorio(cliente) : null
+    if (ajustes && !ajustes.expone) {
+        throw new RechazoDirectorio(
+            'directorio_no_expuesto',
+            'Este servidor no expone su directorio de clientes',
+        )
     }
     const credencial = await credencialPorToken(peticion.tokenApiId, cliente)
     if (!credencial) throw new NoAutenticado('La credencial del directorio fue revocada')

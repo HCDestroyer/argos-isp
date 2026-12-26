@@ -18,9 +18,15 @@ export default class CambiarExposicionDirectorio extends DomainAction<
         t.fijarEmpresa(null)
         t.fijarEntidad('directorio_ajustes', 1)
         const antes = await leerAjustesDirectorio(t.trx)
-        await actualizarConVersion(t.trx, 'core.directorio_ajustes', 1, input.version, { expone: input.expone })
+        await actualizarConVersion(t.trx, 'core.directorio_ajustes', 1, input.version, {
+            expone: input.expone,
+        })
         const despues = await leerAjustesDirectorio(t.trx)
-        await t.registrarCambios({ tipo: 'directorio_ajustes', id: 1 }, { expone: antes.expone }, { expone: despues.expone })
+        await t.registrarCambios(
+            { tipo: 'directorio_ajustes', id: 1 },
+            { expone: antes.expone },
+            { expone: despues.expone },
+        )
         return despues
     }
 }

@@ -767,6 +767,17 @@ export function esPermiso(nombre: string): nombre is Permiso {
  */
 export const SOLO_ASIGNADOS: readonly Permiso[] = ['directorio.buscar', 'directorio.responder']
 
+/**
+ * Quién puede dar un permiso de `SOLO_ASIGNADOS` sin tenerlo (cobertura de roles y tokens,
+ * `#core/cobertura_permisos`): el que administra el alcance asigna `directorio.buscar` y el que expone el
+ * directorio emite (y revoca) las credenciales con `directorio.responder`. Así `admin` asigna, genera y
+ * revoca el token de Iris (que lleva `directorio.buscar`) sin poder buscar él mismo.
+ */
+export const ADMINISTRADOR_DE_ASIGNADO: Partial<Record<Permiso, Permiso>> = {
+    'directorio.buscar': 'directorio.alcance',
+    'directorio.responder': 'directorio.exponer',
+}
+
 /** `.ver` que no van al rol `lectura`: solo `admin` (decisión del PM, respaldos §10.2). */
 const VER_SOLO_ADMIN: readonly Permiso[] = ['respaldos.ver']
 

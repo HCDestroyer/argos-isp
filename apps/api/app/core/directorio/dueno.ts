@@ -121,9 +121,8 @@ export async function buscarComoDueno(
     }
     const coincidenciaValores = telefono ? [] : [q]
 
-    const filas = (
-        await cliente.rawQuery(
-            `WITH cand AS (
+    const resultado = await cliente.rawQuery(
+        `WITH cand AS (
                 SELECT c.id, c.codigo, c.nombre, c.tipo, c.zona_id, c.telefono, c.movil,
                        ${coincidencia} AS coincidencia
                   FROM core.clientes c
@@ -153,9 +152,9 @@ export async function buscarComoDueno(
              ORDER BY CASE WHEN cand.coincidencia = 'nombre' THEN 1 ELSE 0 END,
                       lower(cand.nombre), cand.id, pres.empresa_id
              LIMIT ?`,
-            [...coincidenciaValores, ...valores, ids, ids, ids, entrada.limite + 1] as Array<string | number>,
-        )
-    ).rows as Array<{
+        [...coincidenciaValores, ...valores, ids, ids, ids, entrada.limite + 1] as Array<string | number>,
+    )
+    const filas = resultado.rows as Array<{
         id: number
         codigo: string
         nombre: string
@@ -172,24 +171,29 @@ export async function buscarComoDueno(
         estados: string[] | null
     }>
     const porId = new Map(empresas.map((e) => [e.id, e]))
-    const data = filas.slice(0, entrada.limite).map(
-        (f): FilaDueno => ({
-            empresa: porId.get(Number(f.empresa_id))!,
-            cliente_id: Number(f.id),
-            codigo: f.codigo,
-            nombre: f.nombre,
-            tipo: f.tipo,
-            estado_general: estadoGeneral(f.estados),
-            servicios_total: Number(f.servicios_total),
-            servicios_total_cliente: Number(f.servicios_total_cliente),
-            zona: f.zona_id !== null && f.zona_nombre !== null ? { id: Number(f.zona_id), nombre: f.zona_nombre } : null,
-            municipio: f.zona_id !== null ? (f.municipio ?? null) : null,
-            telefono_final: telefonoFinal(f.movil, f.telefono),
-            coincidencia: f.coincidencia,
-            huellas: null,
-        }),
-    )
-    const tipoReal: TipoBusqueda = telefono ? 'telefono' : data.some((d) => d.coincidencia === 'codigo') ? 'codigo' : 'nombre'
+    const data = filas.slice(0, entrada.limite).map((f): FilaDueno => ({
+        empresa: porId.get(Number(f.empresa_id))!,
+        cliente_id: Number(f.id),
+        codigo: f.codigo,
+        nombre: f.nombre,
+        tipo: f.tipo,
+        estado_general: estadoGeneral(f.estados),
+        servicios_total: Number(f.servicios_total),
+        servicios_total_cliente: Number(f.servicios_total_cliente),
+        zona:
+            f.zona_id !== null && f.zona_nombre !== null
+                ? { id: Number(f.zona_id), nombre: f.zona_nombre }
+                : null,
+        municipio: f.zona_id !== null ? (f.municipio ?? null) : null,
+        telefono_final: telefonoFinal(f.movil, f.telefono),
+        coincidencia: f.coincidencia,
+        huellas: null,
+    }))
+    const tipoReal: TipoBusqueda = telefono
+        ? 'telefono'
+        : data.some((d) => d.coincidencia === 'codigo')
+          ? 'codigo'
+          : 'nombre'
     return { data, truncado: filas.length > entrada.limite, tipo: tipoReal }
 }
 
@@ -287,7 +291,9 @@ export async function leerComoDueno(
             's.direccion',
             'p.id as plan_id',
             'p.nombre as plan_nombre',
-            db.raw(`to_char((coalesce(s.instalado_en, s.created_at) AT TIME ZONE 'America/Guatemala')::date, 'YYYY-MM-DD') AS desde`),
+            db.raw(
+                `to_char((coalesce(s.instalado_en, s.created_at) AT TIME ZONE 'America/Guatemala')::date, 'YYYY-MM-DD') AS desde`,
+            ),
         )) as Array<{
         id: number
         codigo: string

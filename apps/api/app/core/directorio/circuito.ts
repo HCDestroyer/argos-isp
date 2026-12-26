@@ -31,7 +31,10 @@ export type Paso = 'consultar' | 'en_pausa'
 /** ¿Se consulta este servidor ahora o está en pausa? */
 export async function pasoCircuito(servidorId: number): Promise<Paso> {
     const r = redis()
-    const [pausa, fallos] = await Promise.all([r.exists(clavePausa(servidorId)), r.get(clave(servidorId, 'fallos'))])
+    const [pausa, fallos] = await Promise.all([
+        r.exists(clavePausa(servidorId)),
+        r.get(clave(servidorId, 'fallos')),
+    ])
     if (pausa) return 'en_pausa'
     if (Number(fallos ?? 0) < FALLOS_PARA_ABRIR) return 'consultar'
     // medio abierto: una sola petición de prueba entre todas las copias

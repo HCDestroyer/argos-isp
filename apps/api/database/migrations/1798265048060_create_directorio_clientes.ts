@@ -157,7 +157,9 @@ export default class extends BaseSchema {
             $do$;
         `)
         this.defer(async (db) => {
-            await db.rawQuery(`INSERT INTO core.instalacion (id, servidor_uid) VALUES (1, ?::uuid)`, [uuidV7()])
+            await db.rawQuery(`INSERT INTO core.instalacion (id, servidor_uid) VALUES (1, ?::uuid)`, [
+                uuidV7(),
+            ])
         })
     }
 

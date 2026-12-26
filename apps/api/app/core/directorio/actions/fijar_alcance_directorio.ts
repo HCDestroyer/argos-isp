@@ -7,7 +7,11 @@ export interface EntradaFijarAlcance {
     sujeto_tipo: 'rol' | 'usuario'
     sujeto_id: number
     excluir_propio: boolean | null
-    pares: Array<{ servidor_id: number; empresa_id: number; nivel: 'resultado' | 'basica' | 'servicios' | 'ninguno' }>
+    pares: Array<{
+        servidor_id: number
+        empresa_id: number
+        nivel: 'resultado' | 'basica' | 'servicios' | 'ninguno'
+    }>
     version: number
 }
 
@@ -26,7 +30,11 @@ export default class FijarAlcanceDirectorio extends DomainAction<EntradaFijarAlc
         t.fijarEmpresa(null)
         const tabla = input.sujeto_tipo === 'rol' ? 'core.roles' : 'core.usuarios'
         const existe = await t.trx.from(tabla).where('id', input.sujeto_id).select('id').first()
-        if (!existe) throw new NoEncontrado(`${input.sujeto_tipo === 'rol' ? 'El rol' : 'El usuario'} ${input.sujeto_id} no existe`)
+        if (!existe) {
+            throw new NoEncontrado(
+                `${input.sujeto_tipo === 'rol' ? 'El rol' : 'El usuario'} ${input.sujeto_id} no existe`,
+            )
+        }
         t.fijarEntidad(input.sujeto_tipo, input.sujeto_id)
         await t.trx.rawQuery(`SELECT pg_advisory_xact_lock(hashtext(?))`, [
             `directorio:alcance:${input.sujeto_tipo}:${input.sujeto_id}`,
@@ -36,20 +44,36 @@ export default class FijarAlcanceDirectorio extends DomainAction<EntradaFijarAlc
             throw new ConflictoVersion('core.directorio_alcance_opciones', input.sujeto_id)
         }
 
-        const vivos = new Map((await servidoresVivos(t.trx)).map((s) => [s.id, s]))
+        const lista = await servidoresVivos(t.trx)
+        const vivos = new Map(lista.map((s) => [s.id, s]))
         const errores: ErrorCampo[] = []
         const vistos = new Set<string>()
         input.pares.forEach((par, i) => {
             const servidor = vivos.get(par.servidor_id)
             const k = `${par.servidor_id}:${par.empresa_id}`
-            if (!servidor) errores.push({ field: `pares.${i}.servidor_id`, rule: 'servidor_no_disponible', message: 'El servidor no existe o está dado de baja' })
-            else if (!servidor.empresas.some((e) => e.id === par.empresa_id)) {
-                errores.push({ field: `pares.${i}.empresa_id`, rule: 'empresa_no_expuesta', message: 'Ese servidor no expone esa empresa' })
+            if (!servidor) {
+                errores.push({
+                    field: `pares.${i}.servidor_id`,
+                    rule: 'servidor_no_disponible',
+                    message: 'El servidor no existe o está dado de baja',
+                })
+            } else if (!servidor.empresas.some((e) => e.id === par.empresa_id)) {
+                errores.push({
+                    field: `pares.${i}.empresa_id`,
+                    rule: 'empresa_no_expuesta',
+                    message: 'Ese servidor no expone esa empresa',
+                })
             }
             if (par.nivel === 'ninguno' && input.sujeto_tipo !== 'usuario') {
-                errores.push({ field: `pares.${i}.nivel`, rule: 'ninguno_solo_usuario', message: '`ninguno` solo vale en el alcance de un usuario' })
+                errores.push({
+                    field: `pares.${i}.nivel`,
+                    rule: 'ninguno_solo_usuario',
+                    message: '`ninguno` solo vale en el alcance de un usuario',
+                })
             }
-            if (vistos.has(k)) errores.push({ field: `pares.${i}`, rule: 'distinct', message: 'Par repetido' })
+            if (vistos.has(k)) {
+                errores.push({ field: `pares.${i}`, rule: 'distinct', message: 'Par repetido' })
+            }
             vistos.add(k)
         })
         if (errores.length > 0) throw new ValidacionFallida(errores)

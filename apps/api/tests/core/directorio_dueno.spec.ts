@@ -11,6 +11,8 @@ import {
     clienteConServicio,
     encenderDirectorio,
     limpiarDirectorio,
+    columna,
+    statusDe,
 } from '#tests/core/ayudas_directorio'
 import { cabecerasDirectorio, peticionHttp } from '#core/directorio/cliente_http'
 import { uidInstalacion } from '#core/directorio/ajustes'
@@ -37,7 +39,12 @@ async function codigoReal(client: any, token: string, datos: Record<string, unkn
 async function canjear(client: any, codigo: string) {
     return client.post('/api/v1/directorio/conexion/canjear').json({
         codigo,
-        directorio: { nombre: 'Central', url_base: 'https://central.example', version_argos: '1.50.0', contrato_directorio: '1.0.0' },
+        directorio: {
+            nombre: 'Central',
+            url_base: 'https://central.example',
+            version_argos: '1.50.0',
+            contrato_directorio: '1.0.0',
+        },
     })
 }
 
@@ -45,12 +52,25 @@ async function credencialReal(client: any, datos: Record<string, unknown> = {}) 
     const admin = await adminDirectorio()
     const codigo = await codigoReal(client, admin.token, datos)
     const r = await estado(canjear(client, codigo), 201)
-    return { ...(r.body() as { credencial: string; secreto_firma: string; conexion_id: number; servidor: { servidor_uid: string } }), admin }
+    return {
+        ...(r.body() as {
+            credencial: string
+            secreto_firma: string
+            conexion_id: number
+            servidor: { servidor_uid: string }
+        }),
+        admin,
+    }
 }
 
 const actor = { usuario_id: 9, nombre: 'Ana Operadora', via: { sistema: 'iris', actor: 'usuario:ana' } }
 
-function llamar(ruta: string, cred: { credencial: string; secreto_firma: string }, cuerpo?: unknown, ajustar?: (c: Record<string, string>, texto: string) => string | void) {
+function llamar(
+    ruta: string,
+    cred: { credencial: string; secreto_firma: string },
+    cuerpo?: unknown,
+    ajustar?: (c: Record<string, string>, texto: string) => string | void,
+) {
     const texto = cuerpo === undefined ? '' : JSON.stringify(cuerpo)
     const cabeceras = cabecerasDirectorio(cred.credencial, cred.secreto_firma, texto)
     const final = ajustar?.(cabeceras, texto) ?? texto
@@ -62,6 +82,11 @@ function llamar(ruta: string, cred: { credencial: string; secreto_firma: string 
         totalMs: 10_000,
         conectarMs: 5_000,
     })
+}
+
+async function leerMarca(ruta: string): Promise<string> {
+    const texto = await readFile(ruta, 'utf8')
+    return texto.trim()
 }
 
 function tipo(r: { cuerpo: unknown }): string {
@@ -80,7 +105,10 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         delete process.env.ARGOSISP_MARCA_INSTALACION
     })
 
-    test('canje: usuario técnico con solo directorio.responder, por empresas; el código es de un solo uso', async ({ client, assert }) => {
+    test('canje: usuario técnico con solo directorio.responder, por empresas; el código es de un solo uso', async ({
+        client,
+        assert,
+    }) => {
         const admin = await adminDirectorio()
         const codigo = await codigoReal(client, admin.token, { limite_por_minuto: 50 })
         const r = await estado(canjear(client, codigo), 201)
@@ -89,18 +117,31 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         assert.isAtLeast(c.secreto_firma.length, 16)
         assert.equal(c.servidor.servidor_uid, await uidInstalacion())
         assert.equal(r.header('x-directorio-servidor-uid'), await uidInstalacion())
-        assert.deepEqual(c.empresas.map((e: { id: number }) => e.id), [1])
+        assert.deepEqual(
+            c.empresas.map((e: { id: number }) => e.id),
+            [1],
+        )
         assert.include(c, { nivel_maximo: 'servicios', limite_por_minuto: 50 })
         const cred = await db.from('core.directorio_credenciales').where('id', c.conexion_id).firstOrFail()
         const usuario = await db.from('core.usuarios').where('id', cred.usuario_id).firstOrFail()
         assert.match(usuario.nombre, /^Directorio · Central/)
         assert.isFalse(usuario.alcance_global)
-        const empresas = await db.from('core.usuarios_empresas').where('usuario_id', cred.usuario_id).select('empresa_id')
-        assert.deepEqual(empresas.map((e) => Number(e.empresa_id)), [1])
+        const empresas = await db
+            .from('core.usuarios_empresas')
+            .where('usuario_id', cred.usuario_id)
+            .select('empresa_id')
+        assert.deepEqual(
+            empresas.map((e) => Number(e.empresa_id)),
+            [1],
+        )
         const token = await db.from('core.tokens_api').where('id', cred.token_api_id).firstOrFail()
         assert.deepEqual(token.alcances.permisos, ['directorio.responder'])
         // nunca en la auditoría
-        const filas = await db.from('audit.acciones').where('accion', 'directorio.canjear_conexion').orderBy('id', 'desc').limit(1)
+        const filas = await db
+            .from('audit.acciones')
+            .where('accion', 'directorio.canjear_conexion')
+            .orderBy('id', 'desc')
+            .limit(1)
         const texto = JSON.stringify(filas)
         assert.notInclude(texto, c.credencial)
         assert.notInclude(texto, c.secreto_firma)
@@ -110,18 +151,30 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         assert.equal(otra.body().type, 'urn:argosisp:problema:codigo_no_valido')
     })
 
-    test('firma: válida responde con el uid; cada alteración responde 401 y nunca datos', async ({ client, assert }) => {
+    test('firma: válida responde con el uid; cada alteración responde 401 y nunca datos', async ({
+        client,
+        assert,
+    }) => {
         const cred = await credencialReal(client)
         const ok = await llamar('/servidor/version', cred)
         assert.equal(ok.status, 200)
         assert.equal(ok.cabeceras['x-directorio-servidor-uid'], await uidInstalacion())
-        assert.include(ok.cuerpo as object, { servidor_uid: await uidInstalacion(), contrato_directorio: '1.0.0', expone: true })
+        assert.include(ok.cuerpo as object, {
+            servidor_uid: await uidInstalacion(),
+            contrato_directorio: '1.0.0',
+            expone: true,
+        })
 
         await clienteConServicio({ nombre: 'Firmado Pérez' })
         const cuerpo = { q: 'Firmado', limite: 5, actor }
         // firma de otro secreto
         const mala = await llamar('/servidor/buscar', cred, cuerpo, (c, texto) => {
-            c['x-directorio-firma'] = firmarV2('otro-secreto-cualquiera', c['x-directorio-id']!, c['x-directorio-timestamp']!, texto)
+            c['x-directorio-firma'] = firmarV2(
+                'otro-secreto-cualquiera',
+                c['x-directorio-id']!,
+                c['x-directorio-timestamp']!,
+                texto,
+            )
         })
         assert.equal(mala.status, 401)
         assert.equal(tipo(mala), 'firma_invalida')
@@ -168,46 +221,88 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         assert.equal(tipo(v2), 'contrato_incompatible')
     })
 
-    test('recorte y segundo candado: empresa o nivel de más → 403 sin datos; NIT nunca coincide ni sale', async ({ client, assert }) => {
+    test('recorte y segundo candado: empresa o nivel de más → 403 sin datos; NIT nunca coincide ni sale', async ({
+        client,
+        assert,
+    }) => {
         const otra = await crearEmpresaFila()
         const cred = await credencialReal(client, { empresas: [1], nivel_maximo: 'basica' })
         const zona = await crearZonaFila()
         await db.from('core.zonas').where('id', zona).update({ municipio: 'Escuintla' })
         const nit = `${Date.now()}`.slice(-9) + '7'
         const nombre = unico('Recorte')
-        const enUno = await clienteConServicio({ nombre, nit_cui: nit, zona_id: zona, movil: '+502 5512-3344', direccion: 'Calle 1' }, 1)
+        const enUno = await clienteConServicio(
+            { nombre, nit_cui: nit, zona_id: zona, movil: '+502 5512-3344', direccion: 'Calle 1' },
+            1,
+        )
         await clienteConServicio({ nombre }, otra)
 
         const r = await llamar('/servidor/buscar', cred, { q: nombre, limite: 20, actor })
         assert.equal(r.status, 200)
         const data = (r.cuerpo as { data: any[] }).data
-        assert.deepEqual(data.map((f) => [f.cliente_id, f.empresa.id]), [[enUno, 1]])
+        assert.deepEqual(
+            data.map((f) => [f.cliente_id, f.empresa.id]),
+            [[enUno, 1]],
+        )
         const fila = data[0]
-        assert.deepEqual(fila.zona, { id: zona, nombre: (await db.from('core.zonas').where('id', zona).first()).nombre })
-        assert.include(fila, { municipio: 'Escuintla', telefono_final: '3344', coincidencia: 'nombre', huellas: null })
+        assert.deepEqual(fila.zona, {
+            id: zona,
+            nombre: await columna(db.from('core.zonas').where('id', zona).first(), 'nombre'),
+        })
+        assert.include(fila, {
+            municipio: 'Escuintla',
+            telefono_final: '3344',
+            coincidencia: 'nombre',
+            huellas: null,
+        })
         for (const prohibido of ['nit_cui', 'direccion', 'referencia', 'coordenadas', 'saldo', 'user_ppp']) {
             assert.notProperty(fila, prohibido)
         }
         assert.notInclude(JSON.stringify(r.cuerpo), nit)
 
         // segundo candado: el directorio pide una empresa o un nivel de más
-        const empresa = await llamar('/servidor/buscar', cred, { q: nombre, empresas: [1, otra], limite: 20, actor })
+        const empresa = await llamar('/servidor/buscar', cred, {
+            q: nombre,
+            empresas: [1, otra],
+            limite: 20,
+            actor,
+        })
         assert.equal(empresa.status, 403)
         assert.equal(tipo(empresa), 'empresa_no_permitida')
         assert.notProperty(empresa.cuerpo as object, 'data')
-        const nivel = await llamar('/servidor/clientes/leer', cred, { empresa_id: 1, cliente_id: enUno, nivel: 'servicios', actor })
+        const nivel = await llamar('/servidor/clientes/leer', cred, {
+            empresa_id: 1,
+            cliente_id: enUno,
+            nivel: 'servicios',
+            actor,
+        })
         assert.equal(nivel.status, 403)
         assert.equal(tipo(nivel), 'nivel_no_permitido')
         assert.notProperty(nivel.cuerpo as object, 'cliente')
-        const fuera = await llamar('/servidor/clientes/leer', cred, { empresa_id: otra, cliente_id: enUno, nivel: 'basica', actor })
+        const fuera = await llamar('/servidor/clientes/leer', cred, {
+            empresa_id: otra,
+            cliente_id: enUno,
+            nivel: 'basica',
+            actor,
+        })
         assert.equal(fuera.status, 403)
         assert.equal(tipo(fuera), 'empresa_no_permitida')
 
         // basica: con dirección, sin servicios ni documento
-        const basica = await llamar('/servidor/clientes/leer', cred, { empresa_id: 1, cliente_id: enUno, nivel: 'basica', actor })
+        const basica = await llamar('/servidor/clientes/leer', cred, {
+            empresa_id: 1,
+            cliente_id: enUno,
+            nivel: 'basica',
+            actor,
+        })
         assert.equal(basica.status, 200)
         const ficha = basica.cuerpo as any
-        assert.include(ficha.cliente, { id: enUno, direccion: 'Calle 1', movil: '+502 5512-3344', municipio: 'Escuintla' })
+        assert.include(ficha.cliente, {
+            id: enUno,
+            direccion: 'Calle 1',
+            movil: '+502 5512-3344',
+            municipio: 'Escuintla',
+        })
         assert.notProperty(ficha, 'servicios')
         assert.notProperty(ficha.cliente, 'nit_cui')
         assert.notInclude(JSON.stringify(ficha), nit)
@@ -226,17 +321,30 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
             .limit(3)
         const ultima = filas.find((f) => f.entrada.resultados === 1)!
         assert.equal(ultima.canal, 'directorio')
-        assert.equal(Number(ultima.actor_id), (await db.from('core.directorio_credenciales').where('id', cred.conexion_id).first()).usuario_id)
+        assert.equal(
+            Number(ultima.actor_id),
+            await columna(
+                db.from('core.directorio_credenciales').where('id', cred.conexion_id).first(),
+                'usuario_id',
+            ),
+        )
         assert.deepEqual(ultima.entrada.actor, { servidor: 'Central', ...actor })
         assert.deepEqual(ultima.entrada.empresas, [1])
         assert.notInclude(JSON.stringify(filas), nombre)
         assert.notInclude(JSON.stringify(filas), nit)
         // error de §16.7 también deja fila
-        const errores = await db.from('audit.acciones').where('accion', 'directorio.responder_lectura').where('resultado', 'error').count('* as n')
+        const errores = await db
+            .from('audit.acciones')
+            .where('accion', 'directorio.responder_lectura')
+            .where('resultado', 'error')
+            .count('* as n')
         assert.isAbove(Number(errores[0]!.n), 0)
     })
 
-    test('exposición apagada → 403 directorio_no_expuesto; la versión dice expone false', async ({ client, assert }) => {
+    test('exposición apagada → 403 directorio_no_expuesto; la versión dice expone false', async ({
+        client,
+        assert,
+    }) => {
         const cred = await credencialReal(client)
         await db.from('core.directorio_ajustes').where('id', 1).update({ expone: false })
         const r = await llamar('/servidor/buscar', cred, { q: 'Nadie', limite: 1, actor })
@@ -254,52 +362,66 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         assert.equal(canje.body().type, 'urn:argosisp:problema:directorio_no_expuesto')
     })
 
-    test('revocar: desde el panel del dueño (401 después) y desde el directorio (204, repetir 401)', async ({ client, assert }) => {
+    test('revocar: desde el panel del dueño (401 después) y desde el directorio (204, repetir 401)', async ({
+        client,
+        assert,
+    }) => {
         const cred = await credencialReal(client)
         await estado(
-            client.post(`/api/v1/directorio/exposicion/credenciales/${cred.conexion_id}/revocar`).bearerToken(cred.admin.token),
+            client
+                .post(`/api/v1/directorio/exposicion/credenciales/${cred.conexion_id}/revocar`)
+                .bearerToken(cred.admin.token),
             204,
         )
-        assert.equal((await llamar('/servidor/version', cred)).status, 401)
+        assert.equal(await statusDe(llamar('/servidor/version', cred)), 401)
 
         const otra = await credencialReal(client)
-        assert.equal((await llamar('/conexion/revocar', otra, {})).status, 204)
-        assert.equal((await llamar('/conexion/revocar', otra, {})).status, 401)
+        assert.equal(await statusDe(llamar('/conexion/revocar', otra, {})), 204)
+        assert.equal(await statusDe(llamar('/conexion/revocar', otra, {})), 401)
         const fila = await db.from('core.directorio_credenciales').where('id', otra.conexion_id).firstOrFail()
         assert.equal(fila.motivo_revocacion, 'directorio')
-        const lista = await estado(client.get('/api/v1/directorio/exposicion/credenciales').bearerToken(cred.admin.token), 200)
+        const lista = await estado(
+            client.get('/api/v1/directorio/exposicion/credenciales').bearerToken(cred.admin.token),
+            200,
+        )
         assert.notInclude(JSON.stringify(lista.body()), otra.credencial)
         assert.notInclude(JSON.stringify(lista.body()), otra.secreto_firma)
     })
 
-    test('servidor_uid (§16.10-16): base restaurada en otra máquina → 503 hasta --adoptar o --regenerar', async ({ client, assert }) => {
+    test('servidor_uid (§16.10-16): base restaurada en otra máquina → 503 hasta --adoptar o --regenerar', async ({
+        client,
+        assert,
+    }) => {
         const cred = await credencialReal(client)
         const dir = await mkdtemp(join(tmpdir(), 'argos-marca-'))
         const marca = join(dir, 'instalacion')
         process.env.ARGOSISP_MARCA_INSTALACION = marca
         const uid = await uidInstalacion()
         // sin marca: vale la base
-        assert.equal((await llamar('/servidor/version', cred)).status, 200)
+        assert.equal(await statusDe(llamar('/servidor/version', cred)), 200)
         // otra marca: por confirmar
         await writeFile(marca, `${uuidV7()}\n`)
         const r = await llamar('/servidor/buscar', cred, { q: 'Nadie', limite: 1, actor })
         assert.equal(r.status, 503)
         assert.equal(tipo(r), 'uid_por_confirmar')
-        assert.equal((await llamar('/servidor/version', cred)).status, 503)
+        assert.equal(await statusDe(llamar('/servidor/version', cred)), 503)
         // adoptar: la marca toma el uid de la base
         const adoptado = await new CambiarServidorUid().execute({ modo: 'adoptar' }, contextoPrueba())
         assert.equal(adoptado.servidor_uid, uid)
-        assert.equal((await readFile(marca, 'utf8')).trim(), uid)
-        assert.equal((await llamar('/servidor/version', cred)).status, 200)
+        assert.equal(await leerMarca(marca), uid)
+        assert.equal(await statusDe(llamar('/servidor/version', cred)), 200)
         // regenerar: uid nuevo, credenciales revocadas, marca reescrita
         await writeFile(marca, `${uuidV7()}\n`)
         const nuevo = await new CambiarServidorUid().execute({ modo: 'regenerar' }, contextoPrueba())
         assert.notEqual(nuevo.servidor_uid, uid)
         assert.isAtLeast(nuevo.credenciales_revocadas, 1)
         assert.equal(await uidInstalacion(), nuevo.servidor_uid)
-        assert.equal((await readFile(marca, 'utf8')).trim(), nuevo.servidor_uid)
-        assert.equal((await llamar('/servidor/version', cred)).status, 401)
-        const auditadas = await db.from('audit.acciones').where('accion', 'directorio.confirmar_servidor_uid').count('* as n')
+        assert.equal(await leerMarca(marca), nuevo.servidor_uid)
+        assert.equal(await statusDe(llamar('/servidor/version', cred)), 401)
+        const auditadas = await db
+            .from('audit.acciones')
+            .where('accion', 'directorio.confirmar_servidor_uid')
+            .count('* as n')
         assert.isAtLeast(Number(auditadas[0]!.n), 2)
     })
 })

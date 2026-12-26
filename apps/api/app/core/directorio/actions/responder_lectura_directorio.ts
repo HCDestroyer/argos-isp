@@ -20,7 +20,10 @@ export type SalidaResponderLectura = Omit<FichaDueno, never> & { servidor_uid: s
  * búsqueda anterior mostrara la ficha. `404 cliente_no_encontrado` si no existe o no tiene presencia en esa
  * empresa. La entidad auditada es el cliente local.
  */
-export default class ResponderLecturaDirectorio extends DomainAction<EntradaResponderLectura, SalidaResponderLectura> {
+export default class ResponderLecturaDirectorio extends DomainAction<
+    EntradaResponderLectura,
+    SalidaResponderLectura
+> {
     readonly nombre = 'directorio.responder_lectura'
 
     protected override ajustarEntradaAuditada(): unknown {
@@ -42,7 +45,10 @@ export default class ResponderLecturaDirectorio extends DomainAction<EntradaResp
         t.fijarEntradaAuditada(auditada)
         t.fijarEntidad('cliente', cuerpo.cliente_id)
         if (!credencial.empresas.includes(cuerpo.empresa_id)) {
-            throw new RechazoDirectorio('empresa_no_permitida', 'La credencial del directorio no permite esa empresa')
+            throw new RechazoDirectorio(
+                'empresa_no_permitida',
+                'La credencial del directorio no permite esa empresa',
+            )
         }
         if (cuerpo.nivel === 'resultado' || rangoNivel(cuerpo.nivel) > rangoNivel(credencial.nivel_maximo)) {
             throw new RechazoDirectorio(
@@ -52,7 +58,12 @@ export default class ResponderLecturaDirectorio extends DomainAction<EntradaResp
         }
         const ajustes = await leerAjustesDirectorio(t.trx)
         await exigirTopes([
-            { alcance: 'credencial', clave: claveCredencial(credencial.id), tope: credencial.limite_por_minuto, ventanaS: 60 },
+            {
+                alcance: 'credencial',
+                clave: claveCredencial(credencial.id),
+                tope: credencial.limite_por_minuto,
+                ventanaS: 60,
+            },
             {
                 alcance: 'persona',
                 clave: claveActorDeclarado('lecturas', credencial.id, claveDeActorDeclarado(cuerpo.actor)),

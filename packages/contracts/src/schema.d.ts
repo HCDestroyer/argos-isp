@@ -20839,7 +20839,7 @@ export interface components {
                 /** @description Contrato Iris 0.19.0 §1.3: Argos acepta la firma v2 (`v2=<hex(HMAC-SHA256(secreto, id.timestamp.cuerpo))>`) en los webhooks Iris → Argos. Iris manda `v1=…,v2=…` cuando la ve en `true` */
                 firma_v2: boolean;
                 /** @description Contrato Iris 0.20.0 §16.2: este Argos tiene el rol de directorio de clientes encendido. Una sola marca por instalación. Con false, sin el campo o con un contrato < 0.20.0, Iris no muestra el buscador */
-                directorio_clientes: boolean;
+                directorio_clientes?: boolean;
             };
         };
         CanjeDirectorio: {
@@ -25583,7 +25583,7 @@ export interface components {
                 /** @description Contrato Iris 0.19.0 §1.3: Argos acepta la firma v2 (`v2=<hex(HMAC-SHA256(secreto, id.timestamp.cuerpo))>`) en los webhooks Iris → Argos. Iris manda `v1=…,v2=…` cuando la ve en `true` */
                 firma_v2: boolean;
                 /** @description Contrato Iris 0.20.0 §16.2: este Argos tiene el rol de directorio de clientes encendido. Una sola marca por instalación. Con false, sin el campo o con un contrato < 0.20.0, Iris no muestra el buscador */
-                directorio_clientes: boolean;
+                directorio_clientes?: boolean;
             };
         };
         EstadoCuenta: {
@@ -37177,7 +37177,7 @@ export interface components {
             /** @description Empresa por defecto de los servicios nuevos de clientes de esta zona */
             empresa_sugerida_id: number | null;
             /** @description Municipio de la zona (opcional). El directorio de clientes lo da como lugar del cliente (contrato Iris 0.20.0 §16.4) */
-            municipio: string | null;
+            municipio?: string | null;
             /** @description false: desactivada (no se ofrece en el panel; sus clientes y routers no cambian) */
             activo: boolean;
             /** @description Control optimista: envíala al editar */
@@ -54706,7 +54706,8 @@ export interface operations {
                     codigo: string;
                     directorio: {
                         nombre: string;
-                        url_base: string;
+                        /** @description URL pública del Argos directorio (informativa; null si no la tiene configurada) */
+                        url_base?: string | null;
                         version_argos?: string | null;
                         contrato_directorio: string;
                     };
