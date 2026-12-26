@@ -1,3 +1,4 @@
+import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { extrasIrisFactura } from '#billing/iris_eventos'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
@@ -44,6 +45,34 @@ async function exigirAnulableImportada(t: Transaccion, facturaId: number, empres
         'importada_con_apertura_cerrada',
         'Importada con la apertura cerrada',
     )
+}
+
+/** DTE en cola que todavía no se certificó (se descartan al anular si nunca se enviaron). */
+const DTE_SIN_CERTIFICAR: string[] = ['pendiente', 'error_temporal', 'contingencia']
+
+/**
+ * El DTE vigente del documento, bloqueado sin esperar (`FOR UPDATE NOWAIT`) y leído después del
+ * bloqueo: el estado que se revisa es el actual. Si la cola FEL lo tiene tomado, 409 `dte_en_proceso`.
+ */
+async function dteVigenteBloqueado(
+    t: Transaccion,
+    documentoTipo: 'factura' | 'nota_debito',
+    documentoId: number,
+): Promise<DteFila | null> {
+    let filas: Array<{ id: number }>
+    try {
+        const r = (await t.trx.rawQuery(
+            `SELECT id FROM fiscal.dte WHERE documento_tipo = ? AND documento_id = ? AND estado <> 'rechazado'
+               FOR UPDATE NOWAIT`,
+            [documentoTipo, documentoId],
+        )) as { rows: Array<{ id: number }> }
+        filas = r.rows
+    } catch {
+        const tomado = await dteVigente(db.connection(), documentoTipo, documentoId)
+        throw new DteEnProceso(tomado?.id ?? documentoId, tomado?.estado ?? 'enviando')
+    }
+    if (filas.length === 0) return null
+    return dteVigente(t.trx, documentoTipo, documentoId)
 }
 
 /** Bloquea el DTE sin esperar: si el worker lo está enviando, 409 `dte_en_proceso`. */
@@ -315,7 +344,9 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Re
         const anular = facturas.filter((f) => f.estado !== 'anulada')
         const dtes: DteFila[] = []
         for (const f of anular) {
-            const dte = await dteVigente(t.trx, f.tipo === 'mora' ? 'nota_debito' : 'factura', f.id)
+            // bloqueado al leerlo (NOWAIT): la cola FEL no puede pasarlo a `enviando` entre esta lectura
+            // y el libro; si la cola lo tiene tomado en este momento, 409
+            const dte = await dteVigenteBloqueado(t, f.tipo === 'mora' ? 'nota_debito' : 'factura', f.id)
             if (dte) dtes.push(dte)
         }
         // el worker lo está enviando (sin transacción abierta mientras habla con el certificador):
@@ -328,7 +359,7 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Re
         const plazos = await plazosSat(t.trx, factura)
         let camino: CaminoSat = input.tras_anular_dte
             ? 'anulacion_sat'
-            : dtes.some((d) => ['pendiente', 'error_temporal', 'contingencia'].includes(d.estado))
+            : dtes.some((d) => DTE_SIN_CERTIFICAR.includes(d.estado))
               ? 'descartar_dte'
               : 'sin_dte'
         let principal: DteFila | undefined
@@ -674,13 +705,13 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Re
     ): Promise<void> {
         const anular = facturas.filter((f) => f.estado !== 'anulada')
         // DTE que aún no se enviaron: se descartan sin enviar
-        for (const dte of dtes.filter((d) =>
-            ['pendiente', 'error_temporal', 'contingencia'].includes(d.estado),
-        )) {
+        for (const dte of dtes.filter((d) => DTE_SIN_CERTIFICAR.includes(d.estado))) {
             await bloquearDte(t, dte.id)
-            await t.trx
+            // solo si sigue sin enviarse: con otro estado (la cola lo tomó) no se descarta
+            const descartados = await t.trx
                 .from('fiscal.dte')
                 .where('id', dte.id)
+                .whereIn('estado', DTE_SIN_CERTIFICAR)
                 .update({
                     estado: 'rechazado',
                     ultimo_error: ERROR_DOCUMENTO_ANULADO,
@@ -689,6 +720,9 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Re
                     version: t.trx.knexRawQuery('version + 1'),
                     updated_at: t.trx.knexRawQuery('now()'),
                 } as Record<string, unknown>)
+            if (Number(Array.isArray(descartados) ? descartados[0] : descartados) === 0) {
+                throw new DteEnProceso(dte.id)
+            }
             await t.emit('dte.rechazado', {
                 dte_id: dte.id,
                 empresa_id: dte.empresa_id,
