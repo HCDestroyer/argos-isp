@@ -3985,6 +3985,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/directorio/avisos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Avisos de la campana: servidores conectados sin acceso o con versión incompatible
+         * @description Uno por servidor y por cambio de estado (id estable mientras dure); desaparece cuando el servidor vuelve a responder. Sin consultar a ningún dueño y sin auditoría (es una lectura). Vacío con el directorio apagado.
+         */
+        get: operations["directorioAvisos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/directorio/buscar": {
         parameters: {
             query?: never;
@@ -19378,6 +19398,20 @@ export interface components {
             /** @description `<iris>/administracion/integraciones/argos/vuelta#codigo=…&api=…&state=…` (todo en el fragmento): el panel navega ahí. El código vale 15 min y un solo uso */
             redirigir_a: string;
         };
+        AvisoDirectorio: {
+            /** @description Estable mientras dure el mismo estado: `directorio:<servidor_id>:<estado>:<motivo>:<desde>`. Un cambio de estado da otro id; cuando el servidor vuelve a responder, el aviso desaparece */
+            id: string;
+            servidor_id: number;
+            servidor_nombre: string;
+            /** @enum {string} */
+            estado: "sin_acceso" | "incompatible";
+            /** @enum {string} */
+            motivo: "credencial_revocada" | "no_expuesto" | "uid_cambiado" | "version";
+            /** @description Versión del contrato que informó el dueño (solo con `incompatible`) */
+            contrato_directorio: string | null;
+            /** Format: date-time */
+            desde: string;
+        };
         AvisoPagoWhatsapp: {
             pago_id: number;
             cliente_id: number;
@@ -22305,6 +22339,11 @@ export interface components {
             sin_acceso_motivo: "credencial_revocada" | "no_expuesto" | "uid_cambiado" | null;
             /** Format: date-time */
             sin_acceso_desde: string | null;
+            /**
+             * Format: date-time
+             * @description Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)
+             */
+            incompatible_desde: string | null;
             /** @description Uid con que respondió el dueño cuando no era el guardado */
             uid_rechazado: string | null;
             /** Format: date-time */
@@ -23425,7 +23464,13 @@ export interface components {
             directorio_url_base: string;
             directorio_version_argos: string | null;
             directorio_contrato: string | null;
-            empresas: number[];
+            /** @description Empresas que comparte la credencial, con el nombre que tienen en este servidor */
+            empresas: {
+                /** @description Id de la empresa en ese servidor */
+                id: number;
+                nombre: string;
+                es_demo: boolean;
+            }[];
             /** @enum {string} */
             nivel_maximo: "resultado" | "basica" | "servicios";
             limite_por_minuto: number;
@@ -54545,6 +54590,46 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    directorioAvisos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avisos abiertos, el más reciente primero */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AvisoDirectorio"][];
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso directorio.conexiones */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
