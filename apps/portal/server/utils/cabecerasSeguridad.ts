@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 
 /**
  * Cabeceras de seguridad del portal (revisión de la semana 3, `docs/seguridad/portal.md`).
  * Funciones puras para probarlas sin servidor; las aplican `server/middleware/0-seguridad.ts`
- * (todas las respuestas) y `server/plugins/seguridad.ts` (la CSP de cada página HTML).
+ * (todas las respuestas) y `server/plugins/seguridad.ts` (nonce y CSP de cada página HTML).
  */
 
 /** Para toda respuesta: páginas, redirecciones del portal cautivo y el proxy a la API. */
@@ -17,9 +17,15 @@ export const CABECERAS_BASE: Readonly<Record<string, string>> = {
     'Cross-Origin-Opener-Policy': 'same-origin',
 }
 
-/** Contenido de cada `<script>` en línea que el navegador ejecuta (sin `src`; no JSON). */
-export function scriptsEnLinea(html: string): string[] {
-    const scripts: string[] = []
+export interface ScriptEnLinea {
+    /** Valor del atributo `nonce`, o `null` si no lo trae. */
+    nonce: string | null
+    contenido: string
+}
+
+/** Cada `<script>` en línea que el navegador ejecuta (sin `src`; no JSON), con su nonce. */
+export function scriptsEnLinea(html: string): ScriptEnLinea[] {
+    const scripts: ScriptEnLinea[] = []
     for (const coincidencia of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
         const atributos = coincidencia[1] ?? ''
         if (/\bsrc\s*=/i.test(atributos)) {
@@ -30,23 +36,21 @@ export function scriptsEnLinea(html: string): string[] {
         if (tipo && tipo !== 'module' && tipo !== 'importmap' && !tipo.includes('javascript')) {
             continue
         }
-        scripts.push(coincidencia[2] ?? '')
+        const nonce = /\snonce\s*=\s*"([^"]*)"/i.exec(atributos)?.[1] ?? null
+        scripts.push({ nonce, contenido: coincidencia[2] ?? '' })
     }
     return scripts
 }
 
-export function hashScript(contenido: string): string {
-    return `'sha256-${createHash('sha256').update(contenido, 'utf8').digest('base64')}'`
-}
-
 /**
  * CSP de una página: todo del mismo origen (walled garden: nada externo), scripts en línea solo
- * por su hash (el estado de Nuxt, el modo de color y el importmap), nunca `unsafe-inline` ni
- * `unsafe-eval` en scripts. Los estilos en línea sí (Nuxt UI pone variables de color en `<style>` y
- * Vue en `style=""`). `blob:` en imágenes es la vista previa del comprobante antes de subirlo.
+ * con el `nonce` de la petición (el estado de Nuxt, el modo de color y el importmap), nunca
+ * `unsafe-inline` ni `unsafe-eval` en scripts. Los estilos en línea sí (Nuxt UI pone variables de
+ * color en `<style>` y Vue en `style=""`). `blob:` en imágenes es la vista previa del comprobante
+ * antes de subirlo. `fuentes`: el `'nonce-…'` de la petición.
  */
-export function politicaCsp(hashes: readonly string[]): string {
-    const scripts = ['\'self\'', ...new Set(hashes)].join(' ')
+export function politicaCsp(fuentes: readonly string[]): string {
+    const scripts = ['\'self\'', ...new Set(fuentes)].join(' ')
     return [
         'default-src \'self\'',
         `script-src ${scripts}`,
@@ -63,7 +67,35 @@ export function politicaCsp(hashes: readonly string[]): string {
     ].join('; ')
 }
 
-/** CSP para el HTML ya renderizado. */
-export function cspDeHtml(html: string): string {
-    return politicaCsp(scriptsEnLinea(html).map(hashScript))
+/** Nonce de una petición: 128 bits de `randomBytes` en base64 (el formato que reconoce Nuxt). */
+export function crearNonce(): string {
+    return randomBytes(16).toString('base64')
+}
+
+/** CSP de una página con el nonce de su petición. */
+export function cspConNonce(nonce: string): string {
+    return politicaCsp([`'nonce-${nonce}'`])
+}
+
+/** Partes del HTML de Nuxt en el hook `render:html` (las que importan aquí). */
+export interface PartesHtml {
+    head: string[]
+    bodyPrepend: string[]
+    body: string[]
+    bodyAppend: string[]
+}
+
+const ETIQUETA_SCRIPT = /<script(?=[\s>])(?![^>]*\snonce=)/gi
+
+/**
+ * PORTAL-5 (auditoría de dic. 2026): solo los scripts que emite Nuxt reciben el nonce. Son los
+ * que salen de `unhead` y de los módulos (`head`: modo de color, importmap; `bodyAppend`:
+ * `window.__NUXT__.config` y el payload). Lo que renderizan los componentes (`body`) y los
+ * teleports (`bodyPrepend`, `#teleports` dentro de `body`) nunca lo reciben: un `<script>` que
+ * llegara a inyectarse ahí no se ejecuta, porque la CSP no tiene `unsafe-inline` ni su hash.
+ */
+export function marcarScriptsDeNuxt(partes: PartesHtml, nonce: string): void {
+    const marcar = (fragmento: string) => fragmento.replace(ETIQUETA_SCRIPT, `<script nonce="${nonce}"`)
+    partes.head = partes.head.map(marcar)
+    partes.bodyAppend = partes.bodyAppend.map(marcar)
 }

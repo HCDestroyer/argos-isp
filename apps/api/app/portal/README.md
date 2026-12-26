@@ -55,7 +55,17 @@ Reglas:
   `portal.codigo_acceso`): un canal configurado (`SMTP_*`, `TELEGRAM_BOT_TOKEN`), el destino registrado
   y el código como `secreto` (`{{secreto}}` en asunto y cuerpo; ni `notify.envios` ni la auditoría lo
   guardan). Emite `notificacion.enviada`. Corre en su propia transacción: si el canal falla, la fila
-  `fallido` de `notify.envios` queda, el portal responde 503 `envio_codigo_fallido` y el código no queda.
+  `fallido` de `notify.envios` queda y el código no queda. Por **identificador** (PORTAL-6) el envío no
+  ocurre en la petición: si el NIT o usuario PPPoE es de un cliente, `portal.solicitar_codigo` encola el job
+  `enviar` en la cola BullMQ `portal-codigos` (`cola_codigos.ts`, `jobId = codigo-<solicitud>`; nunca el
+  código, que se genera en el worker) y anota `envio: encolado` en su auditoría; si no, hace la misma ida
+  y vuelta a Redis sin encolar. Mismo cuerpo, mismo 202 y tiempo parecido en los dos casos, nunca 503 por
+  el canal. El worker corre dentro de `node ace notify:worker` y ejecuta `portal.enviar_codigo`
+  (`actions/enviar_codigo.ts`): idempotente por `solicitud`, no envía si la solicitud venció, aplica el
+  límite por hora y, si el canal falla, audita el error, no deja código y BullMQ reintenta
+  (`PORTAL_CODIGO_ENVIO_INTENTOS`, 3). Por IP y en la primera entrada con la contraseña de la empresa el
+  envío sigue en la petición (503 `envio_codigo_fallido` si el canal falla): ahí el cliente ya está
+  identificado.
   Las pruebas registran canales falsos en `#notify/canales/registro` (`EnviadorFalso` de `tests/portal/ayudas_portal.ts`).
 - **Sesión.** `core.portal_sesiones`: token `pcs_…` (solo su SHA-256) en la cookie `argos_portal`
   (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1/portal`, `Secure` con HTTPS o `PORTAL_COOKIE_SEGURA=siempre`). Inactividad
@@ -696,8 +706,13 @@ entrega fallida, `Idempotency-Key`, 422 por estado inválido y una marca por emp
 `tests/portal/acceso.spec.ts` (Postgres y Redis reales, enviador falso): código al correo registrado por
 NIT y por usuario PPPoE, sin enumeración, destino que no sale de la petición, Telegram preferido, por IP
 con destino enmascarado y 422, intentos agotados, vencido/usado/reemplazado, límite por cliente, canal
-caído (503 sin código guardado), 401 sin sesión, datos solo del cliente de la sesión (factura ajena 404),
+caído (202 igual, error en `portal.enviar_codigo` y sin código guardado), 401 sin sesión, datos solo del cliente de la sesión (factura ajena 404),
 salir y sesión vencida, extensión hasta el máximo, edición de contacto con auditoría, 409 y 422.
+
+`tests/portal/seguridad_auditoria_3.spec.ts` (PORTAL-6): con el canal caído el cliente existente responde
+igual que el inexistente, el job se encola solo si el cliente existe y la petición no toca el canal, envío
+idempotente y vencido, y tiempo parecido. Las pruebas procesan la cola en el mismo proceso con
+`procesarCodigosEncolados()` (`tests/portal/ayudas_portal.ts`).
 
 `tests/portal/plantillas_documentos.spec.ts`: migración (conserva la guardada como predeterminada),
 varias por tipo, una sola predeterminada, no desactivar la predeterminada, imprimir con y sin

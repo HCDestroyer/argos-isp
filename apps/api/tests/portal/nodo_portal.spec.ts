@@ -8,6 +8,7 @@ import {
     crearSesion,
     nitAleatorio,
     usarEnviadorCodigo,
+    procesarCodigosEncolados,
 } from '#tests/portal/ayudas_portal'
 import { generarTokenApi } from '#core/auth/token_api_guard'
 import { generarTokenNodo, hashTokenNodo } from '#portal/nodo_portal'
@@ -446,6 +447,7 @@ test.group('Nodo portal: sesión del cliente', (group) => {
                     .json({ identificador: nit }),
                 202,
             )
+            await procesarCodigosEncolados(pedido.body().solicitud)
             const verificado = await estado(
                 client
                     .post('/api/v1/portal/verificar')

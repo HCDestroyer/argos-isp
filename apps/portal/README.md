@@ -114,7 +114,7 @@ Checklist completo en `docs/seguridad/portal.md`. En el portal:
 
 | Pieza | Dónde |
 | --- | --- |
-| CSP por página con el hash de cada script en línea (sin `unsafe-inline` ni `unsafe-eval` en scripts, nada externo, `frame-ancestors 'none'`); sin `X-Powered-By` | `server/plugins/seguridad.ts`, `server/utils/cabecerasSeguridad.ts` |
+| CSP por página con un nonce por petición que solo llevan los scripts de Nuxt (sin `unsafe-inline` ni `unsafe-eval` en scripts, nada externo, `frame-ancestors 'none'`); sin `X-Powered-By` | `server/plugins/seguridad.ts`, `server/utils/cabecerasSeguridad.ts` |
 | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` en toda respuesta (también redirecciones y proxy) | `server/middleware/0-seguridad.ts` |
 | El proxy no sale de `/api/v1/portal/` (`../` y `%2e%2e` → 404) | `destinoReenvio` en `server/utils/reenvioApi.ts` |
 | POST/PUT/DELETE solo desde el mismo origen (`Origin` y `Sec-Fetch-Site`; si no, 403) | `origenPermitido` en `server/utils/reenvioApi.ts` |
@@ -494,6 +494,10 @@ levanta el portal en modo fixtures y pasa axe (WCAG 2.1 A/AA, contraste incluido
 en claro y oscuro, a 390 px y 1280 px. Dependencias de desarrollo: `@playwright/test` 1.56.1 y
 `@axe-core/playwright` 4.11.0 (las mismas versiones que `apps/web`). `?cuenta=dos_empresas` se
 recuerda en la pestaña (`sessionStorage`) para que siga después de entrar con el código.
+
+`pnpm --filter @argosisp/portal test:e2e:csp` (`playwright.csp.config.ts`) compila el portal y lo levanta
+en producción (la CSP no existe en `nuxt dev`) para revisar en Chromium que entrada, código, corte y cuenta
+no tengan violaciones de CSP (PORTAL-5). Puerto `PW_PUERTO_CSP` (3152 por defecto).
 
 ## Fotos y documentos que sube el cliente
 

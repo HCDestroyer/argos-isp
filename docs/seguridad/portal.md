@@ -83,8 +83,12 @@ en HTTP la cookie viaja sin cifrar dentro de la red del ISP.
 ### 4. Cabeceras del portal (Nitro)
 
 - [x] `Content-Security-Policy` en cada página HTML (`server/plugins/seguridad.ts`):
-  `default-src 'self'`; `script-src 'self'` más el hash SHA-256 de cada script en línea que pone Nuxt
-  (estado, modo de color, importmap), **sin** `unsafe-inline` ni `unsafe-eval`; `connect-src 'self'`;
+  `default-src 'self'`; `script-src 'self' 'nonce-<aleatorio por petición>'`, **sin** `unsafe-inline` ni
+  `unsafe-eval`. El nonce (128 bits) solo lo reciben los scripts que emite Nuxt (estado, modo de color,
+  importmap): el hook `render:html` lo pone en las partes `head` y `bodyAppend`, nunca en lo que
+  renderizan los componentes ni en los teleports, así que un `<script>` inyectado en la página no corre
+  (PORTAL-5, auditoría de dic. 2026; antes se hasheaba todo script en línea del HTML, también uno
+  inyectado); `connect-src 'self'`;
   `img-src 'self' data: blob:` (vista previa del comprobante); `object-src 'none'`;
   `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. Ningún dominio externo.
   `style-src` admite `unsafe-inline` (Nuxt UI y Vue usan estilos en línea).
@@ -98,7 +102,10 @@ en HTTP la cookie viaja sin cifrar dentro de la red del ISP.
   HTTPS (`infra/produccion/config/Caddyfile`, `PORTAL_HSTS_MAX_AGE`, 300 s al empezar).
 
 Pruebas: `apps/portal/tests/nuxt/seguridad.test.ts` (reglas) y `apps/portal/tests/servidor/portal.test.ts`
-(servidor de producción: CSP con el hash de cada script de `/corte`, `/entrar`, `/cuenta` y `/contacto`).
+(servidor de producción: CSP con un nonce nuevo en cada petición y en cada script de Nuxt de `/corte`,
+`/entrar`, `/cuenta` y `/contacto`) y `apps/portal/tests/e2e/csp.spec.ts` (`pnpm test:e2e:csp`: Chromium contra
+el servidor de producción, entrada, código, corte y cuenta en 390 y 1280 px, claro y oscuro, sin violaciones de
+CSP).
 
 ### 5. Proxy del portal a la API
 

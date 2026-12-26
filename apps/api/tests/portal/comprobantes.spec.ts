@@ -11,7 +11,13 @@ import {
     estadoServicio,
     generar,
 } from '#tests/billing/ayudas_billing'
-import { EnviadorFalso, cookieDeSesion, nitAleatorio, usarEnviadorCodigo } from '#tests/portal/ayudas_portal'
+import {
+    EnviadorFalso,
+    cookieDeSesion,
+    nitAleatorio,
+    usarEnviadorCodigo,
+    procesarCodigosEncolados,
+} from '#tests/portal/ayudas_portal'
 import VencerFacturas from '#billing/actions/vencer_facturas'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
 import RechazarComprobante from '#billing/actions/rechazar_comprobante'
@@ -74,6 +80,7 @@ async function entrar(client: ApiClient, nit: string): Promise<string> {
         .post('/api/v1/portal/codigo')
         .header('X-Forwarded-For', ip)
         .json({ identificador: nit })
+    await procesarCodigosEncolados(pedido.body().solicitud)
     const verificado = await client
         .post('/api/v1/portal/verificar')
         .header('X-Forwarded-For', ip)

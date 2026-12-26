@@ -6,7 +6,13 @@ import db from '@adonisjs/lucid/services/db'
 import { contextoPrueba, estado, unico } from '#tests/ayudas'
 import { crearRouterFila } from '#tests/core/fabricas'
 import { cuentaBancariaPrueba, escenario, generar } from '#tests/billing/ayudas_billing'
-import { EnviadorFalso, cookieDeSesion, nitAleatorio, usarEnviadorCodigo } from '#tests/portal/ayudas_portal'
+import {
+    EnviadorFalso,
+    cookieDeSesion,
+    nitAleatorio,
+    usarEnviadorCodigo,
+    procesarCodigosEncolados,
+} from '#tests/portal/ayudas_portal'
 import { llegoPorHttps } from '#portal/acceso/sesion'
 import VencerFacturas from '#billing/actions/vencer_facturas'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
@@ -79,6 +85,7 @@ async function entrar(client: ApiClient, nit: string, ip: string): Promise<strin
         .header('X-Forwarded-For', ip)
         .json({ identificador: nit })
     const { solicitud } = pedido.body()
+    await procesarCodigosEncolados(solicitud)
     const verificado = await client
         .post('/api/v1/portal/verificar')
         .header('X-Forwarded-For', ip)
@@ -419,6 +426,7 @@ test.group('Portal seguridad: cookie de sesión', (group) => {
                 .header('X-Forwarded-For', a.ip)
                 .json({ identificador: a.nit })
             const { solicitud } = pedido.body()
+            await procesarCodigosEncolados(solicitud)
             let peticion = client.post('/api/v1/portal/verificar').header('X-Forwarded-For', a.ip)
             if (proto) peticion = peticion.header('X-Forwarded-Proto', proto)
             const respuesta = await estado(peticion.json({ solicitud, codigo: enviador.ultimoCodigo() }), 200)

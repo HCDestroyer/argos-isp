@@ -4,7 +4,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 /**
  * `node ace notify:worker`: procesa la cola de envíos de notificaciones (BullMQ), el cron de
  * recordatorios de pago, el cron mensual de particiones de `audit` y la vigilancia de crons de
- * billing, y consume el grupo `notify` del bus de eventos (avisos a clientes y alertas internas). Corre como proceso aparte (servicio `worker` del docker-compose).
+ * billing, los códigos de acceso del portal (`portal-codigos`), y consume el grupo `notify` del bus de eventos (avisos a clientes y alertas internas). Corre como proceso aparte (servicio `worker` del docker-compose).
  * Lógica en `app/notify`.
  */
 export default class NotifyWorker extends BaseCommand {
@@ -45,6 +45,12 @@ export default class NotifyWorker extends BaseCommand {
         const cola = new ColaEnviosBullmq()
         const workers = [crearWorkerEnvios(cola, { concurrencia: this.concurrencia })]
         this.logger.info(`notify:worker escuchando la cola ${cola.cola.name}`)
+
+        // Códigos de acceso del portal pedidos por identificador (PORTAL-6, A5): se envían aquí, con la
+        // configuración de canales ya cargada, y no dentro de la petición.
+        const { crearWorkerCodigosPortal, NOMBRE_COLA_CODIGOS } = await import('#portal/cola_codigos')
+        workers.push(crearWorkerCodigosPortal())
+        this.logger.info(`notify:worker escuchando la cola ${NOMBRE_COLA_CODIGOS}`)
 
         const colaCron = this.sinCron ? null : await programarCronRecordatorios()
         if (colaCron) {
