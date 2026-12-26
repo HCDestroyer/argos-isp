@@ -416,17 +416,23 @@ export async function listarFacturas(
     // conteos por pestaña (con los demás filtros, sin estado, pestaña ni sat): solo en la primera página
     let conteos: Record<PestanaFacturas, number> | null = null
     if (!filtros.cursor) {
+        // «SAT por resolver» va en su propia consulta: en el WHERE, sus EXISTS se vuelven un semi-join
+        // contra los pocos DTE rechazados; dentro de un FILTER serían un subplan por factura (y con ese
+        // costo estimado Postgres además compila con JIT)
+        const porEstado = PESTANAS_FACTURAS.filter((p) => p !== 'sat_por_resolver')
         const fila = (await base()
-            .select(
-                ...PESTANAS_FACTURAS.map((p) =>
-                    db.raw(`count(*) filter (where ${sqlPestana(p)})::int as ${p}`),
-                ),
-            )
+            .select(...porEstado.map((p) => db.raw(`count(*) filter (where ${sqlPestana(p)})::int as ${p}`)))
             .first()) as Record<PestanaFacturas, number>
-        conteos = Object.fromEntries(PESTANAS_FACTURAS.map((p) => [p, Number(fila[p])])) as Record<
-            PestanaFacturas,
-            number
-        >
+        const sat = (await base()
+            .whereRaw(sqlPestana('sat_por_resolver'))
+            .select(db.raw('count(*)::int as sat_por_resolver'))
+            .first()) as { sat_por_resolver: number }
+        conteos = Object.fromEntries(
+            PESTANAS_FACTURAS.map((p) => [
+                p,
+                Number(p === 'sat_por_resolver' ? sat.sat_por_resolver : fila[p]),
+            ]),
+        ) as Record<PestanaFacturas, number>
     }
     return { ...pagina, conteos }
 }

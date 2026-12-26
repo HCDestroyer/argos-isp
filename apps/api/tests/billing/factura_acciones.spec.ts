@@ -404,6 +404,43 @@ test.group('billing · acciones, lista, PDF y envío de la factura', () => {
         assert.lengthOf(porResolver.body().data, 0)
     })
 
+    test('lista: «SAT por resolver» y filtro sat miran el DTE vigente o, sin vigente, el último rechazado', async ({
+        client,
+        assert,
+    }) => {
+        const { servicioId, clienteId } = await servicioCortado()
+        const [septiembre, octubre] = await facturasDe(servicioId)
+        const dte = (facturaId: number, estadoDte: string) =>
+            db.rawQuery(
+                `INSERT INTO fiscal.dte (empresa_id, documento_tipo, documento_id, tipo_dte, estado, proveedor,
+                        ambiente, identificador, receptor, total, iva)
+                 SELECT f.empresa_id, 'factura', f.id, 'FACT', ?, 'falso', 'pruebas', gen_random_uuid(), '{}', f.total, f.iva
+                   FROM billing.facturas f WHERE f.id = ?`,
+                [estadoDte, facturaId],
+            )
+        // septiembre: solo rechazos → por resolver; octubre: rechazado y después uno vigente en cola
+        await dte(septiembre!.id, 'rechazado')
+        await dte(septiembre!.id, 'rechazado')
+        await dte(octubre!.id, 'rechazado')
+        await dte(octubre!.id, 'pendiente')
+        const { token } = await usuarioConRoles(['contabilidad'])
+        const ids = async (qs: string) =>
+            estado(client.get(`/api/v1/facturas?cliente_id=${clienteId}&${qs}`).bearerToken(token), 200).then(
+                (r) => r.body().data.map((f: { id: number }) => f.id),
+            )
+        const todas = await estado(
+            client.get(`/api/v1/facturas?cliente_id=${clienteId}`).bearerToken(token),
+            200,
+        )
+        assert.equal(todas.body().conteos.sat_por_resolver, 1)
+        assert.equal(todas.body().conteos.todas, 2)
+        assert.deepEqual(await ids('sat=por_resolver'), [septiembre!.id])
+        assert.deepEqual(await ids('pestana=sat_por_resolver'), [septiembre!.id])
+        assert.deepEqual(await ids('sat=en_proceso'), [octubre!.id])
+        assert.deepEqual(await ids('sat=sin_fel'), [])
+        assert.deepEqual(await ids('sat=certificada'), [])
+    })
+
     test('PDF único y envío por correo (WhatsApp no disponible)', async ({ client, assert }) => {
         const { servicioId, clienteId } = await servicioCortado()
         const [septiembre] = await facturasDe(servicioId)
