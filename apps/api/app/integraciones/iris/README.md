@@ -600,3 +600,16 @@ pide, y es inocuo con un Iris 0.15.0.
 Pruebas: `tests/notify/aviso_bloqueado_iris_0151.spec.ts`, `tests/core/iris_contactos_registrados_0151.spec.ts`,
 `tests/core/iris_cambiar_plan_tipo_0151.spec.ts`, `tests/core/iris_cambiar_tipo_0151.spec.ts`,
 `tests/integraciones/catv_cambio_tipo_0151.spec.ts` y la versión en `tests/integraciones/iris_contrato_0150.spec.ts`.
+
+## Contrato 0.19.0: firma v2 de los webhooks (A6)
+
+`CONTRATO_IRIS = '0.19.0'`. Iris puede informar cualquier versión hasta 0.19.0 (0.18.0 incluida); una mayor
+sigue en `422 contrato_no_soportado`. Texto acordado: `contratos/iris.md` §1.6 (origen: `propuesta-firma-v2.md`).
+
+| Pieza | Dónde | Qué hace |
+| --- | --- | --- |
+| Recepción | `#integraciones/horus/firma` (`verificarFirma` con `id`), `receptor.ts`, `horus/receptor.ts`, `nodo/firma_entrante.ts` | `v2=<hex(HMAC-SHA256(secreto, id.timestamp.cuerpo))>` con `id` = `X-Webhook-Id` (sin "."). Con alguna `v2`, al menos una `v2` válida y las `v1` ya no cuentan (`401 firma_invalida`); sin `v2`, rige v1. Vale para Iris, Horus y Nodo |
+| Envío a Iris | `capacidades_iris.ts` (`modoFirmaIris`, marca `firma_v2`), `envios.ts`, `#integraciones/webhooks_salientes` | `v1=…,v2=…` solo si Iris declara `firma_v2` (con contrato ≥ 0.15.0); si no, solo `v1`. Dejar `v1` necesita una versión acordada (`CONTRATO_SOLO_FIRMA_V2`, hoy `null`) **y** la marca |
+| Capacidades de Argos | `#integraciones/equipos/equipos` (`capacidadesIris`), `esquemas.ts` | `firma_v2: true` en el canje y en `GET /integraciones/iris/estado` |
+
+Pruebas: `tests/integraciones/seguridad_firma_v2.spec.ts` y la versión en `tests/integraciones/iris_contrato_0150.spec.ts`.
