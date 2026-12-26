@@ -10,6 +10,7 @@ import {
     crearServicio,
     nitAleatorio,
     usarEnviadorCodigo,
+    procesarCodigosEncolados,
 } from '#tests/portal/ayudas_portal'
 import { textoDePdf } from '#tests/portal/ayudas_pdf'
 import { htmlAPdf } from '#portal/documentos/html_a_pdf'
@@ -36,6 +37,7 @@ async function entrar(client: ApiClient, nit: string): Promise<string> {
         .post('/api/v1/portal/codigo')
         .header('X-Forwarded-For', ip)
         .json({ identificador: nit })
+    await procesarCodigosEncolados(pedido.body().solicitud)
     const verificado = await client
         .post('/api/v1/portal/verificar')
         .header('X-Forwarded-For', ip)

@@ -7,7 +7,13 @@ import { contextoPrueba, estado, unico } from '#tests/ayudas'
 import { crearEscenarioRouter, crearRouterFila } from '#tests/core/fabricas'
 import SuspenderServicio from '#core/actions/suspender_servicio'
 import { escenario, estadoServicio, generar } from '#tests/billing/ayudas_billing'
-import { EnviadorFalso, cookieDeSesion, nitAleatorio, usarEnviadorCodigo } from '#tests/portal/ayudas_portal'
+import {
+    EnviadorFalso,
+    cookieDeSesion,
+    nitAleatorio,
+    usarEnviadorCodigo,
+    procesarCodigosEncolados,
+} from '#tests/portal/ayudas_portal'
 import { aTexto, dec } from '#ledger/dinero'
 import { esCorregible, fechaLegible, motivoParaCliente, venceAlFinalDelDia } from '#portal/promesas'
 import { normalizarReglasPromesa, type ReglasPromesaParciales } from '#billing/reglas_promesa'
@@ -90,6 +96,7 @@ async function entrar(client: ApiClient, nit: string): Promise<string> {
         .post('/api/v1/portal/codigo')
         .header('X-Forwarded-For', ip)
         .json({ identificador: nit })
+    await procesarCodigosEncolados(pedido.body().solicitud)
     const verificado = await client
         .post('/api/v1/portal/verificar')
         .header('X-Forwarded-For', ip)

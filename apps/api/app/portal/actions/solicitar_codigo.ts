@@ -13,6 +13,7 @@ import EnviarMensajeDirecto from '#notify/actions/enviar_mensaje_directo'
 import { configPara } from '#notify/configuracion'
 import { chatTelegramPara, telegramPorEmpresa } from '#notify/telegram/vinculos'
 import { empresaDelServicio, empresaPrincipalDelCliente } from '#portal/marca'
+import { encolarEnvioCodigo } from '#portal/cola_codigos'
 
 /** Canales por los que puede ir el código: los destinos que `core.clientes` guarda. */
 export type CanalCodigo = 'correo' | 'telegram'
@@ -62,8 +63,14 @@ interface ClienteDestino {
  *   la petición): Telegram si es su canal preferido y está vinculado, si no correo, si no Telegram.
  * - Solo se guarda el hash. Un código nuevo reemplaza a los anteriores sin usar.
  * - Por identificador la respuesta es la misma exista o no el cliente (sin enumeración): una
- *   solicitud que no corresponde a nadie simplemente nunca verifica. Por IP sí se informa el
- *   destino enmascarado o que no hay destino, porque `/corte` ya identifica al cliente.
+ *   solicitud que no corresponde a nadie simplemente nunca verifica. Desde PORTAL-6 (auditoría de
+ *   dic. 2026) el envío no ocurre en la petición: si el cliente existe se encola en `portal-codigos`
+ *   (`#portal/cola_codigos`, acción `portal.enviar_codigo` en el worker) y, si no, se hace la misma
+ *   ida y vuelta a Redis sin encolar; mismo cuerpo, mismo status y tiempo parecido, nunca 503 por el
+ *   canal (el fallo queda en la cola y en la auditoría de `portal.enviar_codigo`). La auditoría de
+ *   esta acción anota `envio` (`encolado`, `no_encolado` si Redis falló).
+ * - Por IP sí se informa el destino enmascarado o que no hay destino, porque `/corte` ya identifica
+ *   al cliente; ahí el envío sigue en la petición (y 503 si el canal falla).
  * - Máximo `PORTAL_CODIGO_MAX_HORA` códigos por cliente por hora (además del límite por IP de la ruta).
  * - El envío es `EnviarMensajeDirecto` de notify (A6): un canal, el destino registrado, en el
  *   momento y con el código como `secreto` (ni `notify.envios` ni la auditoría lo guardan). Corre en
@@ -83,9 +90,29 @@ export default class SolicitarCodigoPortal extends DomainAction<EntradaSolicitar
         const ciega: SolicitudCodigo = { solicitud, expira_en: expira.toISO()!, destino: null }
         const porIp = input.por_ip === true
 
-        const identificado = porIp
-            ? await identificarOrigen({ ip: input.ip, codigo: input.codigo ?? null }, t.trx)
-            : null
+        if (!porIp) {
+            // PORTAL-6: nada de lo que pasa aquí depende de si el cliente existe, salvo el encolado.
+            const clienteId = await clientePorIdentificador(t.trx, input.identificador ?? '')
+            const envio = await encolarEnvioCodigo(
+                clienteId === null
+                    ? null
+                    : {
+                          cliente_id: clienteId,
+                          solicitud,
+                          expira_en: ciega.expira_en,
+                          ip: input.ip,
+                          request_id: t.ctx.requestId,
+                      },
+                solicitud,
+            )
+            if (clienteId !== null) {
+                t.fijarEntidad('cliente', clienteId)
+                t.anotarAuditoria({ envio })
+            }
+            return ciega
+        }
+
+        const identificado = await identificarOrigen({ ip: input.ip, codigo: input.codigo ?? null }, t.trx)
         const servicioId = identificado?.servicioId ?? null
         const delServicio =
             servicioId === null
@@ -97,19 +124,12 @@ export default class SolicitarCodigoPortal extends DomainAction<EntradaSolicitar
                       .first()) as {
                       cliente_id: number | string
                   } | null)
-        const clienteId = porIp
-            ? delServicio
-                ? Number(delServicio.cliente_id)
-                : null
-            : await clientePorIdentificador(t.trx, input.identificador ?? '')
+        const clienteId = delServicio ? Number(delServicio.cliente_id) : null
         if (clienteId === null) {
-            if (porIp) {
-                throw new ReglaNegocio(
-                    'No encontramos un servicio para tu conexión. Escribe tu NIT, CUI o usuario de conexión para recibir el código.',
-                    'no_identificado',
-                )
-            }
-            return ciega
+            throw new ReglaNegocio(
+                'No encontramos un servicio para tu conexión. Escribe tu NIT, CUI o usuario de conexión para recibir el código.',
+                'no_identificado',
+            )
         }
         t.fijarEntidad('cliente', clienteId)
 
@@ -122,17 +142,15 @@ export default class SolicitarCodigoPortal extends DomainAction<EntradaSolicitar
             proposito: 'acceso',
         })
         if (emitido.resultado === 'limite') {
-            if (!porIp) return ciega
             throw new DemasiadasPeticiones(emitido.reintentarEnS)
         }
         if (emitido.resultado === 'sin_destino') {
-            if (!porIp) return ciega
             throw new ReglaNegocio(
                 'No tienes un correo ni un Telegram registrado. Comunícate con soporte para actualizar tus datos.',
                 'sin_destino',
             )
         }
-        return { ...ciega, destino: porIp ? emitido.destino : null }
+        return { ...ciega, destino: emitido.destino }
     }
 }
 
