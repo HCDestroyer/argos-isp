@@ -32,9 +32,11 @@ import smartoltTraer from '#start/routes/smartolt_traer'
 import facturasIris from '#start/routes/facturas_iris'
 import nodo from '#start/routes/nodo'
 import iptv from '#start/routes/iptv'
+import directorio from '#start/routes/directorio'
 
 export const registroRutas: Ruta[] = [
     ...core,
+    ...directorio,
     ...network,
     ...billing,
     ...ledger,

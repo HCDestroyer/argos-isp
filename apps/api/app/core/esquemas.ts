@@ -256,6 +256,11 @@ export const Zona = definirEsquema(
             ...nulable(id),
             description: 'Empresa por defecto de los servicios nuevos de clientes de esta zona',
         },
+        municipio: {
+            ...nulable(texto),
+            description:
+                'Municipio de la zona (opcional). El directorio de clientes lo da como lugar del cliente (contrato Iris 0.20.0 §16.4)',
+        },
         activo: {
             ...booleano,
             description: 'false: desactivada (no se ofrece en el panel; sus clientes y routers no cambian)',

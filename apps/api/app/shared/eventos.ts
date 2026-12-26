@@ -340,6 +340,8 @@ export type CampoCatalogoCambiado =
     /** solo planes (plan v3, `contratos/tipos-servicio.md`): cambió el tipo de servicio o sus componentes */
     | 'tipo_servicio'
     | 'componentes'
+    /** solo zonas (directorio de clientes, contrato Iris 0.20.0 §16.4): cambió el municipio de la zona */
+    | 'municipio'
 
 /** Campos de `cuenta_bancaria.cambiada` (contrato Iris 0.8.0 §7.8); `empresa_id` no se edita. */
 export const CAMPOS_CUENTA_BANCARIA_CAMBIADA = [
@@ -354,6 +356,22 @@ export const CAMPOS_CUENTA_BANCARIA_CAMBIADA = [
 export type CampoCuentaBancariaCambiada = (typeof CAMPOS_CUENTA_BANCARIA_CAMBIADA)[number]
 
 export interface CatalogoEventos {
+    /**
+     * Directorio de clientes (contrato Iris 0.20.0 §16, `directorio-de-clientes.md` §10.4; internos, no
+     * van a Iris): cambió una conexión del Argos directorio (`conectada`, `probada`, `baja`, `sin_acceso`
+     * con el motivo en campos, `ajustes`). Nunca credenciales ni secretos.
+     */
+    'directorio.conexion_cambiada': {
+        servidor_id: number | null
+        accion: 'conectada' | 'probada' | 'baja' | 'sin_acceso' | 'incompatible' | 'ajustes'
+        campos: string[]
+    }
+    /** Cambió el alcance de directorio de un rol o de un usuario (`campos`: `pares`, `excluir_propio`). */
+    'directorio.alcance_cambiado': {
+        rol_id: number | null
+        usuario_id: number | null
+        campos: string[]
+    }
     // núcleo (A1). `empresa_id` (multiempresa, 2026-10-17): la empresa del servicio; aditivo.
     'servicio.creado': {
         servicio_id: number
@@ -2956,6 +2974,8 @@ export const EVENTOS = [
     'respaldo.descargado',
     'respaldo.borrado',
     'exportacion.generada',
+    'directorio.conexion_cambiada',
+    'directorio.alcance_cambiado',
 ] as const satisfies readonly NombreEvento[]
 
 type Faltantes = Exclude<NombreEvento, (typeof EVENTOS)[number]>

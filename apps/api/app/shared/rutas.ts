@@ -184,6 +184,20 @@ export interface DefinicionRuta<
      */
     actorSistemaIris?: true
     /**
+     * La ruta resuelve `X-Iris-Actor` ella misma, con su propio orden de errores (directorio de
+     * clientes, contrato Iris 0.20.0 §16.3: `sistema` es `403 actor_no_permitido` también en un
+     * `POST`). `despachar` no aplica entonces la regla general de `actorSistemaIris`; la acción la
+     * aplica y audita el rechazo.
+     */
+    actorIrisPropio?: true
+    /**
+     * El cuerpo y la query no se validan antes del handler: el handler recibe el cuerpo crudo y la
+     * acción lo valida (con el mismo validador u otras reglas) **dentro** de su ejecución, para que un
+     * `422` quede auditado y salga en el orden de errores que fija el contrato (directorio de clientes,
+     * §16.3 y §16.7). El validador declarado sigue documentando el OpenAPI.
+     */
+    validarEnHandler?: true
+    /**
      * Gancho que corre después de autenticar, autorizar e idempotencia, pero **antes** de validar
      * cuerpo y query con VineJS. Para el límite de peticiones: un cuerpo inválido (422) también
      * consume el cupo. Si lanza, ni se valida ni corre el handler.
@@ -286,8 +300,9 @@ export async function despachar(ruta: Ruta, ctx: HttpContext) {
             'Esta operación exige el header Idempotency-Key',
         )
     }
-    // Iris 0.14.2 §7.1: `X-Iris-Actor: sistema` solo en la lista cerrada (403/422/400 si no)
-    exigirActorSistemaIris(ctx, ruta.actorSistemaIris === true)
+    // Iris 0.14.2 §7.1: `X-Iris-Actor: sistema` solo en la lista cerrada (403/422/400 si no); las rutas
+    // con `actorIrisPropio` lo resuelven ellas (directorio, 0.20.0 §16.3)
+    if (!ruta.actorIrisPropio) exigirActorSistemaIris(ctx, ruta.actorSistemaIris === true)
     if (ruta.cabecerasIris === 'opcional') {
         exigirCabecerasIris(ctx, { opcional: true })
     } else if (typeof ruta.cabecerasIris === 'function' ? ruta.cabecerasIris(ctx) : ruta.cabecerasIris) {
@@ -295,8 +310,16 @@ export async function despachar(ruta: Ruta, ctx: HttpContext) {
     }
     if (ruta.antes) await ruta.antes(ctx)
     // multipart: `request.body()` trae los campos de texto; los archivos van por `request.file()`
-    const cuerpo = ruta.cuerpo ? await ruta.cuerpo.validate(ctx.request.body()) : undefined
-    const query = ruta.query ? await ruta.query.validate(ctx.request.qs()) : undefined
+    const cuerpo = ruta.validarEnHandler
+        ? ctx.request.body()
+        : ruta.cuerpo
+          ? await ruta.cuerpo.validate(ctx.request.body())
+          : undefined
+    const query = ruta.validarEnHandler
+        ? ctx.request.qs()
+        : ruta.query
+          ? await ruta.query.validate(ctx.request.qs())
+          : undefined
     if (!ruta.handler) throw new NoImplementado()
 
     const resultado = await ruta.handler(ctx, { cuerpo, query, params: ctx.params })

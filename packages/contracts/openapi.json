@@ -54,6 +54,9 @@
       "name": "configuracion"
     },
     {
+      "name": "directorio"
+    },
+    {
       "name": "documentos"
     },
     {
@@ -11821,7 +11824,8 @@
                 "webhook",
                 "interno",
                 "consola",
-                "sistema"
+                "sistema",
+                "directorio"
               ]
             }
           },
@@ -11842,7 +11846,8 @@
                 "webhook",
                 "interno",
                 "consola",
-                "sistema"
+                "sistema",
+                "directorio"
               ]
             }
           },
@@ -32320,6 +32325,1993 @@
           }
         },
         "x-permiso": "libro.amortizar_diferidos",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/ajustes": {
+      "get": {
+        "operationId": "directorioAjustesVer",
+        "summary": "Ajustes del directorio: rol encendido, exposición, nombre, topes y servidor_uid",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ajustes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.conexiones ni directorio.exponer ni directorio.alcance",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.conexiones",
+        "x-permisos-alternos": [
+          "directorio.exponer",
+          "directorio.alcance"
+        ],
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "directorioAjustesCambiar",
+        "summary": "Encender el directorio, nombrar este servidor y fijar los topes",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "activo": {
+                    "type": "boolean"
+                  },
+                  "nombre_servidor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "busquedas_persona_minuto": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "busquedas_persona_dia": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "lecturas_persona_minuto": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "busquedas_conector_minuto": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.conexiones; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.conexiones",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/alcances/roles/{id}": {
+      "get": {
+        "operationId": "directorioAlcanceRolVer",
+        "summary": "Alcance de directorio de un rol",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alcance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlcanceDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.alcance",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.alcance",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "directorioAlcanceRolFijar",
+        "summary": "Fijar el alcance de directorio de un rol (servidor, empresa y nivel)",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "excluir_propio": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Excluir el servidor propio. En un usuario, null hereda lo de sus roles"
+                  },
+                  "pares": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "servidor_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "empresa_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "nivel": {
+                          "type": "string",
+                          "enum": [
+                            "resultado",
+                            "basica",
+                            "servicios",
+                            "ninguno"
+                          ],
+                          "description": "`ninguno` solo en un usuario: quita el par que le da un rol"
+                        }
+                      },
+                      "required": [
+                        "servidor_id",
+                        "empresa_id",
+                        "nivel"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Versión leída (0 si no existía)"
+                  }
+                },
+                "required": [
+                  "pares",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Alcance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlcanceDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.alcance; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.alcance",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/alcances/usuarios/{id}": {
+      "get": {
+        "operationId": "directorioAlcanceUsuarioVer",
+        "summary": "Alcance de directorio propio de un usuario (ajusta lo que dan sus roles)",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alcance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlcanceDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.alcance",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.alcance",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "directorioAlcanceUsuarioFijar",
+        "summary": "Fijar el alcance de directorio de un usuario (`ninguno` quita un par de sus roles)",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "excluir_propio": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Excluir el servidor propio. En un usuario, null hereda lo de sus roles"
+                  },
+                  "pares": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "servidor_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "empresa_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "nivel": {
+                          "type": "string",
+                          "enum": [
+                            "resultado",
+                            "basica",
+                            "servicios",
+                            "ninguno"
+                          ],
+                          "description": "`ninguno` solo en un usuario: quita el par que le da un rol"
+                        }
+                      },
+                      "required": [
+                        "servidor_id",
+                        "empresa_id",
+                        "nivel"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Versión leída (0 si no existía)"
+                  }
+                },
+                "required": [
+                  "pares",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Alcance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlcanceDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.alcance; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.alcance",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/buscar": {
+      "post": {
+        "operationId": "directorioBuscar",
+        "summary": "Buscar clientes en los servidores Argos del directorio (§16.4)",
+        "description": "Siempre POST: el texto buscado nunca va en la URL. Una fila por (servidor, empresa, cliente), 20 por servidor como mucho, sin paginación a propósito. Un servidor que falla nunca hace fallar la búsqueda: `servidores[]` dice el estado de cada uno y `completa` es true solo si todos respondieron. Coincide por teléfono exacto, código exacto o nombre que contiene q (sin tildes); nunca por NIT/CUI. Con el token de Iris: `X-Iris-Actor: usuario:<id en Iris>` obligatorio (`X-Iris-Conversacion` opcional) y decide el usuario de Argos vinculado; errores en el orden de §16.3: `400 cabecera_iris_requerida`, `403 actor_ia_no_permitido`, `403 actor_no_permitido`, `409 iris_apagado`, `403 actor_sin_vinculo`, `403 actor_inactivo`, `403 actor_sin_permiso`, `403 sin_alcance_directorio`, `422 capacidad_no_disponible`. Además `422 validacion` (q, servidores con `servidor_no_disponible`, limite) y `429 limite_busquedas` (`Retry-After`, `extensions.alcance`: persona | conector).",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "description": "Texto buscado: de 3 a 100 caracteres (se recorta), sin caracteres de control"
+                  },
+                  "servidores": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxItems": 20,
+                    "description": "Ids de servidores del alcance, sin repetir; sin el campo, todos los del alcance"
+                  },
+                  "limite": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20,
+                    "description": "Por servidor; 20 por defecto"
+                  }
+                },
+                "required": [
+                  "q"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultados y estado de cada servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusquedaDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.buscar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; reintentar después de `Retry-After` segundos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.buscar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/clientes/leer": {
+      "post": {
+        "operationId": "directorioLeerCliente",
+        "summary": "Leer la ficha de un cliente de un servidor del directorio (§16.5)",
+        "description": "Lleva uno de `servidor_uid` (el que se guarda) o `servidor_id` (el de la sesión); sin ninguno o con los dos, `422 validacion` (`uno_de_dos`). `nivel`: basica | servicios. Con el token de Iris: `X-Iris-Actor: usuario:<id en Iris>` obligatorio (`X-Iris-Conversacion` opcional) y decide el usuario de Argos vinculado; errores en el orden de §16.3: `400 cabecera_iris_requerida`, `403 actor_ia_no_permitido`, `403 actor_no_permitido`, `409 iris_apagado`, `403 actor_sin_vinculo`, `403 actor_inactivo`, `403 actor_sin_permiso`, `403 sin_alcance_directorio`, `422 capacidad_no_disponible`. Además `403 fuera_de_alcance`, `403 nivel_no_permitido`, `404 cliente_no_encontrado`, `429 limite_busquedas` y `503 servidor_no_disponible` (`extensions.servidor`).",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "servidor_uid": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "UUID del servidor (el que Iris guarda)"
+                  },
+                  "servidor_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Id de la conexión en esta sesión"
+                  },
+                  "empresa_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "cliente_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nivel": {
+                    "type": "string",
+                    "enum": [
+                      "basica",
+                      "servicios"
+                    ]
+                  }
+                },
+                "required": [
+                  "empresa_id",
+                  "cliente_id",
+                  "nivel"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ficha al nivel pedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.buscar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; reintentar después de `Retry-After` segundos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.buscar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/conexion/canjear": {
+      "post": {
+        "operationId": "directorioCanjear",
+        "summary": "Canje del código de conexión de directorio (de servidor a servidor, sin sesión)",
+        "description": "Lo llama el Argos directorio con el código del enlace. `410 codigo_no_valido`, `403 directorio_no_expuesto`, `422 contrato_incompatible`, `503 uid_por_confirmar`.",
+        "tags": [
+          "directorio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 200
+                  },
+                  "directorio": {
+                    "type": "object",
+                    "properties": {
+                      "nombre": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "url_base": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "version_argos": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 50
+                      },
+                      "contrato_directorio": {
+                        "type": "string",
+                        "maxLength": 20
+                      }
+                    },
+                    "required": [
+                      "nombre",
+                      "url_base",
+                      "contrato_directorio"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "codigo",
+                  "directorio"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Credencial y secreto (solo en esta respuesta)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanjeDirectorio"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/conexion/revocar": {
+      "post": {
+        "operationId": "directorioRevocarConexion",
+        "summary": "El directorio da de baja su conexión (firmada; repetirla responde 401)",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revocada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.responder; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.responder",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/conexiones": {
+      "get": {
+        "operationId": "directorioConexiones",
+        "summary": "Servidores conectados al directorio (el propio primero); nunca credenciales",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conexiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConexionDirectorio"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.conexiones ni directorio.alcance",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.conexiones",
+        "x-permisos-alternos": [
+          "directorio.alcance"
+        ],
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "directorioConectar",
+        "summary": "Conectar un servidor dueño pegando su enlace (canje de servidor a servidor)",
+        "description": "`409 servidor_uid_duplicado` si ese uid ya tiene otra conexión viva; `422` con el código del dueño si el canje falla (`codigo_no_valido`, `directorio_no_expuesto`, `contrato_incompatible`) o `servidor_no_disponible`.",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enlace": {
+                    "type": "string",
+                    "maxLength": 800,
+                    "description": "`https://<dueño>/conectar#<codigo>`"
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Nombre con que se muestra (por defecto, el que informa el dueño)"
+                  }
+                },
+                "required": [
+                  "enlace"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Conexión creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConexionDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.conexiones; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.conexiones",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/conexiones/{id}/baja": {
+      "post": {
+        "operationId": "directorioDarBaja",
+        "summary": "Dar de baja una conexión (el dueño revoca la credencial)",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conexión dada de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConexionDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.conexiones; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.conexiones",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/conexiones/{id}/probar": {
+      "post": {
+        "operationId": "directorioProbar",
+        "summary": "Probar una conexión (versión del dueño); limpia el sin acceso si vuelve a responder",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaConexionDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.conexiones; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.conexiones",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/exposicion": {
+      "put": {
+        "operationId": "directorioExposicion",
+        "summary": "Exponer o dejar de exponer este servidor a otros directorios",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expone": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "expone",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.exponer; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.exponer",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/exposicion/codigos": {
+      "post": {
+        "operationId": "directorioGenerarCodigo",
+        "summary": "Código de conexión de directorio (un solo uso, 15 min) con empresas, nivel y tope",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "empresas": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "uniqueItems": true
+                  },
+                  "nivel_maximo": {
+                    "type": "string",
+                    "enum": [
+                      "resultado",
+                      "basica",
+                      "servicios"
+                    ]
+                  },
+                  "limite_por_minuto": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000,
+                    "description": "Peticiones por minuto de la credencial (600 por defecto)"
+                  }
+                },
+                "required": [
+                  "empresas",
+                  "nivel_maximo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Enlace (se muestra una sola vez)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigoDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.exponer; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.exponer",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/exposicion/credenciales": {
+      "get": {
+        "operationId": "directorioCredenciales",
+        "summary": "Credenciales que este servidor dio a otros directorios (sin token ni secreto)",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credenciales",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CredencialDirectorio"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.exponer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.exponer",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/exposicion/credenciales/{id}/revocar": {
+      "post": {
+        "operationId": "directorioRevocarCredencial",
+        "summary": "Revocar la credencial de un directorio (recibe 401 desde entonces)",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revocada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.exponer; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.exponer",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/servidor/buscar": {
+      "post": {
+        "operationId": "directorioServidorBuscar",
+        "summary": "Búsqueda que pide otro Argos (credencial del directorio y firma v2)",
+        "description": "Filtra por las empresas de la credencial (`403 empresa_no_permitida`). `401 firma_invalida` / `firma_repetida`, `403 directorio_no_expuesto`, `422 contrato_incompatible`, `429 limite_busquedas`, `503 uid_por_confirmar`.",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 100
+                  },
+                  "empresas": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxItems": 100,
+                    "uniqueItems": true
+                  },
+                  "limite": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "actor": {
+                    "type": "object",
+                    "properties": {
+                      "usuario_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "nombre": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "via": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "sistema": {
+                            "type": "string",
+                            "enum": [
+                              "iris"
+                            ]
+                          },
+                          "actor": {
+                            "type": "string",
+                            "pattern": "^usuario:[A-Za-z0-9_-]{1,64}$"
+                          }
+                        },
+                        "required": [
+                          "sistema",
+                          "actor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "usuario_id",
+                      "nombre"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Actor declarado por el directorio (va firmado en el cuerpo). Solo sirve para auditoría y topes; no da permisos"
+                  }
+                },
+                "required": [
+                  "q",
+                  "limite",
+                  "actor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Filas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusquedaDueno"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.responder; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.responder",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/servidor/clientes/leer": {
+      "post": {
+        "operationId": "directorioServidorLeer",
+        "summary": "Ficha que pide otro Argos, recortada al nivel máximo de la credencial",
+        "description": "`403 empresa_no_permitida`, `403 nivel_no_permitido`, `404 cliente_no_encontrado` y los de la firma.",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "empresa_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "cliente_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nivel": {
+                    "type": "string",
+                    "enum": [
+                      "resultado",
+                      "basica",
+                      "servicios"
+                    ]
+                  },
+                  "actor": {
+                    "type": "object",
+                    "properties": {
+                      "usuario_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "nombre": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "via": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "sistema": {
+                            "type": "string",
+                            "enum": [
+                              "iris"
+                            ]
+                          },
+                          "actor": {
+                            "type": "string",
+                            "pattern": "^usuario:[A-Za-z0-9_-]{1,64}$"
+                          }
+                        },
+                        "required": [
+                          "sistema",
+                          "actor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "usuario_id",
+                      "nombre"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Actor declarado por el directorio (va firmado en el cuerpo). Solo sirve para auditoría y topes; no da permisos"
+                  }
+                },
+                "required": [
+                  "empresa_id",
+                  "cliente_id",
+                  "nivel",
+                  "actor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaDueno"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.responder; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.responder",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/servidor/version": {
+      "get": {
+        "operationId": "directorioServidorVersion",
+        "summary": "Versión del dueño: servidor_uid, contrato_directorio, versión de Argos y si expone",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.responder",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.responder",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/directorio/servidores": {
+      "get": {
+        "operationId": "directorioServidores",
+        "summary": "Servidores del alcance de la persona, con su nivel efectivo y último estado (§16.5 bis)",
+        "description": "No consulta a ningún dueño ni deja auditoría: es una lectura de la configuración propia. Con el token de Iris: `X-Iris-Actor: usuario:<id en Iris>` obligatorio (`X-Iris-Conversacion` opcional) y decide el usuario de Argos vinculado; errores en el orden de §16.3: `400 cabecera_iris_requerida`, `403 actor_ia_no_permitido`, `403 actor_no_permitido`, `409 iris_apagado`, `403 actor_sin_vinculo`, `403 actor_inactivo`, `403 actor_sin_permiso`, `403 sin_alcance_directorio`, `422 capacidad_no_disponible`.",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Servidores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServidoresDirectorio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.buscar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.buscar",
         "x-implementado": true
       }
     },
@@ -109104,6 +111096,11 @@
                         "declaraciones.presentar",
                         "declaraciones.revisar",
                         "declaraciones.ver",
+                        "directorio.alcance",
+                        "directorio.buscar",
+                        "directorio.conexiones",
+                        "directorio.exponer",
+                        "directorio.responder",
                         "documentos.activar",
                         "documentos.crear",
                         "documentos.desactivar",
@@ -109700,6 +111697,11 @@
                         "declaraciones.presentar",
                         "declaraciones.revisar",
                         "declaraciones.ver",
+                        "directorio.alcance",
+                        "directorio.buscar",
+                        "directorio.conexiones",
+                        "directorio.exponer",
+                        "directorio.responder",
                         "documentos.activar",
                         "documentos.crear",
                         "documentos.desactivar",
@@ -130092,6 +132094,11 @@
                             "declaraciones.presentar",
                             "declaraciones.revisar",
                             "declaraciones.ver",
+                            "directorio.alcance",
+                            "directorio.buscar",
+                            "directorio.conexiones",
+                            "directorio.exponer",
+                            "directorio.responder",
                             "documentos.activar",
                             "documentos.crear",
                             "documentos.desactivar",
@@ -131955,6 +133962,15 @@
                     ],
                     "minimum": 1,
                     "description": "Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa)"
+                  },
+                  "municipio": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Municipio de la zona (opcional, lo llena el operador). Sale en el directorio de clientes como el lugar del cliente (contrato Iris 0.20.0 §16.4); null lo quita, ausente no lo cambia"
                   }
                 },
                 "required": [
@@ -132056,6 +134072,15 @@
                     ],
                     "minimum": 1,
                     "description": "Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa)"
+                  },
+                  "municipio": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Municipio de la zona (opcional, lo llena el operador). Sale en el directorio de clientes como el lugar del cliente (contrato Iris 0.20.0 §16.4); null lo quita, ausente no lo cambia"
                   },
                   "activo": {
                     "description": "false la desactiva y true la reactiva; ausente no la cambia",
@@ -134222,6 +136247,63 @@
           }
         }
       },
+      "AjustesDirectorio": {
+        "type": "object",
+        "required": [
+          "activo",
+          "expone",
+          "nombre_servidor",
+          "busquedas_persona_minuto",
+          "busquedas_persona_dia",
+          "lecturas_persona_minuto",
+          "busquedas_conector_minuto",
+          "version"
+        ],
+        "properties": {
+          "activo": {
+            "type": "boolean",
+            "description": "Rol de directorio encendido (capacidades.directorio_clientes)"
+          },
+          "expone": {
+            "type": "boolean",
+            "description": "Servidor dueño: expone su directorio a otros Argos"
+          },
+          "nombre_servidor": {
+            "type": "string"
+          },
+          "busquedas_persona_minuto": {
+            "type": "integer"
+          },
+          "busquedas_persona_dia": {
+            "type": "integer"
+          },
+          "lecturas_persona_minuto": {
+            "type": "integer"
+          },
+          "busquedas_conector_minuto": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "servidor_uid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID estable de esa instalación de Argos"
+          },
+          "uid_estado": {
+            "type": "string",
+            "enum": [
+              "sin_marca",
+              "confirmado",
+              "por_confirmar"
+            ]
+          },
+          "contrato_directorio": {
+            "type": "string"
+          }
+        }
+      },
       "AjustesIptvEmpresa": {
         "type": "object",
         "required": [
@@ -134439,6 +136521,68 @@
           "fabrica": {
             "type": "boolean",
             "description": "true si la empresa nunca los cambió"
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "AlcanceDirectorio": {
+        "type": "object",
+        "required": [
+          "sujeto_tipo",
+          "sujeto_id",
+          "excluir_propio",
+          "pares",
+          "version"
+        ],
+        "properties": {
+          "sujeto_tipo": {
+            "type": "string",
+            "enum": [
+              "rol",
+              "usuario"
+            ]
+          },
+          "sujeto_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "excluir_propio": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pares": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "servidor_id",
+                "empresa_id",
+                "nivel"
+              ],
+              "properties": {
+                "servidor_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "empresa_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nivel": {
+                  "type": "string",
+                  "enum": [
+                    "resultado",
+                    "basica",
+                    "servicios",
+                    "ninguno"
+                  ]
+                }
+              }
+            }
           },
           "version": {
             "type": "integer"
@@ -135338,7 +137482,8 @@
                   "webhook",
                   "interno",
                   "consola",
-                  "sistema"
+                  "sistema",
+                  "directorio"
                 ],
                 "description": "Canal de la petición que cerró (panel, api, ia…); null en cierres de antes del 17 dic. Siempre viene; opcional en el esquema"
               },
@@ -140731,6 +142876,246 @@
           }
         }
       },
+      "BusquedaDirectorio": {
+        "type": "object",
+        "required": [
+          "data",
+          "servidores",
+          "completa"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilaDirectorio"
+            }
+          },
+          "servidores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "servidor_uid",
+                "nombre",
+                "propio",
+                "estado",
+                "motivo",
+                "resultados",
+                "truncado"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "servidor_uid": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "UUID estable de esa instalación de Argos"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "propio": {
+                  "type": "boolean"
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "sin_respuesta",
+                    "sin_acceso",
+                    "incompatible",
+                    "en_pausa"
+                  ]
+                },
+                "motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "timeout",
+                    "error",
+                    "limite",
+                    "credencial_revocada",
+                    "no_expuesto",
+                    "uid_cambiado",
+                    "version",
+                    "circuito_abierto"
+                  ]
+                },
+                "resultados": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "truncado": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "completa": {
+            "type": "boolean",
+            "description": "true solo si todos los servidores consultados están en ok"
+          }
+        }
+      },
+      "BusquedaDueno": {
+        "type": "object",
+        "required": [
+          "servidor_uid",
+          "data",
+          "truncado"
+        ],
+        "properties": {
+          "servidor_uid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID estable de esa instalación de Argos"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "empresa",
+                "cliente_id",
+                "codigo",
+                "nombre",
+                "tipo",
+                "estado_general",
+                "servicios_total",
+                "servicios_total_cliente",
+                "zona",
+                "municipio",
+                "telefono_final",
+                "coincidencia",
+                "huellas"
+              ],
+              "properties": {
+                "empresa": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "nombre",
+                    "es_demo"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Id de la empresa en ese servidor"
+                    },
+                    "nombre": {
+                      "type": "string"
+                    },
+                    "es_demo": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "cliente_id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Id del cliente en ese servidor (la clave es el trío con servidor_uid y empresa.id)"
+                },
+                "codigo": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "persona",
+                    "empresa"
+                  ]
+                },
+                "estado_general": {
+                  "type": "string",
+                  "enum": [
+                    "suspendido",
+                    "limitado",
+                    "pendiente_instalacion",
+                    "activo",
+                    "retirado",
+                    "sin_servicios"
+                  ]
+                },
+                "servicios_total": {
+                  "type": "integer",
+                  "description": "Servicios no retirados del cliente en esa empresa"
+                },
+                "servicios_total_cliente": {
+                  "type": "integer",
+                  "description": "Servicios no retirados del cliente en las empresas del alcance de la persona en ese servidor"
+                },
+                "zona": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "municipio": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "El de la zona del cliente; nunca se deduce de la dirección"
+                },
+                "telefono_final": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "coincidencia": {
+                  "type": "string",
+                  "enum": [
+                    "nombre",
+                    "telefono",
+                    "codigo"
+                  ]
+                },
+                "huellas": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [],
+                  "properties": {},
+                  "description": "Fase F3; null en esta versión"
+                }
+              }
+            }
+          },
+          "truncado": {
+            "type": "boolean"
+          }
+        }
+      },
       "BusquedaGuardada": {
         "type": "object",
         "required": [
@@ -141865,15 +144250,106 @@
               "firma_v2": {
                 "type": "boolean",
                 "description": "Contrato Iris 0.19.0 §1.3: Argos acepta la firma v2 (`v2=<hex(HMAC-SHA256(secreto, id.timestamp.cuerpo))>`) en los webhooks Iris → Argos. Iris manda `v1=…,v2=…` cuando la ve en `true`"
+              },
+              "directorio_clientes": {
+                "type": "boolean",
+                "description": "Contrato Iris 0.20.0 §16.2: este Argos tiene el rol de directorio de clientes encendido. Una sola marca por instalación. Con false, sin el campo o con un contrato < 0.20.0, Iris no muestra el buscador"
               }
             },
             "required": [
               "aprovisionamiento",
               "equipos",
               "iptv",
-              "firma_v2"
+              "firma_v2",
+              "directorio_clientes"
             ],
             "additionalProperties": false
+          }
+        }
+      },
+      "CanjeDirectorio": {
+        "type": "object",
+        "required": [
+          "credencial",
+          "secreto_firma",
+          "conexion_id",
+          "servidor",
+          "empresas",
+          "nivel_maximo",
+          "limite_por_minuto"
+        ],
+        "properties": {
+          "credencial": {
+            "type": "string",
+            "description": "`atk_` del usuario técnico «Directorio · …»; solo aquí"
+          },
+          "secreto_firma": {
+            "type": "string",
+            "description": "Secreto de la firma v2; solo aquí"
+          },
+          "conexion_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "servidor": {
+            "type": "object",
+            "required": [
+              "servidor_uid",
+              "nombre",
+              "version_argos",
+              "contrato_directorio"
+            ],
+            "properties": {
+              "servidor_uid": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID estable de esa instalación de Argos"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "version_argos": {
+                "type": "string"
+              },
+              "contrato_directorio": {
+                "type": "string"
+              }
+            }
+          },
+          "empresas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "nombre",
+                "es_demo"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Id de la empresa en ese servidor"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "es_demo": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "nivel_maximo": {
+            "type": "string",
+            "enum": [
+              "resultado",
+              "basica",
+              "servicios"
+            ]
+          },
+          "limite_por_minuto": {
+            "type": "integer"
           }
         }
       },
@@ -144497,6 +146973,23 @@
           }
         }
       },
+      "CodigoDirectorio": {
+        "type": "object",
+        "required": [
+          "enlace",
+          "vence_en"
+        ],
+        "properties": {
+          "enlace": {
+            "type": "string",
+            "description": "`https://<dueño>/conectar#<codigo>`; se muestra una sola vez"
+          },
+          "vence_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CodigoIdentificacion": {
         "type": "object",
         "required": [
@@ -147054,6 +149547,162 @@
               "null"
             ],
             "description": "Secreto para validar las firmas de Nodo, en claro solo cuando se acaba de generar (se copia a Nodo); después `***`"
+          }
+        }
+      },
+      "ConexionDirectorio": {
+        "type": "object",
+        "required": [
+          "id",
+          "propio",
+          "nombre",
+          "url_base",
+          "servidor_uid",
+          "credencial",
+          "secreto_firma",
+          "version_argos",
+          "contrato_directorio",
+          "empresas",
+          "nivel_maximo",
+          "limite_por_minuto",
+          "sin_acceso_motivo",
+          "sin_acceso_desde",
+          "uid_rechazado",
+          "dado_de_baja_en",
+          "version",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "propio": {
+            "type": "boolean"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "url_base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servidor_uid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "UUID estable de esa instalación de Argos"
+          },
+          "credencial": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ]
+          },
+          "secreto_firma": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ]
+          },
+          "version_argos": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contrato_directorio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "nombre",
+                "es_demo"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Id de la empresa en ese servidor"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "es_demo": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "nivel_maximo": {
+            "type": "string",
+            "enum": [
+              "resultado",
+              "basica",
+              "servicios"
+            ]
+          },
+          "limite_por_minuto": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sin_acceso_motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "credencial_revocada",
+              "no_expuesto",
+              "uid_cambiado"
+            ]
+          },
+          "sin_acceso_desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "uid_rechazado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Uid con que respondió el dueño cuando no era el guardado"
+          },
+          "dado_de_baja_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -151466,6 +154115,105 @@
           "credencial": {
             "type": "string",
             "description": "En claro; cada consulta queda auditada"
+          }
+        }
+      },
+      "CredencialDirectorio": {
+        "type": "object",
+        "required": [
+          "id",
+          "usuario_id",
+          "directorio_nombre",
+          "directorio_url_base",
+          "directorio_version_argos",
+          "directorio_contrato",
+          "empresas",
+          "nivel_maximo",
+          "limite_por_minuto",
+          "credencial",
+          "secreto_firma",
+          "revocada_en",
+          "motivo_revocacion",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "usuario_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "directorio_nombre": {
+            "type": "string"
+          },
+          "directorio_url_base": {
+            "type": "string"
+          },
+          "directorio_version_argos": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "directorio_contrato": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "nivel_maximo": {
+            "type": "string",
+            "enum": [
+              "resultado",
+              "basica",
+              "servicios"
+            ]
+          },
+          "limite_por_minuto": {
+            "type": "integer"
+          },
+          "credencial": {
+            "type": "string",
+            "enum": [
+              "***"
+            ]
+          },
+          "secreto_firma": {
+            "type": "string",
+            "enum": [
+              "***"
+            ]
+          },
+          "revocada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "motivo_revocacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "dueno",
+              "directorio",
+              "uid_regenerado"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -160291,13 +163039,18 @@
               "firma_v2": {
                 "type": "boolean",
                 "description": "Contrato Iris 0.19.0 §1.3: Argos acepta la firma v2 (`v2=<hex(HMAC-SHA256(secreto, id.timestamp.cuerpo))>`) en los webhooks Iris → Argos. Iris manda `v1=…,v2=…` cuando la ve en `true`"
+              },
+              "directorio_clientes": {
+                "type": "boolean",
+                "description": "Contrato Iris 0.20.0 §16.2: este Argos tiene el rol de directorio de clientes encendido. Una sola marca por instalación. Con false, sin el campo o con un contrato < 0.20.0, Iris no muestra el buscador"
               }
             },
             "required": [
               "aprovisionamiento",
               "equipos",
               "iptv",
-              "firma_v2"
+              "firma_v2",
+              "directorio_clientes"
             ],
             "additionalProperties": false
           }
@@ -164120,6 +166873,481 @@
             "description": "Todas las filas del año (altas y retiros)"
           }
         }
+      },
+      "FichaDirectorio": {
+        "type": "object",
+        "required": [
+          "servidor_id",
+          "servidor_uid",
+          "empresa",
+          "nivel",
+          "cliente",
+          "leido_en"
+        ],
+        "properties": {
+          "servidor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "servidor_uid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID estable de esa instalación de Argos"
+          },
+          "empresa": {
+            "type": "object",
+            "required": [
+              "id",
+              "nombre",
+              "es_demo"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Id de la empresa en ese servidor"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "es_demo": {
+                "type": "boolean"
+              }
+            }
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "basica",
+              "servicios"
+            ]
+          },
+          "cliente": {
+            "type": "object",
+            "required": [
+              "id",
+              "codigo",
+              "nombre",
+              "tipo",
+              "estado_general",
+              "servicios_total",
+              "servicios_total_cliente",
+              "zona",
+              "municipio",
+              "telefono",
+              "movil",
+              "email",
+              "direccion",
+              "referencia"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "codigo": {
+                "type": "string"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "persona",
+                  "empresa"
+                ]
+              },
+              "estado_general": {
+                "type": "string"
+              },
+              "servicios_total": {
+                "type": "integer"
+              },
+              "servicios_total_cliente": {
+                "type": "integer"
+              },
+              "zona": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "id",
+                  "nombre"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nombre": {
+                    "type": "string"
+                  }
+                }
+              },
+              "municipio": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "telefono": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "movil": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direccion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "referencia": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "servicios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "codigo",
+                "tipo_servicio",
+                "estado",
+                "plan",
+                "direccion",
+                "desde"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "codigo": {
+                  "type": "string"
+                },
+                "tipo_servicio": {
+                  "type": "string"
+                },
+                "estado": {
+                  "type": "string"
+                },
+                "plan": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "direccion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "desde": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            },
+            "description": "Solo con nivel servicios (retirados incluidos)"
+          },
+          "leido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FichaDueno": {
+        "type": "object",
+        "required": [
+          "servidor_uid",
+          "empresa",
+          "nivel",
+          "cliente",
+          "leido_en"
+        ],
+        "properties": {
+          "servidor_uid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID estable de esa instalación de Argos"
+          },
+          "empresa": {
+            "type": "object",
+            "required": [
+              "id",
+              "nombre",
+              "es_demo"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Id de la empresa en ese servidor"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "es_demo": {
+                "type": "boolean"
+              }
+            }
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "basica",
+              "servicios"
+            ]
+          },
+          "cliente": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "servicios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "codigo",
+                "tipo_servicio",
+                "estado",
+                "plan",
+                "direccion",
+                "desde"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "codigo": {
+                  "type": "string"
+                },
+                "tipo_servicio": {
+                  "type": "string"
+                },
+                "estado": {
+                  "type": "string"
+                },
+                "plan": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "direccion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "desde": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            }
+          },
+          "leido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FilaDirectorio": {
+        "type": "object",
+        "required": [
+          "servidor_id",
+          "servidor_uid",
+          "empresa",
+          "cliente_id",
+          "codigo",
+          "nombre",
+          "tipo",
+          "estado_general",
+          "servicios_total",
+          "servicios_total_cliente",
+          "zona",
+          "municipio",
+          "telefono_final",
+          "coincidencia",
+          "grupo",
+          "grupo_tipo"
+        ],
+        "properties": {
+          "servidor_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Id de la conexión en el Argos directorio: vale solo en la sesión"
+          },
+          "servidor_uid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID estable de esa instalación de Argos"
+          },
+          "empresa": {
+            "type": "object",
+            "required": [
+              "id",
+              "nombre",
+              "es_demo"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Id de la empresa en ese servidor"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "es_demo": {
+                "type": "boolean"
+              }
+            }
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Id del cliente en ese servidor (la clave es el trío con servidor_uid y empresa.id)"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "persona",
+              "empresa"
+            ]
+          },
+          "estado_general": {
+            "type": "string",
+            "enum": [
+              "suspendido",
+              "limitado",
+              "pendiente_instalacion",
+              "activo",
+              "retirado",
+              "sin_servicios"
+            ]
+          },
+          "servicios_total": {
+            "type": "integer",
+            "description": "Servicios no retirados del cliente en esa empresa"
+          },
+          "servicios_total_cliente": {
+            "type": "integer",
+            "description": "Servicios no retirados del cliente en las empresas del alcance de la persona en ese servidor"
+          },
+          "zona": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El de la zona del cliente; nunca se deduce de la dirección"
+          },
+          "telefono_final": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Últimos 4 dígitos del primer teléfono normalizado"
+          },
+          "coincidencia": {
+            "type": "string",
+            "enum": [
+              "nombre",
+              "telefono",
+              "codigo"
+            ]
+          },
+          "grupo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Número de grupo válido solo en esta respuesta"
+          },
+          "grupo_tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "misma_ficha",
+              "misma_persona",
+              "misma_empresa",
+              "posible"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "FoliosLibro": {
         "type": "object",
@@ -171605,6 +174833,11 @@
           "declaraciones.presentar",
           "declaraciones.revisar",
           "declaraciones.ver",
+          "directorio.alcance",
+          "directorio.buscar",
+          "directorio.conexiones",
+          "directorio.exponer",
+          "directorio.responder",
           "documentos.activar",
           "documentos.crear",
           "documentos.desactivar",
@@ -172093,6 +175326,11 @@
           "Marcar una declaración como presentada en la SAT (el sistema no la envía)",
           "Marcar como revisado un borrador de declaración",
           "Ver obligaciones fiscales y borradores de declaraciones",
+          "Administrar quién busca en el directorio de clientes: servidores, empresas y nivel por rol y por usuario",
+          "Buscar clientes en los servidores Argos del directorio y leer su ficha hasta el nivel de su alcance",
+          "Conectar, probar y dar de baja los servidores Argos del directorio de clientes, y encender el directorio",
+          "En el servidor dueño: emitir y revocar los códigos y credenciales con que otro Argos busca en sus clientes",
+          "Responder búsquedas y lecturas del directorio de clientes (solo la credencial servidor a servidor de otro Argos)",
           "Volver a activar una plantilla de documento desactivada",
           "Crear otra plantilla de un documento (carta o POS 80 mm), desde la de fábrica o copiando otra",
           "Desactivar una plantilla de documento (nunca la predeterminada)",
@@ -183952,6 +187190,45 @@
           }
         }
       },
+      "PruebaConexionDirectorio": {
+        "type": "object",
+        "required": [
+          "estado",
+          "motivo",
+          "servidor"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "sin_respuesta",
+              "sin_acceso",
+              "incompatible",
+              "en_pausa"
+            ]
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "timeout",
+              "error",
+              "limite",
+              "credencial_revocada",
+              "no_expuesto",
+              "uid_cambiado",
+              "version",
+              "circuito_abierto"
+            ]
+          },
+          "servidor": {
+            "$ref": "#/components/schemas/ConexionDirectorio"
+          }
+        }
+      },
       "PruebaConexionOrigen": {
         "type": "object",
         "required": [
@@ -195244,6 +198521,9 @@
               "declaraciones.presentar",
               "declaraciones.revisar",
               "declaraciones.ver",
+              "directorio.alcance",
+              "directorio.conexiones",
+              "directorio.exponer",
               "documentos.activar",
               "documentos.crear",
               "documentos.desactivar",
@@ -197658,6 +200938,70 @@
               }
             },
             "description": "Clientes con al menos un servicio en ese estado (como clientes de GET /dashboard/resumen)"
+          }
+        }
+      },
+      "ServidoresDirectorio": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "servidor_uid",
+                "nombre",
+                "propio",
+                "nivel_maximo",
+                "estado"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "servidor_uid": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "UUID estable de esa instalación de Argos"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "propio": {
+                  "type": "boolean"
+                },
+                "nivel_maximo": {
+                  "type": "string",
+                  "enum": [
+                    "resultado",
+                    "basica",
+                    "servicios"
+                  ]
+                },
+                "estado": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "ok",
+                    "sin_respuesta",
+                    "sin_acceso",
+                    "incompatible",
+                    "en_pausa"
+                  ],
+                  "description": "Último estado conocido, sin consultar al dueño"
+                }
+              }
+            }
           }
         }
       },
@@ -205330,6 +208674,38 @@
           }
         }
       },
+      "VersionDirectorio": {
+        "type": "object",
+        "required": [
+          "servidor_uid",
+          "contrato_directorio",
+          "version_argos",
+          "expone",
+          "huella_versiones"
+        ],
+        "properties": {
+          "servidor_uid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID estable de esa instalación de Argos"
+          },
+          "contrato_directorio": {
+            "type": "string"
+          },
+          "version_argos": {
+            "type": "string"
+          },
+          "expone": {
+            "type": "boolean"
+          },
+          "huella_versiones": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      },
       "VersionInstalada": {
         "type": "object",
         "required": [
@@ -207831,6 +211207,7 @@
           "id",
           "nombre",
           "empresa_sugerida_id",
+          "municipio",
           "activo",
           "version",
           "created_at",
@@ -207851,6 +211228,13 @@
             ],
             "minimum": 1,
             "description": "Empresa por defecto de los servicios nuevos de clientes de esta zona"
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Municipio de la zona (opcional). El directorio de clientes lo da como lugar del cliente (contrato Iris 0.20.0 §16.4)"
           },
           "activo": {
             "type": "boolean",

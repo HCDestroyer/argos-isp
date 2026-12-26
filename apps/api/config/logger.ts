@@ -24,6 +24,9 @@ const CAMPOS_SECRETOS = [
     'refresh_token',
     'api_key',
     'credenciales',
+    // directorio de clientes (contrato Iris 0.20.0 §16.9): la credencial `atk_` y el secreto de firma
+    'credencial',
+    'secreto_firma',
     'authorization',
     'cookie',
 ] as const
@@ -32,6 +35,7 @@ const CABECERAS_SECRETAS = [
     'authorization',
     'cookie',
     'x-webhook-signature',
+    'x-directorio-firma',
     'x-argos-nodo-token',
     'x-telegram-bot-api-secret-token',
     'x-api-key',

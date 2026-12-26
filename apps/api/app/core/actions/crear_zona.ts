@@ -7,6 +7,8 @@ export interface EntradaCrearZona {
     nombre: string
     /** empresa sugerida para los servicios nuevos de clientes de la zona (multiempresa) */
     empresa_sugerida_id?: number | null
+    /** municipio de la zona (directorio de clientes, contrato Iris 0.20.0 §16.4) */
+    municipio?: string | null
 }
 
 /** Zona geográfica o comercial; agrupa clientes y sirve de alcance en el ACL. */
@@ -22,7 +24,11 @@ export default class CrearZona extends DomainAction<EntradaCrearZona, Awaited<Re
         const [fila] = (await t.trx
             .insertQuery()
             .table('core.zonas')
-            .insert({ nombre: input.nombre, empresa_sugerida_id: input.empresa_sugerida_id ?? null })
+            .insert({
+                nombre: input.nombre,
+                empresa_sugerida_id: input.empresa_sugerida_id ?? null,
+                municipio: input.municipio ?? null,
+            })
             .returning('id')) as Array<{ id: number }>
         t.fijarEntidad('zona', fila!.id)
         const zona = await verZona(fila!.id, t.trx)

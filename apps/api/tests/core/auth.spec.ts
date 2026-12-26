@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { NOMBRES_PERMISOS } from '#core/permisos'
+import { ROLES_BASE } from '#core/permisos'
 import { estado, usuarioConRoles } from '#tests/ayudas'
 
 const PROBLEM_JSON = 'application/problem+json; charset=utf-8'
@@ -15,7 +15,8 @@ test.group('Auth: login y /me', () => {
         assert.match(cuerpo.token, /^oat_/)
         assert.properties(cuerpo.usuario, ['id', 'nombre', 'email', 'roles', 'permisos'])
         assert.deepEqual(cuerpo.usuario.roles, ['admin'])
-        assert.sameMembers(cuerpo.usuario.permisos, NOMBRES_PERMISOS)
+        // admin: todo salvo lo que solo se asigna (`SOLO_ASIGNADOS`, directorio de clientes 0.20.0)
+        assert.sameMembers(cuerpo.usuario.permisos, [...ROLES_BASE.admin!.permisos])
 
         const me = await estado(client.get('/api/v1/me').bearerToken(cuerpo.token), 200)
         // el `usuario` del login es el mismo `Me` de GET /me, vencimientos incluidos

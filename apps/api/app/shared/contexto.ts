@@ -32,6 +32,11 @@ export const CANALES = [
     'consola',
     /** lecturas de Iris sin persona (`X-Iris-Actor: sistema`, contrato Iris 0.14.2 §7.1) */
     'sistema',
+    /**
+     * peticiones de otro Argos que usa este como servidor dueño del directorio de clientes (contrato
+     * Iris 0.20.0 §16.8: `directorio.responder_busqueda` y `directorio.responder_lectura`)
+     */
+    'directorio',
 ] as const
 export type Canal = (typeof CANALES)[number]
 

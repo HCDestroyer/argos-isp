@@ -738,6 +738,18 @@ export const PERMISOS = {
         'Aceptar una «pareja con retención» del extracto: registra el pago del cliente con su retención y concilia la línea',
     'constancias.marcar_recibida':
         'Marcar recibida la constancia de retención de un cliente que quedó «por recibir» (número y fecha)',
+    // directorio de clientes entre varios Argos (contrato Iris 0.20.0 §16; nadie los tiene por defecto,
+    // salvo admin los de administrar: `SOLO_ASIGNADOS`)
+    'directorio.buscar':
+        'Buscar clientes en los servidores Argos del directorio y leer su ficha hasta el nivel de su alcance',
+    'directorio.alcance':
+        'Administrar quién busca en el directorio de clientes: servidores, empresas y nivel por rol y por usuario',
+    'directorio.conexiones':
+        'Conectar, probar y dar de baja los servidores Argos del directorio de clientes, y encender el directorio',
+    'directorio.exponer':
+        'En el servidor dueño: emitir y revocar los códigos y credenciales con que otro Argos busca en sus clientes',
+    'directorio.responder':
+        'Responder búsquedas y lecturas del directorio de clientes (solo la credencial servidor a servidor de otro Argos)',
 } as const satisfies Record<string, string>
 
 export type Permiso = keyof typeof PERMISOS
@@ -747,6 +759,13 @@ export const NOMBRES_PERMISOS = Object.keys(PERMISOS).sort() as Permiso[]
 export function esPermiso(nombre: string): nombre is Permiso {
     return Object.hasOwn(PERMISOS, nombre)
 }
+
+/**
+ * Permisos que ningún rol base tiene, ni siquiera `admin`: los asigna un administrador a una persona o a
+ * un rol (directorio de clientes, contrato Iris 0.20.0 §16.3: «por defecto nadie puede buscar»), o los
+ * lleva solo un usuario técnico (`directorio.responder`, la credencial de otro Argos).
+ */
+export const SOLO_ASIGNADOS: readonly Permiso[] = ['directorio.buscar', 'directorio.responder']
 
 /** `.ver` que no van al rol `lectura`: solo `admin` (decisión del PM, respaldos §10.2). */
 const VER_SOLO_ADMIN: readonly Permiso[] = ['respaldos.ver']
@@ -799,7 +818,7 @@ const PERMISOS_BUSQUEDAS_PROPIAS = [
 export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonly Permiso[] }> = {
     admin: {
         descripcion: 'Acceso total',
-        permisos: NOMBRES_PERMISOS,
+        permisos: NOMBRES_PERMISOS.filter((p) => !SOLO_ASIGNADOS.includes(p)),
     },
     cajero: {
         descripcion: 'Cobro en caja: pagos, turnos y promesas',
