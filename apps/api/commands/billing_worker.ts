@@ -7,11 +7,14 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
  * (servicio `billing-worker` del docker-compose, A6). Lógica en `app/billing` (acciones).
  *
  * Además consume el grupo `billing` del bus de eventos (`pago.registrado` → cumplir promesas,
- * `ConsumidorBilling`; `factura.*`, `pago.*`, `promesa.*` y `servicio.estado_cambiado` →
- * refrescar los resúmenes del dashboard, `ConsumidorResumenes`; `fiscal.parametros_cambiados` →
+ * `ConsumidorBilling`; `fiscal.parametros_cambiados` →
  * invalidar la caché de parámetros fiscales, `ConsumidorFiscal`, y regenerar el calendario fiscal
  * si cambió el régimen, una bandera o un plazo, `ConsumidorCalendario`; `pago.registrado` → pedir la
  * certificación de los avisos de cobro cubiertos, `ConsumidorFel`); `--sin-eventos` lo apaga.
+ *
+ * Los resúmenes del dashboard van en su propio grupo `resumenes` (`EjecutorResumenes`: `factura.*`,
+ * `pago.*`, `promesa.*`, `servicio.estado_cambiado` y `servicio.creado` marcan las vistas y se
+ * refrescan una vez por lote), para no retrasar a los consumidores de `billing`.
  *
  * Consume además el grupo `inventario` (`ConsumidorInventario`: `servicio.estado_cambiado` → equipos
  * en comodato por recuperar).
@@ -66,16 +69,13 @@ export default class BillingWorker extends BaseCommand {
         if (!this.sinEventos) {
             const { EjecutorGrupo } = await import('#shared/eventos_bus')
             const { ConsumidorBilling } = await import('#billing/consumidor')
-            const { ConsumidorResumenes } = await import('#billing/reportes/resumenes')
             const { ConsumidorFiscal } = await import('#fiscal/consumidor')
             const { ConsumidorFel } = await import('#fiscal/consumidor_fel')
             const { ConsumidorCalendario } = await import('#fiscal/consumidor_calendario')
-            // promesas primero (pueden cambiar estados) y después los resúmenes del dashboard
             const grupo = new EjecutorGrupo({
                 grupo: 'billing',
                 consumidores: [
                     new ConsumidorBilling(),
-                    new ConsumidorResumenes(),
                     new ConsumidorFiscal(),
                     new ConsumidorFel(),
                     new ConsumidorCalendario(),
@@ -84,6 +84,13 @@ export default class BillingWorker extends BaseCommand {
             grupo.iniciar()
             ejecutores.push(grupo)
             this.logger.info(`billing:worker consumiendo el grupo billing de ${grupo.stream}`)
+
+            // resúmenes del dashboard: grupo propio, un refresco por vista y lote (no por evento)
+            const { EjecutorResumenes } = await import('#billing/reportes/resumenes')
+            const resumenes = new EjecutorResumenes()
+            resumenes.iniciar()
+            ejecutores.push(resumenes)
+            this.logger.info(`billing:worker consumiendo el grupo resumenes de ${resumenes.stream}`)
 
             // programa de lealtad: grupo propio (un fallo de lealtad no reintenta los consumidores de billing)
             const { ConsumidorLealtad } = await import('#lealtad/consumidor')

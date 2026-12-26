@@ -1,7 +1,9 @@
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import type { ConsumidorEventos, EventoEntrante } from '#shared/eventos_bus'
+import type { Redis } from 'ioredis'
+import logger from '@adonisjs/core/services/logger'
+import { EjecutorGrupo, type ConsumidorEventos, type EventoEntrante } from '#shared/eventos_bus'
 import { aTexto, dec } from '#ledger/dinero'
 import { ZONA_NEGOCIO, hoyGuatemala } from '#ledger/fechas'
 import { fuenteCarteraHistorica } from '#billing/reportes/reportes'
@@ -10,11 +12,21 @@ import { fuenteCarteraHistorica } from '#billing/reportes/reportes'
  * Resúmenes del dashboard (`GET /dashboard/resumen`): vistas materializadas de
  * `billing.resumen_*` que se refrescan **por evento** (nunca por intervalo ni TTL).
  *
- * `ConsumidorResumenes` (grupo `billing`, `node ace billing:worker`) refresca solo las vistas
- * que el evento puede cambiar. Refrescar recalcula desde las tablas fuente: repetir un evento
- * (entrega al menos una vez) deja el mismo resultado, así que es idempotente por construcción.
- * No es lógica de negocio (no decide nada ni cambia datos de negocio): es la invalidación de un
- * dato derivado, como las cachés de RADIUS; por eso no pasa por una acción ni deja auditoría.
+ * `ConsumidorResumenes` (grupo propio `resumenes`, `EjecutorResumenes` en `node ace billing:worker`)
+ * no refresca: marca como pendientes las vistas que el evento puede cambiar. Después de cada lote del
+ * stream, el ejecutor refresca **una vez** cada vista marcada (`refrescarPendientes`): el día de
+ * facturación son decenas de miles de eventos y antes cada uno rehacía 2 o 3 vistas en serie,
+ * delante de `ConsumidorFel` y los demás consumidores del grupo `billing`.
+ *
+ * Refrescar recalcula desde las tablas fuente: repetir un evento (entrega al menos una vez) deja el
+ * mismo resultado, así que es idempotente por construcción. No es lógica de negocio (no decide nada
+ * ni cambia datos de negocio): es la invalidación de un dato derivado, como las cachés de RADIUS; por
+ * eso no pasa por una acción ni deja auditoría.
+ *
+ * Varias copias del worker (regla 14): cada vista se refresca con su candado consultivo
+ * (`pg_try_advisory_xact_lock`), así dos copias no encolan dos `REFRESH ... CONCURRENTLY` de la misma
+ * vista. La marca se borra antes de refrescar y, al soltar el candado, se vuelve a mirar: una marca
+ * que llegó mientras otra copia refrescaba no se pierde.
  */
 
 export const VISTAS_RESUMEN = [
@@ -35,7 +47,7 @@ export function vistasDeEvento(evento: string): VistaResumen[] {
     return []
 }
 
-/** Refresca las vistas (CONCURRENTLY, vía la función SECURITY DEFINER) y anota el evento. */
+/** Refresca ya las vistas (CONCURRENTLY, vía la función SECURITY DEFINER) y anota el evento. */
 export async function refrescarResumenes(
     vistas: readonly VistaResumen[] = VISTAS_RESUMEN,
     eventoId: number | null = null,
@@ -44,15 +56,89 @@ export async function refrescarResumenes(
     if (vistas.includes('resumen_cartera')) await asegurarCierresCartera()
     for (const vista of new Set(vistas)) {
         await db.rawQuery('SELECT billing.refrescar_resumen(?)', [vista])
+        await anotarRefresco(vista, eventoId)
+    }
+}
+
+async function anotarRefresco(vista: VistaResumen, eventoId: number | null): Promise<void> {
+    await db.rawQuery(
+        `INSERT INTO billing.resumenes_refrescos (vista, refrescado_en, ultimo_evento_id, refrescos)
+         VALUES (?, now(), ?, 1)
+         ON CONFLICT (vista) DO UPDATE SET
+             refrescado_en = now(),
+             ultimo_evento_id = greatest(billing.resumenes_refrescos.ultimo_evento_id, excluded.ultimo_evento_id),
+             refrescos = billing.resumenes_refrescos.refrescos + 1`,
+        [vista, eventoId],
+    )
+}
+
+/** Marca las vistas para el próximo refresco (barato: una fila por vista) y anota el evento. */
+export async function marcarResumenesPendientes(
+    vistas: readonly VistaResumen[],
+    eventoId: number | null = null,
+): Promise<void> {
+    for (const vista of new Set(vistas)) {
         await db.rawQuery(
-            `INSERT INTO billing.resumenes_refrescos (vista, refrescado_en, ultimo_evento_id, refrescos)
-             VALUES (?, now(), ?, 1)
+            `INSERT INTO billing.resumenes_refrescos (vista, ultimo_evento_id, pendiente, pedido_en)
+             VALUES (?, ?, true, now())
              ON CONFLICT (vista) DO UPDATE SET
-                 refrescado_en = now(),
-                 ultimo_evento_id = greatest(billing.resumenes_refrescos.ultimo_evento_id, excluded.ultimo_evento_id),
-                 refrescos = billing.resumenes_refrescos.refrescos + 1`,
+                 pendiente = true,
+                 pedido_en = coalesce(billing.resumenes_refrescos.pedido_en, now()),
+                 ultimo_evento_id = greatest(billing.resumenes_refrescos.ultimo_evento_id, excluded.ultimo_evento_id)`,
             [vista, eventoId],
         )
+    }
+}
+
+/** Vueltas máximas por vista y llamada: con carga sostenida, lo que siga marcado va en el lote siguiente. */
+const VUELTAS_REFRESCO = 5
+
+/**
+ * Refresca una vez cada vista marcada. Devuelve las vistas que siguen marcadas (otra copia las está
+ * refrescando o llegaron más marcas de las que caben en `VUELTAS_REFRESCO`).
+ */
+export async function refrescarPendientes(): Promise<VistaResumen[]> {
+    for (const vista of await vistasPendientes()) await refrescarVista(vista)
+    return vistasPendientes()
+}
+
+async function vistasPendientes(): Promise<VistaResumen[]> {
+    const filas = (await db
+        .from('billing.resumenes_refrescos')
+        .where('pendiente', true)
+        .select('vista')) as Array<{ vista: string }>
+    return VISTAS_RESUMEN.filter((v) => filas.some((f) => f.vista === v))
+}
+
+async function refrescarVista(vista: VistaResumen): Promise<void> {
+    for (let vuelta = 0; vuelta < VUELTAS_REFRESCO; vuelta++) {
+        // el candado vive en la conexión de esta transacción; la marca y el REFRESH van en otras
+        // conexiones en autocommit (si la marca se borrara dentro de la transacción, quien marca
+        // esperaría al REFRESH entero por el candado de la fila)
+        const tomado = await db.transaction(async (trx) => {
+            const candado = await trx.rawQuery(
+                `SELECT pg_try_advisory_xact_lock(hashtext('billing.resumenes'), hashtext(?)) AS ok`,
+                [vista],
+            )
+            if (!candado.rows[0]?.ok) return false
+            for (let i = 0; i < VUELTAS_REFRESCO; i++) {
+                const tomada = await db.rawQuery(
+                    `UPDATE billing.resumenes_refrescos SET pendiente = false, pedido_en = null
+                      WHERE vista = ? AND pendiente RETURNING ultimo_evento_id`,
+                    [vista],
+                )
+                if (tomada.rows.length === 0) break
+                if (vista === 'resumen_cartera') await asegurarCierresCartera()
+                await db.rawQuery('SELECT billing.refrescar_resumen(?)', [vista])
+                await anotarRefresco(vista, null)
+            }
+            return true
+        })
+        // otra copia la tiene: al soltar el candado ella vuelve a mirar la marca
+        if (!tomado) return
+        // ya suelto: una marca que llegó mientras refrescábamos (y no pudo tomar el candado) se atiende aquí
+        const sigue = await db.from('billing.resumenes_refrescos').where('vista', vista).first()
+        if (!sigue?.pendiente) return
     }
 }
 
@@ -65,7 +151,62 @@ export class ConsumidorResumenes implements ConsumidorEventos {
 
     async procesar(evento: EventoEntrante): Promise<void> {
         const id = typeof evento.id === 'number' ? evento.id : Number.parseInt(String(evento.id), 10)
-        await refrescarResumenes(vistasDeEvento(evento.evento), Number.isFinite(id) ? id : null)
+        await marcarResumenesPendientes(vistasDeEvento(evento.evento), Number.isFinite(id) ? id : null)
+    }
+}
+
+/**
+ * Grupo `resumenes` del bus: lee un lote (hasta `lote` eventos), marca las vistas y refresca una sola
+ * vez lo marcado. Grupo propio para no retrasar a los consumidores del grupo `billing` (FEL,
+ * promesas, calendario fiscal) con los refrescos.
+ */
+export class EjecutorResumenes {
+    readonly grupo = 'resumenes'
+    readonly #ejecutor: EjecutorGrupo
+    #activo = false
+    #bucle: Promise<void> | null = null
+
+    constructor(opciones: { lote?: number; conexion?: Redis } = {}) {
+        this.#ejecutor = new EjecutorGrupo({
+            grupo: this.grupo,
+            consumidores: [new ConsumidorResumenes()],
+            lote: opciones.lote ?? 500,
+            conexion: opciones.conexion,
+        })
+    }
+
+    get stream(): string {
+        return this.#ejecutor.stream
+    }
+
+    /** Una pasada: un lote del stream y el refresco de lo marcado. Devuelve cuántos eventos confirmó. */
+    async procesarLote(opciones: { bloqueoMs?: number } = {}): Promise<number> {
+        const confirmados = await this.#ejecutor.procesarLote(opciones)
+        await refrescarPendientes()
+        return confirmados
+    }
+
+    iniciar(): void {
+        if (this.#activo) return
+        this.#activo = true
+        this.#bucle = (async () => {
+            while (this.#activo) {
+                try {
+                    await this.procesarLote()
+                } catch (error) {
+                    if (!this.#activo) break
+                    logger.error({ err: error, grupo: this.grupo }, 'Error refrescando los resúmenes')
+                    await new Promise((r) => setTimeout(r, 1000))
+                }
+            }
+        })()
+    }
+
+    async detener(): Promise<void> {
+        this.#activo = false
+        await this.#ejecutor.detener()
+        await this.#bucle
+        this.#bucle = null
     }
 }
 
