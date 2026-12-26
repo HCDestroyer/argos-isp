@@ -9,6 +9,7 @@ import {
     datosNit,
     dtesDe,
     empresasFel,
+    factura,
     servicioFel,
 } from '#tests/fiscal/ayudas_fel'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
@@ -16,7 +17,12 @@ import { controlFelFalso, ProveedorFelFalso } from '#fiscal/fel/falso'
 import { proveedorFel } from '#fiscal/fel/proveedor'
 import ActualizarLocalizacion from '#fiscal/actions/actualizar_localizacion'
 import GuardarCredencialesFel from '#fiscal/actions/guardar_credenciales_fel'
-import { AplicarRespuestaDte, PLAZO_ENVIO_MIN, PrepararEnvioDte } from '#fiscal/actions/certificar_dte'
+import {
+    AplicarRespuestaDte,
+    PLAZO_ENVIO_MIN,
+    PrepararEnvioDte,
+    RESPUESTAS_SIN_APLICAR_ALERTA,
+} from '#fiscal/actions/certificar_dte'
 
 /**
  * Envío FEL retomado (pruebas que pidió la revisión de #538): un DTE que quedó `enviando` (el proceso
@@ -178,6 +184,48 @@ test.group('FEL · envío retomado', (group) => {
         assert.equal(await estadoDte(f.id).then((d) => d.estado), 'certificado')
         assert.equal(controlFelFalso.llamadas.certificar, 1)
         assert.equal(controlFelFalso.llamadas.consultar, 2)
+        await afirmarLibro(assert, e.B)
+    })
+
+    test('paso 3 que falla: el DTE queda enviando, se retoma y tras varias respuestas sin aplicar alerta', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        await sinPendientesAjenos(e)
+        const s = await servicioFel(e, 'emitir', '150.00', await crearClienteFila(datosNit()))
+        const f = s.facturas[0]!
+        const dte = await estadoDte(f.id)
+        const prototipo = AplicarRespuestaDte.prototype as unknown as { handle: () => Promise<unknown> }
+        const original = prototipo.handle
+        prototipo.handle = async () => {
+            throw new Error('falla al aplicar (simulada)')
+        }
+        try {
+            for (let corrida = 1; corrida <= RESPUESTAS_SIN_APLICAR_ALERTA; corrida++) {
+                const r = await cola(e)
+                assert.equal(r.errores, 1)
+                const enviando = await estadoDte(f.id)
+                assert.equal(enviando.estado, 'enviando')
+                if (corrida < RESPUESTAS_SIN_APLICAR_ALERTA) {
+                    assert.notInclude(enviando.ultimo_error ?? '', 'respuesta_sin_aplicar')
+                }
+                await vencerPlazo(Number(dte.id))
+            }
+        } finally {
+            prototipo.handle = original
+        }
+        const alertado = await estadoDte(f.id)
+        assert.include(alertado.ultimo_error, 'respuesta_sin_aplicar (3 respuestas del certificador)')
+        // una sola certificación; las demás corridas consultaron
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        assert.equal(controlFelFalso.llamadas.consultar, RESPUESTAS_SIN_APLICAR_ALERTA - 1)
+        // arreglada la causa, la corrida siguiente lo aplica
+        await cola(e)
+        const final = await estadoDte(f.id)
+        assert.equal(final.estado, 'certificado')
+        assert.isNull(final.ultimo_error)
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        assert.equal(await factura(f.id).then((r) => r.estado), 'emitida')
         await afirmarLibro(assert, e.B)
     })
 

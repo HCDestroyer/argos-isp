@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
 import type { ContextoAccion } from '#shared/contexto'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
@@ -110,10 +111,48 @@ export default class CertificarDte {
         const preparacion = await new PrepararEnvioDte().execute(input, ctx)
         if (preparacion.tipo === 'fin') return preparacion.resultado
         const respuesta = await hablarConCertificador(preparacion)
-        return new AplicarRespuestaDte(respuesta).execute(
-            { dte_id: input.dte_id, version: preparacion.version },
-            ctx,
+        try {
+            return await new AplicarRespuestaDte(respuesta).execute(
+                { dte_id: input.dte_id, version: preparacion.version },
+                ctx,
+            )
+        } catch (error) {
+            // el DTE queda `enviando` y la cola lo retoma al vencer el plazo; si vuelve a fallar, alerta
+            await alertarRespuestaSinAplicar(input.dte_id, error)
+            throw error
+        }
+    }
+}
+
+/** Respuestas del certificador sin aplicar a partir de las cuales se alerta (log de error y `ultimo_error`). */
+export const RESPUESTAS_SIN_APLICAR_ALERTA = 3
+
+/**
+ * El paso 3 falló: el certificador respondió pero la respuesta no se pudo aplicar. Cuenta las
+ * respuestas que ya dio para este DTE (`fiscal.dte_intentos`) mientras sigue `enviando`; desde
+ * `RESPUESTAS_SIN_APLICAR_ALERTA` deja un log de error y lo escribe en `ultimo_error` (visible en el
+ * panel), sin tocar el estado, la versión ni el plazo.
+ */
+async function alertarRespuestaSinAplicar(dteId: number, error: unknown): Promise<void> {
+    try {
+        const { rows } = (await db.rawQuery(
+            `SELECT count(*)::int AS n FROM fiscal.dte_intentos
+              WHERE dte_id = ? AND operacion IN ('certificar', 'consultar') AND resultado <> 'enviando'`,
+            [dteId],
+        )) as { rows: Array<{ n: number }> }
+        const respuestas = rows[0]?.n ?? 0
+        if (respuestas < RESPUESTAS_SIN_APLICAR_ALERTA) return
+        const detalle = mensajeErrorSeguro(error)
+        logger.error(
+            { dte_id: dteId, respuestas, err: error },
+            'fel: el certificador respondió pero la respuesta no se pudo aplicar; el DTE sigue enviando',
         )
+        await db.rawQuery(`UPDATE fiscal.dte SET ultimo_error = ? WHERE id = ? AND estado = 'enviando'`, [
+            `respuesta_sin_aplicar (${respuestas} respuestas del certificador): ${detalle}`.slice(0, 2000),
+            dteId,
+        ])
+    } catch (alerta) {
+        logger.error({ dte_id: dteId, err: alerta }, 'fel: no se pudo alertar la respuesta sin aplicar')
     }
 }
 
