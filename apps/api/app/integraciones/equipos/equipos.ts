@@ -1,3 +1,4 @@
+import { directorioActivo } from '#core/directorio/ajustes'
 import db from '@adonisjs/lucid/services/db'
 import { entregasCredencialesIptv, type EntregaCredencialesIptv } from '#core/iptv_ajustes'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
@@ -63,6 +64,11 @@ export interface CapacidadesIris {
      * desde Argos con contrato 0.19.0). Iris manda `v1=…,v2=…` cuando la ve.
      */
     firma_v2: true
+    /**
+     * Contrato Iris 0.20.0 §16.2: este Argos tiene el rol de directorio encendido
+     * (`core.directorio_ajustes.activo`). Una sola marca por instalación, no por empresa.
+     */
+    directorio_clientes: boolean
 }
 
 /**
@@ -104,6 +110,7 @@ export async function capacidadesIris(
             entrega_credenciales: entregas.get(empresaId) ?? 'ninguno',
         })),
         firma_v2: true,
+        directorio_clientes: await directorioActivo(cliente),
     }
 }
 

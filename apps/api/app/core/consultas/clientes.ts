@@ -868,7 +868,16 @@ export async function dimensionesDeCliente(
     return { zona: [fila.zona_id], router: routers.map((r) => r.router_id) }
 }
 
-const COLUMNAS_ZONA = ['id', 'nombre', 'empresa_sugerida_id', 'activo', 'version', 'created_at', 'updated_at']
+const COLUMNAS_ZONA = [
+    'id',
+    'nombre',
+    'empresa_sugerida_id',
+    'municipio',
+    'activo',
+    'version',
+    'created_at',
+    'updated_at',
+]
 
 /** Zonas por nombre; `activo` filtra (sin él, todas: activas e inactivas). */
 export async function listarZonas(filtros: { activo?: boolean } = {}) {
@@ -884,6 +893,7 @@ export async function verZona(id: number, cliente: QueryClientContract = db.conn
         id: number
         nombre: string
         empresa_sugerida_id: number | null
+        municipio: string | null
         activo: boolean
         version: number
     }

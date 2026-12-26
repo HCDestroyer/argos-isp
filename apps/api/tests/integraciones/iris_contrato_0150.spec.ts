@@ -19,12 +19,12 @@ test.group('Iris 0.15.0 · versión anunciada', (group) => {
         await soloEmpresaPrincipal()
     })
 
-    test('Argos habla 0.19.0: Iris informa 0.15.0 y cada versión intermedia; 0.19.1 es 422 contrato_no_soportado', async ({
+    test('Argos habla 0.20.0: Iris informa 0.15.0 y cada versión intermedia; 0.20.1 es 422 contrato_no_soportado', async ({
         client,
         assert,
     }) => {
-        assert.equal(CONTRATO_IRIS, '0.19.0')
-        assert.equal(contratoArgos(), '0.19.0')
+        assert.equal(CONTRATO_IRIS, '0.20.0')
+        assert.equal(contratoArgos(), '0.20.0')
         const token = await tokenIris()
         await conectorIris('0.14.3')
         const poner = (contrato: string) =>
@@ -32,19 +32,19 @@ test.group('Iris 0.15.0 · versión anunciada', (group) => {
                 .put('/api/v1/integraciones/iris/contrato')
                 .bearerToken(token)
                 .json({ contrato, vinculos_cargados: 0 })
-        const mayor = await estado(poner('0.19.1'), 422)
+        const mayor = await estado(poner('0.20.1'), 422)
         assert.match(mayor.body().type, /contrato_no_soportado$/)
         const r = await estado(poner('0.15.0'), 200)
-        assert.include(r.body(), { contrato_iris: '0.15.0', contrato: '0.19.0' })
+        assert.include(r.body(), { contrato_iris: '0.15.0', contrato: '0.20.0' })
         const estadoIris = await estado(
             client.get('/api/v1/integraciones/iris/estado').bearerToken(token),
             200,
         )
-        assert.equal(estadoIris.body().contrato, '0.19.0')
+        assert.equal(estadoIris.body().contrato, '0.20.0')
         // las versiones intermedias se aceptan una a una, como antes (Iris sube sin canje nuevo)
-        for (const v of ['0.15.1', '0.16.0', '0.16.1', '0.16.2', '0.17.0', '0.18.0', '0.19.0']) {
+        for (const v of ['0.15.1', '0.16.0', '0.16.1', '0.16.2', '0.17.0', '0.18.0', '0.19.0', '0.20.0']) {
             const paso = await estado(poner(v), 200)
-            assert.include(paso.body(), { contrato_iris: v, contrato: '0.19.0' })
+            assert.include(paso.body(), { contrato_iris: v, contrato: '0.20.0' })
         }
         // sin retroceso desde 0.14.0: volver a 0.14.3 sin canje nuevo es 409
         await estado(poner('0.14.3'), 409)

@@ -3,6 +3,7 @@ import { Problema, type ErrorCampo } from '#shared/errores'
 import type { ContextoAccion } from '#shared/contexto'
 import { TIPOS_ALCANCE, type Alcance, type AlcancesToken, type TipoAlcance } from '#core/acl'
 import { alcanceEmpresasDeUsuario, empresasAsignadas } from '#core/alcance_empresas'
+import { ADMINISTRADOR_DE_ASIGNADO } from '#core/permisos'
 
 /**
  * Cobertura de permisos: nadie reparte lo que no tiene. Evita escaladas del tipo "tengo
@@ -171,10 +172,17 @@ export async function coberturaDelActor(
         }
         alcances = fila.alcances ?? {}
     }
+    const grants = await grantsDeUsuario(cliente, actor.id)
+    const permisosToken = alcances?.permisos ? new Set(alcances.permisos) : null
+    // permisos que solo se asignan: los cubre quien los administra (`ADMINISTRADOR_DE_ASIGNADO`)
+    for (const [asignado, administra] of Object.entries(ADMINISTRADOR_DE_ASIGNADO)) {
+        if (!grants.has(asignado) && grants.has(administra!)) grants.set(asignado, grants.get(administra!)!)
+        if (permisosToken?.has(administra!)) permisosToken.add(asignado)
+    }
     return {
         usuarioId: actor.id,
-        grants: await grantsDeUsuario(cliente, actor.id),
-        permisosToken: alcances?.permisos ? new Set(alcances.permisos) : null,
+        grants,
+        permisosToken,
         restricciones: restriccionesDe(alcances),
     }
 }

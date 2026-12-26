@@ -91,7 +91,18 @@ export const PERMISOS_IRIS_CONTRATO = [
     'equipos_cliente.fijar_clave',
     // cambiar el tipo de un servicio activo desde una orden de Iris (contrato 0.15.1 §13.4, A56)
     'servicios.cambiar_tipo',
+    // directorio de clientes entre varios Argos (contrato 0.20.0 §16.3): solo abre la ruta; decide el
+    // usuario de Argos vinculado al `X-Iris-Actor`
+    'directorio.buscar',
 ] as const
+
+/**
+ * Permiso que el contrato 0.20.0 sumó al usuario técnico Iris (§16.3; migración de los tokens vigentes
+ * `1798265053077_permisos_iris_0200`).
+ */
+export const PERMISOS_IRIS_0200 = ['directorio.buscar'] as const satisfies ReadonlyArray<
+    (typeof PERMISOS_IRIS_CONTRATO)[number]
+>
 
 /**
  * Permiso que el contrato 0.15.1 sumó al usuario técnico Iris (§13.4; migración de los tokens vigentes

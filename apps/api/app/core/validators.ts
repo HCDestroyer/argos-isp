@@ -505,6 +505,18 @@ export const crearZonaValidator = vine.compile(
     vine.object({
         nombre: vine.string().trim().minLength(2).maxLength(100),
         empresa_sugerida_id: empresaSugerida(),
+        municipio: vine
+            .string()
+            .trim()
+            .minLength(1)
+            .maxLength(100)
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'Municipio de la zona (opcional, lo llena el operador). Sale en el directorio de clientes como el lugar ' +
+                    'del cliente (contrato Iris 0.20.0 §16.4); null lo quita, ausente no lo cambia',
+            }),
     }),
 )
 
@@ -512,6 +524,18 @@ export const editarZonaValidator = vine.compile(
     vine.object({
         nombre: vine.string().trim().minLength(2).maxLength(100),
         empresa_sugerida_id: empresaSugerida(),
+        municipio: vine
+            .string()
+            .trim()
+            .minLength(1)
+            .maxLength(100)
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'Municipio de la zona (opcional, lo llena el operador). Sale en el directorio de clientes como el lugar ' +
+                    'del cliente (contrato Iris 0.20.0 §16.4); null lo quita, ausente no lo cambia',
+            }),
         activo: vine
             .boolean()
             .optional()

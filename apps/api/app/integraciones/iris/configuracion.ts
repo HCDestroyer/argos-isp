@@ -58,7 +58,11 @@ export const FORMATO_TOKEN_IRIS = /^iris_pat_[A-Za-z0-9]{16,}$/
 // de Iris, Horus y Nodo (`verificarFirma`: con alguna `v2`, las `v1` ya no cuentan), declara
 // `capacidades.firma_v2` y manda `v1=…,v2=…` a un Iris que declara `firma_v2` (`modoFirmaIris`). Todavía no
 // deja `v1`. Iris puede informar cualquier versión hasta 0.19.0 (0.18.0 incluida).
-export const CONTRATO_IRIS = '0.19.0'
+// 0.20.0 (A1, 26 dic): directorio de clientes entre varios Argos, fase F1 (§16): `capacidades.directorio_clientes`,
+// `POST /directorio/buscar`, `POST /directorio/clientes/leer` y `GET /directorio/servidores` con el permiso
+// `directorio.buscar` (migración de los tokens vigentes) y `X-Iris-Actor` resuelto al usuario vinculado. Aditiva:
+// Iris puede informar cualquier versión hasta 0.20.0 (0.19.0 incluida).
+export const CONTRATO_IRIS = '0.20.0'
 
 /**
  * Contrato que habla este Argos ahora: `CONTRATO_IRIS`, salvo en las pruebas, que pueden hablar otro

@@ -133,7 +133,15 @@ export abstract class DomainAction<Entrada, Salida> {
             salida = opciones.trx ? await opciones.trx.transaction(ejecutar) : await db.transaction(ejecutar)
         } catch (error) {
             // en una simulación nada queda escrito, tampoco el error
-            if (!simulada) await this.auditarError(ctx, entrada, t?.entidadActual, error, t?.empresaAuditoria)
+            if (!simulada) {
+                await this.auditarError(
+                    this.contextoDeError(ctx, t),
+                    entrada,
+                    t?.entidadActual,
+                    error,
+                    t?.empresaAuditoria,
+                )
+            }
             throw error
         }
 
@@ -149,6 +157,15 @@ export abstract class DomainAction<Entrada, Salida> {
             for (const gancho of pendientes) await correrGancho(gancho, ctx)
         }
         return salida
+    }
+
+    /**
+     * Contexto con el que se audita un error. Por defecto el que recibió `execute`. Una acción que
+     * identifica al actor dentro de ella (`t.identificarActor`, p. ej. el directorio de clientes, que
+     * resuelve el usuario vinculado de Iris) puede auditar el error con ese actor si ya lo conocía.
+     */
+    protected contextoDeError(ctx: ContextoAccion, _t: Transaccion | undefined): ContextoAccion {
+        return ctx
     }
 
     private async auditarError(
@@ -285,6 +302,7 @@ export class Transaccion {
     #previos = new Map<string, TrabajoPrevio>()
     #ctx: ContextoAccion
     #anotaciones?: Record<string, unknown>
+    #entradaFija?: Record<string, unknown>
 
     constructor(
         readonly trx: TransactionClientContract,
@@ -302,8 +320,11 @@ export class Transaccion {
      * queda auditada (acción, cambios y eventos posteriores) con el usuario que inició sesión. Solo
      * para acciones que autentican; las demás usan el actor del contexto.
      */
-    identificarActor(actor: Actor) {
-        this.#ctx = { ...this.#ctx, actor }
+    identificarActor(
+        actor: Actor,
+        extra: Pick<ContextoAccion, 'via' | 'empresaId' | 'empresasPermitidas'> = {},
+    ) {
+        this.#ctx = { ...this.#ctx, ...extra, actor }
     }
 
     /**
@@ -340,8 +361,20 @@ export class Transaccion {
         this.#anotaciones = { ...this.#anotaciones, ...datos }
     }
 
+    /**
+     * Reemplaza por completo la entrada de `audit.acciones` de una ejecución exitosa (las anotaciones
+     * de `anotarAuditoria` se siguen sumando bajo `auditoria`). Para acciones cuya entrada no se puede
+     * guardar tal cual y cuyo registro se arma con el resultado (`directorio.buscar` guarda el tipo de
+     * búsqueda y lo que respondió cada servidor, nunca el texto buscado). No se enmascara: nunca datos
+     * sensibles.
+     */
+    fijarEntradaAuditada(entrada: Record<string, unknown>) {
+        this.#entradaFija = entrada
+    }
+
     /** @internal entrada enmascarada + anotaciones de la acción */
     entradaAuditada(entrada: unknown): unknown {
+        if (this.#entradaFija !== undefined) entrada = this.#entradaFija
         if (!this.#anotaciones) return entrada
         const base = typeof entrada === 'object' && entrada !== null ? entrada : { entrada }
         return { ...base, auditoria: this.#anotaciones }
