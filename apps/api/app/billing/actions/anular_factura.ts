@@ -350,9 +350,11 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Re
             if (dte) dtes.push(dte)
         }
         // el worker lo está enviando (sin transacción abierta mientras habla con el certificador):
-        // anular ahora dejaría certificada una factura anulada
+        // anular ahora dejaría certificada una factura anulada. También tras anular el DTE principal en
+        // la SAT (`tras_anular_dte`): una NDEB de mora en `enviando` no se ignora; `fel.anular_dte`
+        // falla y se reintenta cuando la NDEB ya tenga respuesta
         const enviando = dtes.find((d) => d.estado === 'enviando')
-        if (enviando && !input.tras_anular_dte) throw new DteEnProceso(enviando.id, 'enviando')
+        if (enviando) throw new DteEnProceso(enviando.id, 'enviando')
         // un DTE en cola que ya se envió alguna vez (p. ej. un error temporal por tiempo agotado) puede
         // estar certificado en la SAT: no se descarta; la cola lo concilia primero con el certificador
         for (const d of dtes.filter((x) => DTE_SIN_CERTIFICAR.includes(x.estado))) {

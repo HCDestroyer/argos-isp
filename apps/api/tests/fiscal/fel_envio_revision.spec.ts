@@ -221,4 +221,22 @@ test.group('FEL · revisión del envío en tres pasos', (group) => {
         assert.equal(await estadoDte(f.id), 'anulacion_pendiente')
         await afirmarLibro(assert, e.B)
     })
+
+    test('H3: también tras anular el DTE en la SAT (tras_anular_dte), un DTE del grupo en enviando da 409', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        await sinPendientesAjenos(e)
+        const s = await servicioFel(e, 'emitir', '150.00', await crearClienteFila(datosNit()))
+        const f = s.facturas[0]!
+        const [dte] = await dtesDe('factura', f.id)
+        const paso1 = await new PrepararEnvioDte().execute({ dte_id: Number(dte!.id) }, e.ctx)
+        assert.equal(paso1.tipo, 'enviar')
+        const error = await errorDe(
+            new AnularFactura().execute({ factura_id: f.id, motivo: 'x', tras_anular_dte: true }, e.ctx),
+        )
+        assert.equal(error.codigo, 'dte_en_proceso')
+        assert.equal(await factura(f.id).then((r) => r.estado), 'por_certificar')
+        assert.equal(await estadoDte(f.id), 'enviando')
+    })
 })
