@@ -5,7 +5,9 @@ import type { MarcaServidor } from '#core/directorio/consulta'
  * Guarda las marcas que dejó una respuesta de un dueño (contrato Iris 0.20.0 §16.9): `sin_acceso`
  * (`credencial_revocada`, `no_expuesto`, `uid_cambiado` con el uid recibido) o una versión mayor del
  * contrato. Desde entonces el directorio no lo reintenta en cada búsqueda: se avisa al admin
- * (`directorio.conexion_cambiada` y la vista de conexiones) y solo «Probar» o un canje nuevo lo limpia.
+ * (`directorio.conexion_cambiada`, la vista de conexiones y el aviso de la campana, `avisos.ts`) y solo
+ * «Probar» o un canje nuevo lo limpia. El evento sale una vez por cambio: la marca solo se guarda si no
+ * estaba (`sin_acceso_desde` e `incompatible_desde` guardan desde cuándo).
  * Corre dentro de la acción que auditó la búsqueda o la lectura.
  */
 export async function guardarMarcas(t: Transaccion, marcas: MarcaServidor[]): Promise<void> {
@@ -47,6 +49,7 @@ export async function guardarMarcas(t: Transaccion, marcas: MarcaServidor[]): Pr
                 .update(
                     {
                         contrato_directorio: marca.contrato_directorio,
+                        incompatible_desde: t.trx.knexRawQuery('coalesce(incompatible_desde, now())'),
                         updated_at: t.trx.knexRawQuery('now()'),
                     },
                     ['id'],

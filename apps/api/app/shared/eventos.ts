@@ -359,11 +359,13 @@ export interface CatalogoEventos {
     /**
      * Directorio de clientes (contrato Iris 0.20.0 §16, `directorio-de-clientes.md` §10.4; internos, no
      * van a Iris): cambió una conexión del Argos directorio (`conectada`, `probada`, `baja`, `sin_acceso`
-     * con el motivo en campos, `ajustes`). Nunca credenciales ni secretos.
+     * con el motivo en campos, `incompatible`, `recuperada` al volver a responder tras sin acceso o
+     * incompatible, `ajustes`). Una vez por cambio de estado: abre o cierra el aviso de la campana
+     * (`GET /directorio/avisos`). Nunca credenciales ni secretos.
      */
     'directorio.conexion_cambiada': {
         servidor_id: number | null
-        accion: 'conectada' | 'probada' | 'baja' | 'sin_acceso' | 'incompatible' | 'ajustes'
+        accion: 'conectada' | 'probada' | 'baja' | 'sin_acceso' | 'incompatible' | 'recuperada' | 'ajustes'
         campos: string[]
     }
     /** Cambió el alcance de directorio de un rol o de un usuario (`campos`: `pares`, `excluir_propio`). */

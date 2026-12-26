@@ -92,19 +92,17 @@ export async function empresasActivas(
 }
 
 /**
- * Busca en las `empresas` dadas (ya recortadas por quien llama: credencial del directorio, o alcance de
- * la persona en el servidor propio). Devuelve como mucho `limite` filas y `truncado` si había más.
+ * SQL de `buscarComoDueno` (aparte para medirlo con `EXPLAIN` en `directorio_rendimiento.spec.ts`). Usa los
+ * índices `clientes_nombre_busqueda_trgm` (nombre), `clientes_codigo_mayusculas` (código),
+ * `clientes_telefono_clave` y `clientes_movil_clave` (teléfono) y `servicios_cliente` (empresas).
  */
-export async function buscarComoDueno(
-    entrada: { q: string; empresas: number[]; limite: number },
-    cliente: QueryClientContract = db.connection(),
-): Promise<{ data: FilaDueno[]; truncado: boolean; tipo: TipoBusqueda }> {
-    const q = entrada.q.trim()
-    const telefono = normalizarTelefono(q)
-    const tipo: TipoBusqueda = telefono ? 'telefono' : 'nombre'
-    const empresas = await empresasActivas(entrada.empresas, cliente)
-    if (empresas.length === 0) return { data: [], truncado: false, tipo }
-    const ids = arregloPg(empresas.map((e) => e.id))
+export function consultaBuscarComoDueno(
+    q: string,
+    telefono: string | null,
+    empresaIds: number[],
+    limite: number,
+): { sql: string; valores: Array<string | number> } {
+    const ids = arregloPg(empresaIds)
 
     let condicion: string
     let coincidencia: string
@@ -121,8 +119,7 @@ export async function buscarComoDueno(
     }
     const coincidenciaValores = telefono ? [] : [q]
 
-    const resultado = await cliente.rawQuery(
-        `WITH cand AS (
+    const sql = `WITH cand AS (
                 SELECT c.id, c.codigo, c.nombre, c.tipo, c.zona_id, c.telefono, c.movil,
                        ${coincidencia} AS coincidencia
                   FROM core.clientes c
@@ -151,9 +148,33 @@ export async function buscarComoDueno(
               LEFT JOIN core.zonas z ON z.id = cand.zona_id
              ORDER BY CASE WHEN cand.coincidencia = 'nombre' THEN 1 ELSE 0 END,
                       lower(cand.nombre), cand.id, pres.empresa_id
-             LIMIT ?`,
-        [...coincidenciaValores, ...valores, ids, ids, ids, entrada.limite + 1] as Array<string | number>,
+             LIMIT ?`
+    return {
+        sql,
+        valores: [...coincidenciaValores, ...valores, ids, ids, ids, limite + 1] as Array<string | number>,
+    }
+}
+
+/**
+ * Busca en las `empresas` dadas (ya recortadas por quien llama: credencial del directorio, o alcance de
+ * la persona en el servidor propio). Devuelve como mucho `limite` filas y `truncado` si había más.
+ */
+export async function buscarComoDueno(
+    entrada: { q: string; empresas: number[]; limite: number },
+    cliente: QueryClientContract = db.connection(),
+): Promise<{ data: FilaDueno[]; truncado: boolean; tipo: TipoBusqueda }> {
+    const q = entrada.q.trim()
+    const telefono = normalizarTelefono(q)
+    const tipo: TipoBusqueda = telefono ? 'telefono' : 'nombre'
+    const empresas = await empresasActivas(entrada.empresas, cliente)
+    if (empresas.length === 0) return { data: [], truncado: false, tipo }
+    const consulta = consultaBuscarComoDueno(
+        q,
+        telefono,
+        empresas.map((e) => e.id),
+        entrada.limite,
     )
+    const resultado = await cliente.rawQuery(consulta.sql, consulta.valores)
     const filas = resultado.rows as Array<{
         id: number
         codigo: string
