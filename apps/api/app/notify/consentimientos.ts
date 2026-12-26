@@ -1,9 +1,10 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import { createHmac } from 'node:crypto'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { configIris, conectorAdmite } from '#integraciones/iris/configuracion'
+import { configIris, conectorAdmite, permiteHttpIris } from '#integraciones/iris/configuracion'
 import { REINTENTOS_S } from '#integraciones/webhooks_salientes'
 import { estadoConectorWhatsapp, type EstadoWhatsapp } from '#notify/whatsapp'
 import { configPara } from '#notify/configuracion'
@@ -176,11 +177,13 @@ export function cuerpoConsentimiento(
 
 // ── Entrega ──────────────────────────────────────────────────────────────────────────────────
 
-let fetchConsentimientos: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchConsentimientosSeguro = crearFetchSeguro(permiteHttpIris)
+let fetchConsentimientos: typeof fetch = fetchConsentimientosSeguro
 
 /** `fetch` de la entrega (las pruebas lo reemplazan). */
 export function fijarFetchConsentimientosIris(fn?: typeof fetch) {
-    fetchConsentimientos = fn ?? ((...args) => fetch(...args))
+    fetchConsentimientos = fn ?? fetchConsentimientosSeguro
 }
 
 export interface ResultadoEntregaConsentimientos {

@@ -1,4 +1,5 @@
-import { configIris } from '#integraciones/iris/configuracion'
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
+import { permiteHttpIris, configIris } from '#integraciones/iris/configuracion'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import {
     ErrorCanal,
@@ -31,11 +32,13 @@ import { esTransitorioIris } from '#notify/idempotencia_iris'
 /** Plazo de cada llamada a Iris. */
 const PLAZO_MS = 10_000
 
-let fetchIris: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchIrisSeguro = crearFetchSeguro(permiteHttpIris)
+let fetchIris: typeof fetch = fetchIrisSeguro
 
 /** `fetch` de las llamadas a la mensajería de Iris (las pruebas lo reemplazan). */
 export function fijarFetchWhatsappIris(fn?: typeof fetch) {
-    fetchIris = fn ?? ((...args) => fetch(...args))
+    fetchIris = fn ?? fetchIrisSeguro
 }
 
 /** `argos:aviso:<plantilla>:<envio_id>` (§6.2). */

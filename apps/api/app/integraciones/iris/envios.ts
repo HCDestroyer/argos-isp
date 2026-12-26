@@ -1,3 +1,4 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import { Decimal } from 'decimal.js'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
@@ -11,6 +12,7 @@ import {
     conectorAdmite,
     contratoMinimoEventoIris,
     destinoWebhooksIris,
+    permiteHttpIris,
 } from '#integraciones/iris/configuracion'
 import { ocultarDocumentoIris } from '#integraciones/iris/atencion'
 import { CONTRATO_MARCAS_0150, irisDeclara } from '#integraciones/iris/capacidades_iris'
@@ -1444,10 +1446,12 @@ export async function registrarEnvioIris(evento: EventoEntrante): Promise<number
 }
 
 /** `fetch` para los envíos (las pruebas lo reemplazan). */
-let fetchEnvios: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchEnviosSeguro = crearFetchSeguro(permiteHttpIris)
+let fetchEnvios: typeof fetch = fetchEnviosSeguro
 
 export function fijarFetchEnviosIris(fn?: typeof fetch) {
-    fetchEnvios = fn ?? ((...args) => fetch(...args))
+    fetchEnvios = fn ?? fetchEnviosSeguro
 }
 
 const CANAL_IRIS: CanalWebhooks = {

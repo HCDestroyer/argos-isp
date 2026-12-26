@@ -56,3 +56,7 @@ Pedido del PM (25 dic 2026): «Audita seguridad, implementa, parchea y estructur
 - **Dueño de inventario:** INF-16 (`REVOKE UPDATE` en seis tablas).
 - **Contratos con Iris, Horus y Nodo:** INF-5 e INF-6 corregidos del lado de Argos; la firma v2 (`id` dentro de la firma) queda como propuesta (`.claude/integration/contratos/propuesta-firma-v2.md`) y el id de Nodo será obligatorio en el próximo contrato.
 - **A5:** ~~PORTAL-5 (CSP con hashes en el portal), PORTAL-6 (tiempo de respuesta de `POST /portal/codigo`) y `X-Frame-Options`/CSP de las páginas HTML de la API~~: corregidos en la 3.ª ronda (`auditoria-2026-12/portal.md`).
+
+### Correcciones posteriores
+
+- **INF-17 (medio, SSRF por DNS).** `destino_seguro.ts` revisaba solo el literal del host: un nombre que resolvía a `127.0.0.1`, `::1` o `169.254.x.x` pasaba el control. Corregido: al conectar se resuelven todas las direcciones A/AAAA y se rechaza si alguna está prohibida, y el socket va a la dirección ya validada (sin segunda resolución, así que el rebinding de DNS no sirve). Lo usan Horus, Iris (también los avisos de WhatsApp y consentimientos), Nodo, webhooks salientes, SmartOLT/GenieACS y la API REST de RouterOS. Prueba: `tests/integraciones/destino_seguro_dns.spec.ts` (DNS simulado). Se numeró INF-17 porque INF-16 ya era el `REVOKE UPDATE` de inventario. Pendiente: el origen WispHub del importador y el agente de respaldos remotos siguen con `fetch` directo (URL por consola o `.env`, no por el panel).
