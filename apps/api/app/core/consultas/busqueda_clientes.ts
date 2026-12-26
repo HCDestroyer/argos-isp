@@ -1,3 +1,4 @@
+import { Decimal } from 'decimal.js'
 import db from '@adonisjs/lucid/services/db'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 import { filtrarPorAlcance, type Alcance } from '#core/acl'
@@ -378,6 +379,109 @@ export function sqlDeudaDias(empresas: number[] | null): { sql: string; valores:
                 WHERE f_d.cliente_id = c.id AND f_d.estado IN ('emitida', 'parcial', 'vencida')
                   AND f_d.vence_en < ${HOY_GT} AND ${e.sql})`,
         valores: e.valores,
+    }
+}
+
+/*
+| Filtros de cuenta en bloque (auditoría de rendimiento, 26 dic): `sqlSaldo`, `sqlDeudaDias` y
+| `sqlMetodoHabitual` son subconsultas correlacionadas por fila de `c`; en el WHERE de
+| `/clientes/contar` y de la exportación calculaban el dato de TODOS los clientes uno por uno. Estas
+| devuelven los ids de cliente con un solo agregado `GROUP BY cliente_id` + `HAVING`, con el mismo
+| cálculo y el mismo filtro por empresas, para usarlas en `c.id IN (…)` / `NOT IN (…)`. La lista
+| paginada sigue por fila: con `LIMIT` se detiene al llenar la página (ver `aplicarFiltrosCuenta`).
+*/
+
+/** Rango cerrado sobre una expresión SQL: `expr >= min AND expr <= max` (los que vengan). */
+function sqlRango(
+    expr: string,
+    min: string | number | undefined,
+    max: string | number | undefined,
+    tipo: '::numeric' | '',
+): { sql: string; valores: Array<string | number> } {
+    const partes: string[] = []
+    const valores: Array<string | number> = []
+    if (min !== undefined) {
+        partes.push(`${expr} >= ?${tipo}`)
+        valores.push(min)
+    }
+    if (max !== undefined) {
+        partes.push(`${expr} <= ?${tipo}`)
+        valores.push(max)
+    }
+    return { sql: partes.length ? partes.join(' AND ') : 'true', valores }
+}
+
+/**
+ * Ids de cliente con movimientos CxC (de las empresas) cuyo saldo (debe − haber) está, o con
+ * `negar` NO está, en el rango. Un cliente sin movimientos no sale aquí: su saldo es 0 y quien
+ * llama decide con `saldoCeroEnRango` si entra (NOT IN) o no (IN).
+ */
+export function sqlClientesPorSaldo(
+    empresas: number[] | null,
+    min: string | undefined,
+    max: string | undefined,
+    negar: boolean,
+): { sql: string; valores: Array<number | string> } {
+    const e = sqlEmpresas('a_s.empresa_id', empresas)
+    const r = sqlRango('sum(m_s.debe - m_s.haber)', min, max, '::numeric')
+    return {
+        sql: `SELECT m_s.cliente_id
+                FROM ledger.movimientos m_s
+                JOIN ledger.cuentas k_s ON k_s.id = m_s.cuenta_id
+                JOIN ledger.asientos a_s ON a_s.id = m_s.asiento_id
+               WHERE m_s.cliente_id IS NOT NULL AND k_s.codigo = ? AND ${e.sql}
+               GROUP BY m_s.cliente_id
+              HAVING ${negar ? `NOT (${r.sql})` : r.sql}`,
+        valores: [CUENTAS.CXC_CLIENTES, ...e.valores, ...r.valores],
+    }
+}
+
+/** ¿Un saldo 0 (cliente sin movimientos CxC) cumple el rango? */
+export function saldoCeroEnRango(min: string | undefined, max: string | undefined): boolean {
+    const cero = new Decimal(0)
+    if (min !== undefined && cero.lt(min)) return false
+    if (max !== undefined && cero.gt(max)) return false
+    return true
+}
+
+/**
+ * Ids de cliente cuyos días de la factura vencida más vieja (`sqlDeudaDias`) están en el rango. Sin
+ * facturas vencidas el dato es null y nunca cumple, igual que en la subconsulta por fila.
+ */
+export function sqlClientesPorDeudaDias(
+    empresas: number[] | null,
+    min: number | undefined,
+    max: number | undefined,
+): { sql: string; valores: number[] } {
+    const e = sqlEmpresas('f_d.empresa_id', empresas)
+    const r = sqlRango(`(${HOY_GT} - min(f_d.vence_en))`, min, max, '')
+    return {
+        sql: `SELECT f_d.cliente_id FROM billing.facturas f_d
+               WHERE f_d.estado IN ('emitida', 'parcial', 'vencida')
+                 AND f_d.vence_en < ${HOY_GT} AND ${e.sql}
+               GROUP BY f_d.cliente_id
+              HAVING ${r.sql}`,
+        valores: [...e.valores, ...(r.valores as number[])],
+    }
+}
+
+/** Ids de cliente cuyo método habitual (`sqlMetodoHabitual`, mismo desempate) es uno de `metodos`. */
+export function sqlClientesPorMetodoHabitual(
+    empresas: number[] | null,
+    metodos: string[],
+): { sql: string; valores: Array<number | string> } {
+    const e = sqlEmpresas('p_m.empresa_id', empresas)
+    return {
+        sql: `SELECT x_m.cliente_id FROM (
+                SELECT DISTINCT ON (y_m.cliente_id) y_m.cliente_id, y_m.metodo
+                  FROM (SELECT p_m.cliente_id, p_m.metodo, count(*) AS n, max(p_m.created_at) AS ultimo
+                          FROM billing.pagos p_m
+                         WHERE p_m.estado <> 'anulado'
+                           AND p_m.created_at >= now() - interval '12 months' AND ${e.sql}
+                         GROUP BY p_m.cliente_id, p_m.metodo) y_m
+                 ORDER BY y_m.cliente_id, y_m.n DESC, y_m.ultimo DESC, y_m.metodo) x_m
+               WHERE x_m.metodo IN (${metodos.map(() => '?').join(', ')})`,
+        valores: [...e.valores, ...metodos],
     }
 }
 
