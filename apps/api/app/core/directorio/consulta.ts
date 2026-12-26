@@ -26,6 +26,8 @@ import {
 } from '#core/directorio/errores'
 import type { PersonaDirectorio } from '#core/directorio/persona'
 import { contratoCompatible, servidoresVivos, type FilaServidor } from '#core/directorio/servidores'
+import { CONTRATO_DIRECTORIO_FUERA_DE_EMPRESA } from '#core/directorio/ajustes'
+import { contratoAdmite } from '#integraciones/iris/configuracion'
 
 /**
  * Búsqueda y lectura repartidas del Argos directorio (contrato Iris 0.20.0 §16.4, §16.5 y §16.9). No
@@ -756,10 +758,16 @@ export async function leerEnDirectorio(
             }
         }
         if (respuesta.status === 404 && tipo === 'cliente_no_encontrado') {
+            // un dueño < 1.1.0 no distingue los dos códigos: decir `fuera_de_empresa` hace que Iris conserve
+            // su copia (más vale no borrar que borrar de más; contrato 0.20.1 §16.5 y §16.9)
+            const contrato = respuesta.cabeceras['x-directorio-contrato'] ?? servidor.contrato_directorio
+            const distingue = contratoAdmite(contrato, CONTRATO_DIRECTORIO_FUERA_DE_EMPRESA)
             return {
                 ...vacio,
                 estado: { estado: 'ok', motivo: null },
-                error: new ClienteNoEncontradoDirectorio(),
+                error: distingue
+                    ? new ClienteNoEncontradoDirectorio()
+                    : new ClienteFueraDeEmpresaDirectorio(),
             }
         }
         if (respuesta.status === 404 && tipo === 'cliente_fuera_de_empresa') {

@@ -790,6 +790,18 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
             404,
         )
         assert.equal(localNoExiste.body().type, 'urn:argosisp:problema:cliente_no_encontrado')
+        // un dueño < 1.1.0 no distingue los dos códigos: su cliente_no_encontrado llega como fuera_de_empresa
+        const viejo = await dueno('Viejo')
+        viejo.contrato = '1.0.0'
+        const cv = await conectar(client, viejo)
+        await darAlcance(op.usuario.id, [{ servidor_id: cv.id, empresa_id: 1 }])
+        const deViejo = await estado(
+            leer(client, op.actor, { servidor_id: cv.id, empresa_id: 1, cliente_id: 7, nivel: 'basica' }),
+            404,
+        )
+        assert.equal(deViejo.body().type, 'urn:argosisp:problema:cliente_fuera_de_empresa')
+        assert.isTrue(viejo.peticiones.some((p) => p.ruta === '/servidor/clientes/leer'))
+        // con 1.1.0 el mismo caso sigue siendo cliente_no_encontrado (arriba, con Sur)
         // la auditoría del directorio guarda el código, sin datos del cliente
         const auditada = await db
             .from('audit.acciones')

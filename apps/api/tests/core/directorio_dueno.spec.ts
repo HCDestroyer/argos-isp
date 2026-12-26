@@ -160,7 +160,7 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         assert.equal(ok.cabeceras['x-directorio-servidor-uid'], await uidInstalacion())
         assert.include(ok.cuerpo as object, {
             servidor_uid: await uidInstalacion(),
-            contrato_directorio: '1.0.0',
+            contrato_directorio: '1.1.0',
             expone: true,
         })
 

@@ -66,3 +66,8 @@ probada, baja, sin_acceso, incompatible, ajustes; `campos[]`) y `directorio.alca
 `404 cliente_no_encontrado` solo si el cliente no existe en ese servidor; `404 cliente_fuera_de_empresa` si existe
 pero ya no tiene presencia en esa empresa (sus servicios pasaron a otra o la empresa no está activa). Lo responde el
 dueño (`dueno.ts`, `responder_lectura`) y el directorio lo propaga tal cual, sin decir a qué empresa pasó.
+
+Un dueño con `contrato_directorio` < 1.1.0 no distingue los dos códigos: si responde `cliente_no_encontrado`, el
+directorio lo convierte en `cliente_fuera_de_empresa` (Iris conserva la copia). `CONTRATO_DIRECTORIO` es 1.1.0.
+
+**Orden al actualizar:** primero los servidores dueños y luego el Argos conectado a Iris (el directorio).

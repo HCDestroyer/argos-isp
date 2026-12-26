@@ -8,8 +8,14 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * y no hay caché que invalidar.
  */
 
-/** Versión del contrato entre servidores Argos (`contrato_directorio`, §16.9). */
-export const CONTRATO_DIRECTORIO = '1.0.0'
+/**
+ * Versión del contrato entre servidores Argos (`contrato_directorio`, §16.9). 1.1.0 (contrato Iris 0.20.1):
+ * el dueño distingue `404 cliente_no_encontrado` de `404 cliente_fuera_de_empresa` al leer.
+ */
+export const CONTRATO_DIRECTORIO = '1.1.0'
+
+/** Desde esta versión el dueño distingue `cliente_no_encontrado` de `cliente_fuera_de_empresa`. */
+export const CONTRATO_DIRECTORIO_FUERA_DE_EMPRESA = '1.1.0'
 
 /** Ruta de la marca por máquina que escribe el instalador (Q10, A6). Se puede cambiar por entorno. */
 export const MARCA_INSTALACION_POR_DEFECTO = '/etc/argosisp/instalacion'
