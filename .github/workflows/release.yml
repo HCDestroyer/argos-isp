@@ -46,6 +46,8 @@ jobs:
     uses: ./.github/workflows/imagenes.yml
     with:
       version: ${{ needs.release-please.outputs.version }}
+    # ARGOSISP_MINISIGN_KEY (firma del paquete, INF-10): un workflow llamado no hereda secretos sin esto
+    secrets: inherit
     permissions:
       contents: write
       packages: write

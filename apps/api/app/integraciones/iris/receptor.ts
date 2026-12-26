@@ -1,7 +1,7 @@
 import { Problema, SolicitudInvalida } from '#shared/errores'
 import { descifrar } from '#shared/cifrado'
 import { leerFilaIris } from '#integraciones/iris/configuracion'
-import { verificarFirma } from '#integraciones/horus/firma'
+import { idWebhookFirmado, verificarFirma } from '#integraciones/horus/firma'
 import { FirmaInvalida } from '#integraciones/horus/receptor'
 import type { EntradaRecibirWebhookIris } from '#integraciones/iris/actions/recibir_webhook_iris'
 
@@ -11,7 +11,8 @@ import type { EntradaRecibirWebhookIris } from '#integraciones/iris/actions/reci
  * `X-Webhook-Timestamp`, `X-Webhook-Signature: v1=<hex(HMAC-SHA256(secreto, timestamp.cuerpo))>`,
  * ±5 min), con el secreto de entrada que Argos entregó en el canje (`webhook.secreto`). Con el
  * conector apagado, 503 `iris_apagado` (Iris reintenta). Cuerpo `{ id, evento, ocurrido_en,
- * payload }` (forma confirmada por Iris, 0.6.1) con `X-Webhook-Id` = `id`; si no coinciden, 400.
+ * payload }` (forma confirmada por Iris, 0.6.1) con `X-Webhook-Id` = `id`; si falta el `id` del cuerpo o
+ * no coincide con la cabecera, 400 (INF-5, `idWebhookFirmado`).
  */
 
 export class IrisApagado extends Problema {
@@ -59,13 +60,10 @@ export async function autenticarWebhookIris(
         throw new SolicitudInvalida('El cuerpo debe ser un objeto JSON')
     }
     const datos = json as Record<string, unknown>
-    // `X-Webhook-Id` es la clave de deduplicación del contrato (§6.6) y vale lo mismo que `id`
-    const id = textoONulo(cabeceras.id) ?? textoONulo(datos.id)
+    // `X-Webhook-Id` es la clave de deduplicación del contrato (§6.6): igual al `id` del cuerpo, que sí
+    // va firmado (INF-5)
+    const id = idWebhookFirmado(cabeceras.id, datos.id)
     const evento = textoONulo(datos.evento)
-    if (!id || id.length > 200) throw new SolicitudInvalida('Falta el id del webhook (X-Webhook-Id)')
-    if (textoONulo(datos.id) && textoONulo(cabeceras.id) && datos.id !== cabeceras.id) {
-        throw new SolicitudInvalida('X-Webhook-Id no coincide con el id del cuerpo')
-    }
     if (!evento) throw new SolicitudInvalida('Falta evento')
     const payload = datos.payload
     return {

@@ -25,17 +25,17 @@ Se descartó lo que no se puede trazar desde una entrada real.
 | INF-2 | Baja | La API y el panel salen sin cabeceras de seguridad (`X-Frame-Options`, `nosniff`, `Referrer-Policy`, HSTS) y con `Server: Caddy` | Mejorado |
 | INF-3 | Baja | El log no oculta los campos secretos con nombre en español (`secreto`, `clave`, `contrasena`) ni las cabeceras con credenciales (firma de webhook, token del nodo, Telegram, CSRF; NUC-6 de A1) | Mejorado |
 | INF-4 | Baja | Las URLs de integraciones aceptan `https://127.0.0.1`, `https://[::1]`, `localhost` y `169.254.x.x` (SSRF al propio servidor y a los metadatos de la nube) | Mejorado |
-| INF-5 | Baja | Si el cuerpo no trae `id`, el id de deduplicación del webhook queda fuera de la firma (Iris y Horus) | Pendiente (contrato) |
-| INF-6 | Baja | Una llamada firmada de Nodo se puede repetir dentro de la ventana de 5 min | Pendiente (contrato) |
+| INF-5 | Baja | Si el cuerpo no trae `id`, el id de deduplicación del webhook queda fuera de la firma (Iris y Horus) | Corregido (tercera ronda; firma v2 propuesta) |
+| INF-6 | Baja | Una llamada firmada de Nodo se puede repetir dentro de la ventana de 5 min | Corregido con `X-Webhook-Id` (tercera ronda; obligatorio en el próximo contrato) |
 | INF-7 | Media | Sin `BACKUP_AGE_RECIPIENTS` y con `BACKUP_RCLONE_DESTINO`, el respaldo sale sin cifrar al almacenamiento remoto | Corregido (segunda ronda) |
 | INF-8 | Baja | `/api/v1/internal/*` se puede alcanzar desde internet a través del proxy (lo protege solo `INTERNAL_TOKEN`) | Corregido (con NUC-5 de A1) |
 | INF-9 | Baja | Redis no tiene contraseña dentro de la red de compose | Pendiente (decisión del PM) |
-| INF-10 | Baja | La suma `.sha256` del paquete se baja del mismo origen que el paquete: comprueba la integridad, no la autoría | Aceptado (recomendación) |
+| INF-10 | Baja | La suma `.sha256` del paquete se baja del mismo origen que el paquete: comprueba la integridad, no la autoría | Corregido (tercera ronda; falta el par de claves del PM) |
 | INF-11 | Baja | `aaa`, `coa` y el agente WireGuard usan el mismo token interno | Corregido (segunda ronda; el compartido vale hasta la próxima versión) |
 | INF-12 | Media | `GET /red/eventos` devuelve también las filas `smartolt` y `genieacs` de `audit.red` de todas las empresas | Corregido en parte por A2 (RADIUS-5); queda un resto |
 | INF-13 | Alta (de A2) | `aaa` responde en `/aaa/*` sin credencial: quien llegue al puerto 3100 recibe la contraseña PPPoE en claro | Corregido junto con A2 (infra de `AAA_REST_TOKEN`) |
 | INF-14 | Baja (PORTAL-8 de A5) | Si `PORTAL_PROXIES_CONFIABLES` se solapa con una red de clientes, un cliente puede suplantar otra IP con `X-Forwarded-For` | Mejorado (aviso en la salud) |
-| INF-15 | Baja | Con Docker anterior a 28, un equipo de la LAN que agregue una ruta a la subred de compose llega a `aaa:3100` y `redis:6379` sin pasar por un puerto publicado | Pendiente (recomendación) |
+| INF-15 | Baja | Con Docker anterior a 28, un equipo de la LAN que agregue una ruta a la subred de compose llega a `aaa:3100` y `redis:6379` sin pasar por un puerto publicado | Corregido (tercera ronda) |
 | INF-16 | Baja | Seis tablas de `inventario` con trigger contra UPDATE y DELETE conservan el GRANT de UPDATE a la aplicación | Corregido (segunda ronda) |
 | INF-17 | Baja (NUC-5 de A1) | `INTERNAL_TOKEN` vacío, de ejemplo o corto pasa sin aviso, y `argosisp actualizar` no lo corrige | Mejorado |
 | INF-18 | Media (DINERO-5/6 de A3) | ¿Puede la API desactivar los triggers de inmutabilidad o truncar particiones de `audit`? | Verificado: no puede; queda vigilado en CI |
@@ -83,13 +83,26 @@ Se descartó lo que no se puede trazar desde una entrada real.
 - **Prueba:** `tests/integraciones/destino_seguro.spec.ts`. Comprueba las cinco integraciones con 12 destinos prohibidos y 5 permitidos, y el modo laboratorio.
 - **Límite:** no resuelve DNS. Un nombre que resuelva a `127.0.0.1` pasa, aunque igual necesita TLS válido para ese nombre en el destino. Ver recomendaciones.
 
-### INF-5 · Id del webhook fuera de la firma (baja, pendiente)
+### INF-5 · Id del webhook fuera de la firma (baja, corregido en la tercera ronda)
 
-La firma v1 cubre `timestamp.cuerpo` y no `X-Webhook-Id`. Iris usa la cabecera como clave de deduplicación (`iris/receptor.ts`): si el cuerpo trae `id` y no coincide con la cabecera, responde 400, así que con la forma del contrato 0.6.1 no hay hueco. Si un emisor manda el cuerpo sin `id`, quien capture un webhook (por ejemplo, de un log de un proxy de delante) puede repetirlo dentro de los 5 min con otra cabecera y saltarse la deduplicación. En Horus manda el `id` del cuerpo. **Recomendación:** exigir el `id` en el cuerpo en una versión del contrato, o firmar `id.timestamp.cuerpo` (v2). Es un cambio de contrato con Iris y Horus, así que no se implementó.
+La firma v1 cubre `timestamp.cuerpo` y no `X-Webhook-Id`. Iris usaba la cabecera como clave de deduplicación (`iris/receptor.ts`) y aceptaba un cuerpo sin `id`; Horus tomaba el `id` del cuerpo y, si faltaba, la cabecera, sin comprobar que coincidieran. Quien capture un webhook (por ejemplo, del log de un proxy de delante) podía repetirlo dentro de los 5 min con otra cabecera y saltarse la deduplicación.
 
-### INF-6 · Repetición de llamadas de Nodo (baja, pendiente)
+- **Contrato:** los dos vigentes ya mandan el `id` en el cuerpo igual a la cabecera: Iris §6.6 («`X-Webhook-Id` (= `id`)»; el emisor de Iris lo confirma en `mensajeria/webhooks.go`) y `horus.md` §2.4 (`{ "id", "event", … }`; el OpenAPI de Horus dice «`X-Webhook-Id` (= `id`, estable entre reintentos)»). Exigirlo no rompe a ninguno.
+- **Arreglo:** `idWebhookFirmado` (`apps/api/app/integraciones/horus/firma.ts`), usado por los dos receptores: el `id` del cuerpo es obligatorio (texto de 1 a 200) e igual a `X-Webhook-Id`. Si falta, 400 `webhook_id_requerido`; si no coincide (o falta la cabecera), 400 `webhook_id_no_coincide`; los dos en `application/problem+json`. Telegram (token secreto) y Recurrente (Svix, que firma su id; es de A3) no usan esta firma.
+- **Prueba:** `tests/integraciones/seguridad_webhook_id.spec.ts` (Horus e Iris: sin `id`, con otra cabecera, sin cabecera y el caso bueno). Sin el arreglo fallan las dos (verificado). Siguen pasando `horus_webhooks`, `iris_webhooks`, `iris_soporte_090` y `notify/whatsapp_iris`.
+- **Firma v2 (propuesta):** `.claude/integration/contratos/propuesta-firma-v2.md`, `v2=HMAC(id.timestamp.cuerpo)` aceptada junto a v1 durante la transición. No cambia el texto vigente de `iris.md` ni `horus.md` (son espejo; PRs enlazadas que coordina el líder).
 
-`firma_entrante.ts` verifica la firma y la ventana de ±5 min, pero no lleva un nonce. Repetir una llamada exige además el token de sesión de Nodo y la `Idempotency-Key` de la ruta, que devuelve la misma respuesta. **Recomendación:** en el contrato `nodo-iptv.md`, firmar con un `X-Webhook-Id` y guardarlo 10 min en Redis.
+### INF-6 · Repetición de llamadas de Nodo (baja, corregido en la tercera ronda)
+
+`firma_entrante.ts` verificaba la firma y la ventana de ±5 min, sin nonce. Las cabeceras `X-Webhook-Id` e `Idempotency-Key` no van firmadas, así que quien capturara una llamada (con el token de Nodo) podía repetirla dentro de la ventana cambiando la clave y volver a ejecutarla.
+
+- **Arreglo** (`apps/api/app/integraciones/nodo/firma_entrante.ts`), solo en POST, PUT, PATCH y DELETE con `X-Webhook-Id` (los GET no cambian nada):
+    - el id debe ser ASCII visible de 1 a 200 (400 `webhook_id_invalido`);
+    - sin `Idempotency-Key`, el id hace de clave (el contrato §3 las fija iguales): la reserva de `core.idempotency_keys` devuelve la respuesta guardada con `Idempotent-Replayed: true` sin volver a ejecutar, también en un reintento de Nodo con otra hora. Con `Idempotency-Key` propia (`POST /iptv/vincular`) manda esa, como antes;
+    - el contenido firmado (método, ruta, timestamp y cuerpo, en SHA-256) se guarda en `integraciones.nodo_webhooks_recibidos` (migración `1798234991312`) con clave única por empresa y la clave efectiva con que llegó. La misma firma con otra clave responde 409 `firma_repetida`. Las filas de más de una hora se borran al insertar: no es un TTL de consistencia, la ventana de la firma es la que decide (CLAUDE.md §5).
+    - Sin `X-Webhook-Id` sigue como antes (compatibilidad). `contratos/nodo-iptv.md` §3 dice ahora que el id es recomendado y obligatorio en la próxima versión del contrato.
+- **Prueba:** `tests/integraciones/seguridad_nodo_repeticion.spec.ts` (4): mismo id con otra hora no vuelve a ejecutar; la captura repetida con otro id, o con otro id y otra clave, es 409; con clave propia, la captura con otra clave es 409 e id inválido 400; sin id, como antes. Sin el arreglo fallan tres (verificado). Siguen pasando `nodo_conector`, `core/iptv_nodo` y `billing/iptv_estado_cuenta`.
+- **Queda:** mientras el id no sea obligatorio, quien quite la cabecera cae en el camino de compatibilidad. La firma v1 tampoco cubre la ruta (el `servicio_id` de `/iptv/abonados/:id/…` va en la URL); la clave única incluye la ruta, pero una captura llevada a otra ruta con el mismo cuerpo no se detecta. Las dos cosas las cierra la firma v2 cuando se acuerde (agregar método y ruta a la cadena firmada es una mejora a discutir en esa propuesta).
 
 ### INF-7 · Respaldo remoto sin cifrar (media, corregido en la segunda ronda)
 
@@ -151,9 +164,17 @@ El punto 3 encontró INF-16.
 
 Redis no se publica en el host (bien), pero dentro de la red de compose cualquier contenedor comprometido (por ejemplo, el portal, que está expuesto a los clientes) puede escribir `aaa:user:*` y autorizar a cualquiera en RADIUS, o leer las colas. **Recomendación:** `requirepass` con `REDIS_PASSWORD` generado por `instalar.sh` y pasado a api, aaa, coa y al agente WireGuard. Toca los servicios de A2, así que queda como decisión del PM y coordinación con A2.
 
-### INF-10 · Autoría del paquete de instalación (baja, aceptado)
+### INF-10 · Autoría del paquete de instalación (baja, corregido en la tercera ronda)
 
-`instalar.sh` verifica `sha256sum -c` con una suma que baja del mismo release de GitHub, así que detecta corrupción pero no un release alterado. El `.env` queda en 600 (`instalar.sh` y `fijar_env` en `argosisp`), y `curl | sudo bash` se ejecuta desde stdin, con los hijos sin stdin. **Recomendación:** firmar el paquete con `cosign` o `minisign` en `imagenes.yml` y verificar la firma con una clave pública fija en `instalar.sh`.
+`instalar.sh` verificaba `sha256sum -c` con una suma que baja del mismo release de GitHub, así que detectaba corrupción pero no un release alterado. El `.env` queda en 600 (`instalar.sh` y `fijar_env` en `argosisp`), y `curl | sudo bash` se ejecuta desde stdin, con los hijos sin stdin.
+
+- **Arreglo:**
+    - `imagenes.yml` (paso «Paquete de instalación») firma `argosisp-<v>.tar.gz` con minisign y el secreto `ARGOSISP_MINISIGN_KEY` (desde `release.yml` llega con `secrets: inherit`), comprueba la firma con la clave pública de `instalar.sh` antes de subir nada y sube `argosisp-<v>.tar.gz.minisig` a la Release. Sin el secreto publica sin firma y deja un `::warning::`. Si el secreto no corresponde a la clave pública de los scripts, falla sin publicar.
+    - `instalar.sh` y `argosisp actualizar` (`verificar_firma_paquete`, la misma función en los dos) verifican, después del `sha256`, la firma con `openssl` (Ed25519, con o sin prehash BLAKE2b-512, y la firma global del comentario de confianza): no hace falta minisign en el servidor. Firma válida, sigue; sin `.minisig` o con la clave aún en el marcador `PENDIENTE-…`, sigue con aviso; con firma que no verifica, se detiene.
+    - Procedimiento del par de claves, carga del secreto, orden de la transición y rotación: `docs/seguridad/firma-paquete.md` (y los runbooks de instalación y actualización).
+- **Dependencia nueva, solo en CI:** el paquete `minisign` de Ubuntu (apt), para firmar en `imagenes.yml` y para la prueba de compatibilidad en `ci.yml`.
+- **Prueba:** `infra/produccion/firma_paquete.test.mjs` (6, en CI con minisign instalado): las dos copias y la clave son idénticas; **con el marcador, una firma cae en «sin firma» y no en «inválida»**; con clave real, firma buena (con y sin prehash) 0 y alterada, de otra clave, con el comentario cambiado o rota 1; una firma hecha por el comando minisign verifica; y los dos scripts siguen con aviso o se detienen. El paso del workflow se probó en local con y sin una clave de prueba.
+- **Falta (PM y líder):** generar el par, cargar la privada en el secreto y poner la pública en `CLAVE_FIRMA_PAQUETE` de los dos scripts. Cuando todas las versiones salgan firmadas, conviene exigir la firma (hoy «sin firma» sigue con aviso para no romper la transición).
 
 ### INF-11 · Token interno compartido (baja, corregido en la segunda ronda)
 
@@ -196,9 +217,14 @@ Redis no se publica en el host (bien), pero dentro de la red de compose cualquie
 - **Arreglo:** `chequeoProxiesConfiables` (`apps/api/app/monitoreo/salud.ts`) agrega el componente `proxies_confiables` (grupo `red`) a `GET /sistema/salud`, solo si `PORTAL_PROXIES_CONFIABLES` está puesta. Queda degradado con las redes que chocan y su router, y dice qué cambiar (`COMPOSE_SUBNET` o la red del router). Ignora las entradas inválidas y las redes de gestión. Se eligió la salud y no `argosisp` porque la salud ya ve la base, cada instancia de la API valida la variable que de verdad usa, y el panel ya la muestra.
 - **Prueba:** `tests/monitoreo/proxies_confiables.spec.ts` (5 casos): sin variable no hay componente; una lista sin solape queda ok; un solape IPv4 (red completa o una IP suelta) y uno IPv6 (pool de delegación) salen degradados con la red y el router; `saludSistema` lo incluye.
 
-### INF-15 · Acceso directo a la red de compose desde la LAN (baja, pendiente)
+### INF-15 · Acceso directo a la red de compose desde la LAN (baja, corregido en la tercera ronda)
 
-Con Docker anterior a 28, un host de la misma LAN (o un router comprometido) que agregue una ruta a `COMPOSE_SUBNET_V4` por la IP del servidor llega a los contenedores sin puerto publicado (`aaa:3100`, `redis:6379`), porque Docker deja `ip_forward` encendido. Docker 28 bloquea ese acceso directo. Con WireGuard, el firewall del túnel (`ARGOSISP_WG_FIREWALL=1`) solo deja pasar RADIUS. **Recomendación:** que `instalar.sh` y `argosisp` exijan Docker ≥ 28, o que agreguen en `DOCKER-USER` un `DROP` de lo que entra por la interfaz externa hacia la subred de compose. No se implementó porque toca el firewall del host y necesita prueba en el laboratorio.
+Con Docker anterior a 28, un host de la misma LAN (o un router comprometido) que agregue una ruta a `COMPOSE_SUBNET_V4` por la IP del servidor llega a los contenedores sin puerto publicado (`aaa:3100`, `redis:6379`), porque Docker deja `ip_forward` encendido. Docker 28 bloquea ese acceso directo. Con WireGuard, el firewall del túnel (`ARGOSISP_WG_FIREWALL=1`) solo deja pasar RADIUS.
+
+- **Arreglo** (`infra/produccion/argosisp`, comando nuevo `argosisp firewall-lan aplicar|quitar|estado`): con Docker < 28, `argosisp levantar`, `argosisp actualizar` e `instalar.sh` (antes de levantar) ponen la cadena `ARGOSISP-LAN`, saltada una sola vez desde `DOCKER-USER`, con el mismo backend de iptables que Docker. Por cada interfaz externa (las de la ruta por defecto v4 y v6, o `ARGOSISP_FIREWALL_INTERFACES` del `.env`; nunca `lo`, puentes de Docker, veth ni WireGuard): `RETURN` con `--ctstate ESTABLISHED,RELATED,DNAT` y `DROP` hacia la subred de compose. Lo publicado (Caddy, corte, RADIUS 1812/1813) entra por DNAT y la vuelta (por ejemplo, la respuesta del CoA a 3799) por ESTABLISHED. Con `COMPOSE_IPV6=true` o `COMPOSE_SUBNET_V6`, la regla espejo va en ip6tables. La cadena se rehace en cada aplicación (sin duplicados) y `argosisp-firewall-lan.service` (After, PartOf y WantedBy de `docker.service`) la vuelve a poner cada vez que arranca Docker. Con Docker ≥ 28 no hace nada. `desinstalar` la quita. Nunca detiene el arranque: si algo falla, avisa.
+- **Pruebas:** `infra/produccion/firewall_lan.test.mjs` (6, con iptables de mentira): reglas y salto, idempotencia, IPv6, nodo portal e interfaces del `.env`, nada con Docker 28 y 29, la unidad de systemd y que levantar, actualizar, instalar.sh y desinstalar lo llamen. `infra/ci/probar-firewall-lan.sh` (en CI con `sudo`), con tráfico real en espacios de red aislados y el `argosisp` de verdad: sin la regla la LAN llega a `:3100`; con ella ya no, el puerto publicado por DNAT sigue llegando y una conexión que abre el contenedor hacia la LAN recibe su respuesta; dos aplicaciones dejan una sola regla, y con Docker 28 no se crea nada. Se corrió en local y pasó.
+- **No probado:** un servidor real con Docker 27 (iptables de Docker de verdad, reinicio y la unidad de systemd arrancando con `docker.service`). Queda para el laboratorio.
+- **Nota:** el `argosisp` que corre `actualizar` es el de la versión instalada. Al actualizar desde una versión anterior a esta, la cadena se pone en el siguiente `argosisp levantar` o `argosisp actualizar`, o a mano con `sudo argosisp firewall-lan aplicar` (`docs/runbooks/red-compose.md`).
 
 ### Dependencias actualizadas (pedido de A4, avisos de seguridad)
 
@@ -223,7 +249,7 @@ Pedido de A3 (`agente/a3-seguridad-2`, mezclada en esta rama): `PASARELA_FALSA_P
 - **A2 (`network/routeros`):** aplicar `errorDestinoProhibido` a la URL de la API REST del router en modo no laboratorio. Ahí se permite `http://` en la LAN, así que el riesgo de SSRF hacia `127.0.0.1`/`169.254.x.x` es mayor que en las integraciones. También coordinar INF-9 (contraseña de Redis en `aaa` y `coa`).
 - **A3 (`billing/pasarelas`):** nada que corregir; verificado.
 - **A2 (`network/sesiones/eventos_red.ts`, `GET /red/eventos`):** el resto de INF-12 (columna `empresa_id` en `audit.red` para las filas de equipos sin servicio).
-- **A2 (`services/aaa`, `services/coa`):** INF-9 (contraseña de Redis) e INF-15 (red de Docker aparte).
+- **A2 (`services/aaa`, `services/coa`):** INF-9 (contraseña de Redis). INF-15 quedó cerrado en el host (tercera ronda); una red de Docker aparte para `aaa` sigue siendo opcional.
 - **Dueño de `inventario`:** INF-16 quedó corregido; una tabla de solo agregar nueva necesita su `REVOKE UPDATE` en la misma migración.
 - **A4 (panel, respaldos):** para que `typecheck` pase se agregó `ubicacion_motivo` y `remoto_sin_cifrar` a los fixtures `apps/web/fixtures/respaldos/datos.ts` y `rutas.ts` (solo los campos nuevos, con los valores que da la API). Falta mostrar `ubicacion_motivo` en la fila del respaldo («Solo local · sin cifrar: falta la clave» o «copia pendiente») y `servicio.remoto_sin_cifrar` como aviso arriba de la lista, con el comando `argosisp clave-respaldos generar`. Los campos ya están en `packages/contracts`.
 - **A2 (`services/aaa`, `services/coa`, `infra/wireguard`):** nada que cambiar en el código por INF-11; en los README conviene decir que `AAA_INTERNAL_TOKEN` es ahora el token propio del servicio (`INTERNAL_TOKEN_AAA`/`_COA` del central).

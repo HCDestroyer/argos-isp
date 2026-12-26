@@ -63,3 +63,20 @@ Comprobar: `sudo argosisp estado` (sin el aviso de la red) y `docker network ins
 
 1. Recuperar con los pasos de arriba (`reparar-red` no existe en 1.5.0: recuperación a mano). ArgosIsp vuelve en la versión que dice `ARGOSISP_VERSION` en el `.env` (la anterior: la actualización se canceló antes de tocar la base).
 2. Instalar el parche y actualizar: `sudo argosisp actualizar` (la CLI de 1.4.x/1.5.0 hace el respaldo; si vuelve a fallar por la red, repetir el paso 1 y actualizar de nuevo: con la red ya al día, el respaldo previo pasa).
+
+## Red de compose cerrada a la LAN (Docker anterior a 28)
+
+Con Docker anterior a 28, un equipo de la LAN (o un router comprometido) que agregue una ruta a la subred de compose por la IP del servidor llega a los contenedores sin puerto publicado (`aaa:3100`, `redis:6379`). Docker 28 ya lo bloquea. Para Docker anterior, `argosisp levantar`, `argosisp actualizar` e `instalar.sh` ponen la cadena `ARGOSISP-LAN` en `DOCKER-USER` (auditoría de seguridad 2026-12, INF-15):
+
+- tira lo que entra por la interfaz externa (la de la ruta por defecto) hacia `COMPOSE_SUBNET_V4` y, con `COMPOSE_IPV6=true` o `COMPOSE_SUBNET_V6` en el `.env`, hacia la subred v6 (en `ip6tables`);
+- deja pasar lo publicado (Caddy, el corte, RADIUS 1812/1813: Docker lo traduce con DNAT) y el tráfico de vuelta (`ESTABLISHED,RELATED`, por ejemplo la respuesta al CoA en 3799). WireGuard (`wg-argos`) no es la interfaz externa;
+- se puede aplicar las veces que sea: no duplica reglas. La unidad `argosisp-firewall-lan.service` la vuelve a poner cada vez que arranca Docker (las reglas no sobreviven a un reinicio).
+
+| Para                                                                                                                           | Comando                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Ver si hace falta, las interfaces y las reglas                                                                                 | `sudo argosisp firewall-lan estado`                                                            |
+| Aplicarla a mano (por ejemplo, después de actualizar desde una versión anterior a esta, cuyo `argosisp` todavía no la conocía) | `sudo argosisp firewall-lan aplicar`                                                           |
+| Quitarla                                                                                                                       | `sudo argosisp firewall-lan quitar`                                                            |
+| Otra interfaz externa (la LAN no es la de la ruta por defecto, o hay varias)                                                   | `ARGOSISP_FIREWALL_INTERFACES="eth0 eth1"` en el `.env` y `sudo argosisp firewall-lan aplicar` |
+
+Con Docker 28 o más nuevo no hace nada. Prueba con tráfico real en CI: `infra/ci/probar-firewall-lan.sh` (espacios de red aislados).
