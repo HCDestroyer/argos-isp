@@ -1,6 +1,6 @@
 # Directorio de clientes entre varias instalaciones de Argos (análisis)
 
-Estado: **análisis para decisión del PM**. Nada construido.
+Estado: **F0 (contrato), 26 dic 2026.** Base aceptada por Iris y por el líder: el directorio vive en un Argos (el conectado a Iris), la búsqueda se reparte sin copiar datos y cada servidor manda sobre sus clientes. Iris revisó este plan contra Argos 1.48.0 y propuso las correcciones C1–C6; están en §10 y **mandan sobre el texto anterior** donde no cuadre (cada punto viejo que cambió lleva una nota «→ §10»). El contrato con Iris está en `propuesta-directorio-iris.md` (§16 de `iris.md`, 0.20.0, propuesta). Nada construido.
 
 Pedido del PM (2026-12-09): con 3 servidores corriendo Argos, un solo buscador de clientes para todos. Se busca al cliente y, al elegirlo, se ofrece: ir a su gestión, información básica, sus servicios, o información detallada.
 
@@ -33,7 +33,7 @@ Cada instalación de Argos es independiente: su base, sus usuarios, su ACL y su 
 ```
 Usuario ─▶ buscador (directorio)
               │  1. consulta en paralelo, con tope de 2 s
-              ├──▶ servidor 1  GET /api/v1/directorio/buscar?q=…
+              ├──▶ servidor 1  POST /api/v1/directorio/servidor/buscar  (C4: nunca GET con ?q=, → §10)
               ├──▶ servidor 2
               └──▶ servidor 3
               │  2. une, ordena y marca cuáles no respondieron
@@ -53,6 +53,8 @@ Usuario ─▶ buscador (directorio)
 | **Servicios** | Lista de servicios: plan, estado, router, dirección de instalación | `GET /directorio/clientes/:id/servicios` en vivo | `servicios.ver` |
 | **Información detallada** | Documentos (NIT, CUI), saldo, facturas vencidas, promesas | En vivo | Los permisos de facturación de ese servidor (`facturas.ver`, etc.) |
 | **Ir a su gestión** | Abre la ficha del cliente en el panel de ese servidor | Enlace con autologin | La persona entra con su usuario de **ese** servidor |
+
+> → §10 (C5, C6): los niveles `resultado`, `basica` y `servicios` van con la credencial servidor-a-servidor más el actor declarado; «detallada» no tiene API (se abre en el panel del dueño con autologin) y nunca viajan saldos ni documentos entre servidores. El párrafo siguiente queda solo como historia.
 
 Cada nivel se pide **en vivo y con la identidad de la persona** (no con un token del directorio todopoderoso). Así, si alguien tiene permiso de ver clientes en el servidor 1 pero no en el 2, el directorio le muestra lo que su ACL permite en cada uno.
 
@@ -134,7 +136,7 @@ Juan Pérez  ·  3 servidores
 - **Al elegir a la persona:**
   - **Resumen de la persona:** sus fichas, cuántos servicios tiene en cada servidor y su estado general (el peor estado manda: si uno está suspendido se ve, aunque los otros estén activos).
   - **Por ficha:** información básica, servicios, información detallada (según los permisos de esa persona en ese servidor) e «Ir a su gestión».
-  - **Total de servicios y deuda entre servidores:** solo como suma informativa en la pantalla, **nunca** como un dato contable. Cada empresa lleva su propio libro; un cliente que debe en una empresa y tiene saldo a favor en otra no se compensa.
+  - **Total de servicios y deuda entre servidores** (→ §10, C6: **no hay deuda ni saldos entre servidores**, ni siquiera informativos; solo el total de servicios): solo como suma informativa en la pantalla, **nunca** como un dato contable. Cada empresa lleva su propio libro; un cliente que debe en una empresa y tiene saldo a favor en otra no se compensa.
 - **Lo que no se hace:** fusionar fichas, mover servicios entre servidores, ni cobrar una deuda de una empresa con un pago hecho en otra. Cada empresa sigue siendo dueña de sus datos y de su dinero.
 - **Si una empresa no responde:** la persona se muestra con las fichas de las que sí respondieron y la marca «falta información de Servidor Sur». Nunca se muestra «Al día» o un total como completos con una ficha faltante.
 
@@ -192,7 +194,7 @@ Ejemplo de resultado: `Juan Pérez · 3 servidores · 5 empresas` → Norte (A, 
 | L2 | **Interruptor de circuito por servidor:** tras 3 fallos seguidos, ese servidor se salta durante 30 s y figura «en pausa» con su causa y botón «Reintentar ahora» | Un servidor caído no agrega 2 s a cada búsqueda. Es disponibilidad, no consistencia de datos, así que no rompe la regla de no usar TTL |
 | L3 | **Búsqueda exacta y aproximada separadas:** documento, teléfono y código van por coincidencia exacta; el nombre pide al menos 3 caracteres y se normaliza (sin tildes ni mayúsculas) | Evita respuestas enormes y que se use para extraer la cartera |
 | L4 | **Identidad en tres niveles:** `mismo` (huella del documento coincide), `posible` (nombre o teléfono parecidos) y `separado` (una persona confirmó que **no** es el mismo). Los vínculos y separaciones se guardan en `directorio.vinculos`, nunca en los servidores | Un falso «mismo» o un falso «distinto» se corrigen una vez y no vuelven |
-| L5 | **Huella con clave del operador:** HMAC del documento normalizado (NIT sin guion ni dígito, CUI de 13 dígitos) con una clave compartida por los servidores del operador; rotable | Los servidores no se pasan documentos completos y no se puede deducir el documento de la huella sin la clave |
+| L5 | (→ §10, C2 y C3: se normaliza con `limpiarDocumento` **conservando** el dígito verificador, el pasaporte lleva país, y la huella nunca sale de los servidores Argos) **Huella con clave del operador:** HMAC del documento normalizado (NIT sin guion ni dígito, CUI de 13 dígitos) con una clave compartida por los servidores del operador; rotable | Los servidores no se pasan documentos completos y no se puede deducir el documento de la huella sin la clave |
 | L6 | **Alcance efectivo = intersección:** lo que el directorio le permite a la persona ∩ lo que el servidor permite a la credencial del directorio. Por defecto, denegado | Dos candados independientes |
 | L7 | **Motivo de consulta** para los niveles `servicios` y `detalle` (lista corta: «atención al cliente», «cobranza», «soporte», «otro»), guardado en la auditoría | Disuade el uso curioso y da evidencia si alguien pregunta |
 | L8 | **Versión del contrato:** `GET /directorio/version` y negociación por semver; un servidor con otra versión mayor figura «versión incompatible» | Actualizar los servidores no tiene que ser simultáneo |
@@ -222,3 +224,75 @@ Recomendado, a confirmar por el PM:
 
 Abierto:
 3. ¿Todos los clientes tienen NIT o CUI? Los que no, solo se agrupan a mano.
+
+## 10. Revisión de Iris y decisiones (26 dic 2026, F0)
+
+Iris revisó el plan contra Argos 1.48.0. Base aceptada: el directorio vive en un Argos, la búsqueda se reparte sin copiar datos (opción A) y cada servidor manda sobre sus clientes. **Iris pregunta a su Argos y ese Argos pregunta a los otros.** Esta sección manda sobre §1–§9 donde no cuadren.
+
+### 10.1 Decisiones del líder
+
+| # | Decisión |
+| --- | --- |
+| DL1 | **El Argos directorio es el que está conectado a Iris** (el del conector `integraciones.iris_conector`). Un operador con varios Iris no está en alcance. |
+| DL2 | **Por defecto nadie puede buscar.** `directorio.buscar` lo asigna un admin a una persona o a un rol del Argos directorio; además, **en cada servidor dueño** la credencial servidor-a-servidor del directorio solo lee lo que ese servidor habilitó (empresas, nivel máximo y cantidad). Sin las dos cosas no hay resultados de ese servidor. |
+| DL3 | Supuesto F0 (§9 punto 1 y 2): Argos aloja el directorio y se empieza con la consulta repartida. Quedan confirmados por la base aceptada. |
+
+### 10.2 Correcciones de Iris (C1–C6), aceptadas
+
+| # | Corrección | Cómo queda en el contrato |
+| --- | --- | --- |
+| C1 | **Nunca agrupar por la huella de NIT/CUI si es CF, vacío o inválido.** Un NIT de empresa se muestra como «misma empresa», no «misma persona». Coincidir agrupa en pantalla y **nunca fusiona**. | No llevan huella de documento: `tipo_documento_fiscal = cf`, `nit_cui` nulo o vacío, `nit_cui_invalido = true`, o un valor que `validarDocumentoFiscal` no acepta. Grupo `misma_empresa` si alguna ficha del grupo es `tipo = empresa`; si no, `misma_persona`. El grupo es solo de pantalla; nada se escribe en ningún servidor. |
+| C2 | **Normalizar con `limpiarDocumento`, conservando el dígito verificador.** Pasaporte, con país. | NIT y CUI: `limpiarDocumento` (sin espacios ni guiones, mayúsculas), dígito verificador incluido, país `GT`. Pasaporte: `limpiarDocumento` + `pais_fiscal`. Ver pregunta Q1 sobre NIT ↔ CUI. |
+| C3 | **La huella y su clave nunca salen de los servidores Argos** (ni navegador, ni Iris, ni logs). A Iris le llega un número de grupo válido solo para esa búsqueda. La huella lleva versión de clave para rotarla. | Huella = HMAC-SHA256 con la clave del operador `vN`; viaja solo en la respuesta servidor-a-servidor (dueño → directorio) y el directorio la quita antes de responder. `grupo` es un entero efímero (1, 2, 3… por respuesta). En logs, `RUTAS_OCULTAS_LOG`; nunca en `audit.*`. Rotación: durante el cambio, el dueño manda las huellas de las versiones activas (como mucho dos). |
+| C4 | **Siempre `POST /directorio/buscar`, nunca GET con `?q=`.** | También entre servidores (`POST /directorio/servidor/buscar`). |
+| C5 | **Un solo modelo de permisos.** `resultado`, `basica` y `servicios` van con la credencial del directorio más el actor declarado (el actor solo sirve para auditoría y topes). El dueño limita por empresa, nivel y cantidad. `detallada` no tiene API: se abre en el panel del dueño con autologin. | Reemplaza §3.1 (detallada por API) y el «con la identidad de la persona» de §3.1/§8 regla 3: la identidad de la persona solo cuenta al **entrar** al panel del dueño (F4). |
+| C6 | **Nada de deuda ni saldos entre servidores.** | Ningún nivel lleva saldo, deuda, facturas, promesas ni montos. Reemplaza la «suma informativa» de §7. |
+
+**Menores (aceptados):**
+
+- «Posible mismo cliente» por teléfono usa la **huella del teléfono normalizado** (`normalizarTelefono`, forma E.164 sin separadores), con las mismas reglas de C3. Grupo `posible`; nunca `misma_persona`.
+- Se reutilizan `buscarClientes` (con `coincidencias[]`, sin NIT/CUI), `normalizarTelefono`, `limpiarDocumento` y `destino_seguro.ts` (toda URL de otro servidor pasa por `errorDestinoProhibido`).
+- Quedan para después: **L7** (motivo de consulta), **P6** (bitácora con pantalla propia) y **D4** (índice central). **La auditoría va desde el inicio** (F1) en los dos lados.
+- Iris nunca busca ni recibe NIT/CUI: busca por nombre, teléfono y código.
+
+### 10.3 Fases (reemplazan D0–D4 de §6 y D1b de §7)
+
+| Fase | Quién | Entrega | Criterio de «hecho» |
+| --- | --- | --- | --- |
+| **F0** | Argos (A1) + Iris | Este texto, `propuesta-directorio-iris.md` (§16 de `iris.md`, 0.20.0) y maquetas en `.claude/diseno/` | Iris acepta el texto; el PM aprueba las maquetas |
+| **F1** | Argos | Conexión entre servidores (canje, credencial, firma, versión), alcances (servidor × empresa × nivel, por rol y por usuario), `POST /directorio/buscar` y `POST /directorio/clientes/leer` con C1–C6, topes y auditoría; capacidad `directorio_clientes` hacia Iris | Las pruebas de §16.10 de la propuesta pasan; con un servidor caído el resto responde y se avisa |
+| **F2** | Iris | Buscador y vista rápida en Iris consumiendo §16 | Iris no guarda resultados; muestra el estado de cada servidor |
+| **F3** | Argos | Agrupar por persona (huella de documento y de teléfono, `grupo` efímero); vínculo y separación manual (L4, `directorio.vincular`) | La misma persona en 3 servidores sale como un grupo; CF, inválido y NIT de empresa no agrupan como persona |
+| **F4** | Argos (+ Iris) | «Abrir en su Argos» con autologin al panel del dueño (nivel `detallada` y gestión) | La persona llega a la ficha del dueño con su usuario de allí, o ve el motivo |
+
+En F1 y F2 los campos `grupo` y `grupo_tipo` existen y solo se llenan para `misma_ficha` (el mismo cliente en dos empresas del mismo servidor, sin huella); el resto va `null` hasta F3, e Iris lo tolera desde el inicio.
+
+**Requisito de Iris (26 dic 2026):** el nivel `resultado` trae también el lugar y el número de servicios, para distinguir a dos clientes con el mismo nombre, y nunca la dirección exacta. Queda en §16.4 de la propuesta como `zona { id, nombre }`, `municipio` (de la zona del cliente, Q9 decidida), `servicios_total` (de esa empresa) y `servicios_total_cliente` (de las empresas del alcance en ese servidor).
+
+**Segunda vuelta de Iris (26 dic 2026), en §16 de la propuesta:**
+
+- **`servidor_uid` estable:** cada instalación genera una vez un UUID (`core.instalacion`), lo da en el canje, en `GET …/servidor/version` y en cada respuesta; sobrevive a reconectar. El directorio lo comprueba en cada respuesta y, si cambió, marca `sin_acceso` / `uid_cambiado` y avisa al admin. Una base restaurada en otra máquina no expone el directorio hasta que un admin corre `node ace directorio:servidor_uid --regenerar` (copia) o `--adoptar` (mismo servidor, otra máquina); el instalador deja una marca por máquina y el restaurador pregunta. `leer` acepta `servidor_uid` o `servidor_id` (uno de los dos); Iris guarda el uid y usa `servidor_id` solo en la sesión.
+- **Copia mínima del ticket** por (`servidor_uid`, `empresa.id`, `cliente_id`): se refresca si quien abre el ticket puede leer y la copia tiene más de 15 min; sin vínculo o permiso se ve la copia sin error; con `404` se anonimiza y con otro error se conserva y se dice; no entra en la instantánea de §2.2.
+- **`GET /directorio/servidores`:** servidores del alcance con `nivel_maximo` efectivo y el último `estado` conocido (Redis, sin consultar a los dueños; no es caché de clientes). No deja auditoría: es lectura de configuración propia. Iris la usa para buscar solo en los otros servidores.
+- El nivel `servicios` va **sin router** en esta versión (§2.4 de `iris.md`: el router solo con `servicios.ver_red`). Iris busca al pulsar un botón, con un solo estado «Buscando».
+
+### 10.4 Permisos y eventos (ajustados)
+
+- Permisos nuevos en Argos: `directorio.buscar` (buscar y leer hasta el nivel del alcance), `directorio.alcance` (administrar quién ve qué), `directorio.conexiones` (alta, prueba y baja de servidores en el directorio), `directorio.exponer` (en el dueño: emitir y revocar credenciales para otros directorios), `directorio.vincular` (F3). Todos con `pnpm verificar:permisos`.
+- El token de Iris suma `directorio.buscar` por migración, **solo para abrir la ruta**: decide el usuario de Argos vinculado al `X-Iris-Actor` (mismo patrón que §7.7 de `iris.md`).
+- Eventos internos (no van a Iris): `directorio.conexion_cambiada` (servidor_id, accion, campos[]; nunca credenciales), `directorio.alcance_cambiado` (rol_id o usuario_id, campos[]). Se **retira** `directorio.busqueda_realizada` del catálogo propuesto: la búsqueda no cambia estado, queda en `audit.acciones` (regla 9) y no hace falta un evento.
+
+### 10.5 Preguntas que deja la revisión contra el código
+
+| # | Pregunta | Dónde no cuadra | Propuesta de A1 |
+| --- | --- | --- | --- |
+| Q1 | ¿Un CUI guardado como `nit` en un servidor y como `cui` en otro es la misma persona? | `normalizarNitCui` acepta 13 dígitos como CUI **o** como NIT (`apps/api/app/core/nit_cui.ts`), y la SAT usa el CUI como NIT | La huella de NIT y CUI no lleva el tipo: `doc:v1:GT:<valor limpio>`. El mismo número es la misma huella. El pasaporte sí lleva tipo y país (`pas:v1:<pais>:<valor>`). |
+| Q2 | ¿Qué pasa con los teléfonos viejos sin normalizar? | `telefonos.ts`: los datos existentes **no se migraron**; `normalizarTelefono` devuelve `null` para los mal escritos | Sin forma normalizada, no hay huella de teléfono (no agrupa). La búsqueda por teléfono de Iris compara solo contra la forma normalizada; un teléfono viejo mal escrito puede no encontrarse. ¿Migración de normalización aparte? |
+| Q3 | ¿«Misma empresa» si una ficha es `tipo = empresa` y la otra `persona` con el mismo NIT? | `core.clientes.tipo` es por ficha y puede diferir entre servidores | `misma_empresa` si cualquiera es empresa (lo conservador: nunca afirma «misma persona» sobre un NIT de empresa). |
+| Q4 | ¿Buscar por documento exacto desde el panel del directorio? | Iris queda fuera (C2/§16), pero el panel de Argos podría | En F1 no. Si se pide, el directorio manda la **huella** del documento buscado (no el número) y el dueño compara con huellas indexadas; exige columna con índice por versión de clave. Decisión del PM. |
+| Q5 | `destino_seguro.ts` revisa el literal del host, no resuelve DNS | Un nombre que resuelve a `127.0.0.1` pasa la revisión | Para el directorio basta igual que en las demás integraciones (el admin del directorio configura la URL y la credencial viene de un canje). Si el líder quiere más, que el cliente HTTP valide la IP ya resuelta. |
+| Q6 | ¿Las empresas demo entran al directorio? | §15 de `iris.md`: nada de la demo sale a personas | Fuera por defecto; entran solo si el alcance de la persona las lista explícitamente, y salen con `empresa.es_demo: true`. |
+| Q7 | Paginación | Regla 7 pide cursor en listas | El directorio **no pagina** a propósito (tope de 20 por servidor, anti-extracción). Excepción documentada en §16. |
+| Q8 | Estado del interruptor de circuito con varias copias de la API | Regla 14: nada en memoria compartida | El contador de fallos y la pausa viven en Redis por servidor; es disponibilidad, no consistencia, así que la pausa de 30 s no rompe la regla 5. |
+| Q9 | ¿De dónde sale el municipio del resultado (requisito de Iris)? | Argos **no guarda municipio** en `core.clientes` ni en `core.servicios`: solo en `core.empresas` y `fiscal.establecimientos`. El lugar del cliente es `zona_id` → `core.zonas`, un catálogo con el nombre que elige cada operador (puede ser un municipio o un barrio) | **Decidido por el líder (26 dic):** en F1 `core.zonas` gana `municipio` opcional (texto, lo llena el operador); el resultado lleva el de la zona del cliente o `null`. Nunca se deduce de la dirección libre. |
+| Q10 | ¿Dónde vive `servidor_uid` y qué pasa con varias máquinas por instalación? | No existe hoy una tabla de identidad de la instalación; regla 14: varias copias de la API | Tabla de una fila `core.instalacion (servidor_uid uuid)` creada por migración (`node ace make:migration`); la marca de `/etc/argosisp/instalacion` la escribe el instalador con el mismo valor en cada máquina. A confirmar con A6 (instalador y `argosisp restaurar`). |
