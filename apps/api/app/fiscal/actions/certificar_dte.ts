@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import type { ContextoAccion } from '#shared/contexto'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { reclasificarIva } from '#billing/fel_facturas'
@@ -17,20 +18,40 @@ import {
     verDte,
     type DteFila,
 } from '#fiscal/fel/dte'
-import type { ResultadoCertificacion } from '#fiscal/fel/proveedor'
+import type {
+    CredencialesFel,
+    DteParaEnviar,
+    ProveedorFel,
+    ResultadoCertificacion,
+} from '#fiscal/fel/proveedor'
 import { frasesObligatoriasFaltantes, traducirErroresCertificador } from '#fiscal/agente_retenedor'
 
 /**
  * `fel.certificar_dte`: envía un DTE `pendiente`, `error_temporal` o `contingencia` (ya sin
  * contingencia activa) al certificador y aplica la respuesta (contrato §8.2). La llama el worker
- * `fiscal:worker` (cola `fel`, con lock), un DTE por transacción.
+ * `fiscal:worker` (cola `fel`), varios DTE en paralelo con un tope por empresa.
  *
- * - Toma el DTE con `FOR NO KEY UPDATE SKIP LOCKED`: dos workers nunca envían el mismo. Mientras
- *   habla con el certificador el DTE está `enviando` (dentro de esta transacción) y el intento ya
- *   quedó en `fiscal.dte_intentos` por una conexión aparte. Si el proceso cae, el reintento ve ese
- *   intento y **consulta primero** por `identificador`: si ya estaba certificado, lo toma; nunca
- *   certifica dos veces. Con un certificador `reenvioIdempotente` (INFILE: el mismo `Identificador`
- *   devuelve el resultado anterior) se reenvía en vez de consultar.
+ * En tres pasos, para no tener una transacción (ni la conexión del pool) abierta mientras se habla
+ * con el certificador:
+ *
+ * 1. `PrepararEnvioDte` (`fel.certificar_dte`, transacción corta): toma el DTE con
+ *    `FOR NO KEY UPDATE SKIP LOCKED`, valida, arma el envío y lo deja `enviando` con un plazo
+ *    (`proximo_intento = now() + PLAZO_ENVIO_MIN`). El intento `certificar/enviando` queda en
+ *    `fiscal.dte_intentos` en el mismo COMMIT, antes de enviar.
+ * 2. Sin transacción: consulta o certifica con el certificador; cada intento se anota en
+ *    `fiscal.dte_intentos` en autocommit.
+ * 3. `AplicarRespuestaDte` (`fel.aplicar_respuesta_dte`, transacción corta): aplica la respuesta solo
+ *    si el DTE sigue `enviando` con la misma `version` que dejó el paso 1.
+ *
+ * **Nunca certifica dos veces.** Un DTE `enviando` con plazo vigente no lo toma nadie (otra copia lo
+ * está enviando). Si el proceso cae entre los pasos, al vencer el plazo la cola lo retoma: como el
+ * intento ya quedó anotado, **consulta primero** por `identificador` y, si ya estaba certificado, lo
+ * toma; con un certificador `reenvioIdempotente` (INFILE: el mismo `Identificador` devuelve el
+ * resultado anterior) se reenvía en vez de consultar. El plazo es mucho mayor que el tiempo máximo de
+ * una llamada al certificador (30 s en INFILE), así que nadie retoma un envío que sigue en curso; y si
+ * llegara a pasar, el paso 3 del envío viejo ve otra `version` y no pisa nada. Mientras está
+ * `enviando`, anular la factura responde 409 `dte_en_proceso`.
+ *
  * - `certificado`: guarda autorización, serie, número y XML; si la factura estaba `por_certificar`
  *   la emite (`facturas.confirmar_emision`, asiento con la fecha de certificación); si era un aviso
  *   de cobro, reclasifica su IVA `2.1.11 / 2.1.02` (§10.1). Evento `dte.certificado`.
@@ -43,7 +64,11 @@ import { frasesObligatoriasFaltantes, traducirErroresCertificador } from '#fisca
  *   del certificador se traduce a ese mismo mensaje (el texto crudo queda en `dte_intentos`).
  * - Antes de enviar: un aviso que dejó de estar cubierto (pago anulado) o un documento anulado no se
  *   envía: el DTE queda `rechazado` local (`aviso_sin_cubrir`, `documento_anulado`).
+ * - Empresa demo: siempre el certificador falso (`#fiscal/fel/demo`), decidido en el paso 1.
  */
+
+/** Minutos que un DTE queda `enviando` antes de que la cola lo retome (muy por encima del tiempo máximo de una llamada). */
+export const PLAZO_ENVIO_MIN = 10
 
 export interface EntradaCertificarDte {
     dte_id: number
@@ -55,114 +80,215 @@ export interface ResultadoCertificarDte {
     omitido: string | null
 }
 
-export default class CertificarDte extends DomainAction<EntradaCertificarDte, ResultadoCertificarDte> {
+type Preparacion =
+    | { tipo: 'fin'; resultado: ResultadoCertificarDte }
+    | {
+          tipo: 'enviar'
+          dte: DteFila
+          version: number
+          proveedor: ProveedorFel
+          cred: CredencialesFel
+          envio: DteParaEnviar
+          consultarPrimero: boolean
+          /** frases obligatorias que faltan (solo si hay que consultar primero: sin ellas no se envía) */
+          frasesFaltantes: string[]
+      }
+
+/** Respuesta del paso 2: la del certificador o un rechazo local por frases (tras consultar). */
+type Respuesta = ResultadoCertificacion | { resultado: 'frase_obligatoria'; errores: string[] }
+
+export default class CertificarDte {
     readonly nombre = 'fel.certificar_dte'
 
-    protected async handle(input: EntradaCertificarDte, t: Transaccion): Promise<ResultadoCertificarDte> {
+    async execute(input: EntradaCertificarDte, ctx: ContextoAccion): Promise<ResultadoCertificarDte> {
+        const preparacion = await new PrepararEnvioDte().execute(input, ctx)
+        if (preparacion.tipo === 'fin') return preparacion.resultado
+        const respuesta = await hablarConCertificador(preparacion)
+        return new AplicarRespuestaDte(respuesta).execute(
+            { dte_id: input.dte_id, version: preparacion.version },
+            ctx,
+        )
+    }
+}
+
+/** Paso 2, sin transacción: consulta (si hubo un envío antes) y certifica. */
+async function hablarConCertificador(p: Extract<Preparacion, { tipo: 'enviar' }>): Promise<Respuesta> {
+    const { dte, proveedor, cred } = p
+    const conexion = db.connection()
+    const inicio = Date.now()
+    if (p.consultarPrimero) {
+        const consulta = await proveedor
+            .consultar(dte.identificador, cred, dte.ambiente)
+            .catch((error) => ({ encontrado: null as null, error: mensajeErrorSeguro(error), respuesta: {} }))
+        await registrarIntento(
+            conexion,
+            dte.id,
+            'consultar',
+            consulta.encontrado === true
+                ? 'encontrado'
+                : consulta.encontrado === false
+                  ? 'no_encontrado'
+                  : 'error',
+            consulta.respuesta,
+            Date.now() - inicio,
+        )
+        if (consulta.encontrado === null) {
+            return { resultado: 'error_temporal', error: `consulta: ${consulta.error}`, respuesta: {} }
+        }
+        if (consulta.encontrado) {
+            return {
+                resultado: 'certificado',
+                autorizacion: consulta.autorizacion,
+                serie: consulta.serie,
+                numero: consulta.numero,
+                fecha: consulta.fecha,
+                xml: consulta.xml ?? '',
+                pdf: null,
+                respuesta: consulta.respuesta,
+            }
+        }
+        // no estaba: se envía, salvo que falten frases obligatorias
+        if (p.frasesFaltantes.length) return { resultado: 'frase_obligatoria', errores: p.frasesFaltantes }
+        // el intento queda anotado antes de enviar
+        await registrarIntento(conexion, dte.id, 'certificar', 'enviando', {})
+    }
+    const resultado = await proveedor.certificar(p.envio, cred, dte.ambiente).catch((error) => ({
+        resultado: 'error_temporal' as const,
+        error: mensajeErrorSeguro(error),
+        respuesta: {},
+    }))
+    await registrarIntento(
+        conexion,
+        dte.id,
+        'certificar',
+        resultado.resultado,
+        resultado.respuesta,
+        Date.now() - inicio,
+    )
+    return resultado
+}
+
+/**
+ * Paso 1 (`fel.certificar_dte`): toma el DTE, valida y lo deja `enviando` con su plazo. Lo que se
+ * resuelve sin hablar con el certificador (omitido, rechazo local, sin credenciales) termina aquí.
+ */
+export class PrepararEnvioDte extends DomainAction<EntradaCertificarDte, Preparacion> {
+    readonly nombre = 'fel.certificar_dte'
+
+    protected async handle(input: EntradaCertificarDte, t: Transaccion): Promise<Preparacion> {
         t.fijarEntidad('dte', input.dte_id)
+        const fin = (resultado: ResultadoCertificarDte): Preparacion => ({ tipo: 'fin', resultado })
         const { rows: tomado } = (await t.trx.rawQuery(
-            'SELECT id FROM fiscal.dte WHERE id = ? FOR NO KEY UPDATE SKIP LOCKED',
+            `SELECT id, (estado = 'enviando' AND (proximo_intento IS NULL OR proximo_intento > now())) AS ocupado
+               FROM fiscal.dte WHERE id = ? FOR NO KEY UPDATE SKIP LOCKED`,
             [input.dte_id],
-        )) as { rows: unknown[] }
-        if (tomado.length === 0) return { dte_id: input.dte_id, estado: null, omitido: 'en_proceso' }
+        )) as { rows: Array<{ ocupado: boolean }> }
+        if (tomado.length === 0) return fin({ dte_id: input.dte_id, estado: null, omitido: 'en_proceso' })
         const dte = await verDte(input.dte_id, t.trx)
         t.fijarEmpresa(dte.empresa_id)
-        if (!['pendiente', 'error_temporal', 'contingencia'].includes(dte.estado)) {
-            return { dte_id: dte.id, estado: dte.estado, omitido: dte.estado }
+        // otra copia lo está enviando (plazo vigente)
+        if (tomado[0]!.ocupado) return fin({ dte_id: dte.id, estado: dte.estado, omitido: 'en_proceso' })
+        // `enviando` con el plazo vencido: el envío anterior se cortó; se retoma consultando primero
+        const retomado = dte.estado === 'enviando'
+        if (!retomado && !['pendiente', 'error_temporal', 'contingencia'].includes(dte.estado)) {
+            return fin({ dte_id: dte.id, estado: dte.estado, omitido: dte.estado })
         }
         const config = await configuracionFel(dte.empresa_id, t.trx)
         if (dte.estado === 'contingencia' && config.contingencia_activa) {
-            return { dte_id: dte.id, estado: dte.estado, omitido: 'contingencia_activa' }
+            return fin({ dte_id: dte.id, estado: dte.estado, omitido: 'contingencia_activa' })
         }
 
-        const local = await this.validarDocumento(t, dte)
-        if (local) return this.rechazar(t, dte, local, true, false)
+        // un envío cortado se concilia primero con el certificador, aunque el documento haya cambiado
+        if (!retomado) {
+            const local = await validarDocumento(t, dte)
+            if (local) return fin(await rechazar(t, dte, local, true, false))
+        }
 
         // empresa demo: siempre el certificador falso (`#fiscal/fel/demo`)
         const { proveedor, cred } = await certificadorDelDte(t.trx, dte)
         if (!proveedor || !cred) {
             await registrarIntento(t.trx, dte.id, 'validar', 'fel_no_configurada', {})
-            return this.errorTemporal(t, dte, 'fel_no_configurada: faltan proveedor o credenciales')
+            return fin(await errorTemporal(t, dte, 'fel_no_configurada: faltan proveedor o credenciales'))
         }
 
-        const inicio = Date.now()
-        let resultado: ResultadoCertificacion | null = null
         // INFILE: reenviar con el mismo identificador devuelve lo anterior; no se consulta antes
-        if (!proveedor.reenvioIdempotente && (await huboEnvio(t.trx, dte.id, 'certificar'))) {
-            const consulta = await proveedor
-                .consultar(dte.identificador, cred, dte.ambiente)
-                .catch((error) => ({
-                    encontrado: null as null,
-                    error: mensajeErrorSeguro(error),
-                    respuesta: {},
-                }))
-            await registrarIntento(
-                t.trx,
-                dte.id,
-                'consultar',
-                consulta.encontrado === true
-                    ? 'encontrado'
-                    : consulta.encontrado === false
-                      ? 'no_encontrado'
-                      : 'error',
-                consulta.respuesta,
-                Date.now() - inicio,
-            )
-            if (consulta.encontrado === null) return this.errorTemporal(t, dte, `consulta: ${consulta.error}`)
-            if (consulta.encontrado) {
-                resultado = {
-                    resultado: 'certificado',
-                    autorizacion: consulta.autorizacion,
-                    serie: consulta.serie,
-                    numero: consulta.numero,
-                    fecha: consulta.fecha,
-                    xml: consulta.xml ?? '',
-                    pdf: null,
-                    respuesta: consulta.respuesta,
-                }
-            }
+        const consultarPrimero =
+            !proveedor.reenvioIdempotente && (await huboEnvio(t.trx, dte.id, 'certificar'))
+        const envio = await dteParaEnviar(t.trx, dte)
+        // frases obligatorias (agente de retención del IVA): sin ellas no se envía
+        const faltan = await frasesObligatoriasFaltantes(
+            dte.empresa_id,
+            fechaGt(dte.fecha_emision),
+            dte.tipo_dte,
+            envio.frases,
+            t.trx,
+        )
+        if (faltan.length && !consultarPrimero) {
+            await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', { errores: faltan })
+            return fin(await rechazar(t, dte, faltan.join(' | '), true, false))
         }
-        if (!resultado) {
-            const envio = await dteParaEnviar(t.trx, dte)
-            // frases obligatorias (agente de retención del IVA): sin ellas no se envía
-            const faltan = await frasesObligatoriasFaltantes(
-                dte.empresa_id,
-                fechaGt(dte.fecha_emision),
-                dte.tipo_dte,
-                envio.frases,
-                t.trx,
-            )
-            if (faltan.length) {
-                await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', { errores: faltan })
-                return this.rechazar(t, dte, faltan.join(' | '), true, false)
-            }
-            // el intento queda registrado antes de enviar, fuera de esta transacción
-            await registrarIntento(db.connection(), dte.id, 'certificar', 'enviando', {})
-            resultado = await proveedor.certificar(envio, cred, dte.ambiente).catch((error) => ({
-                resultado: 'error_temporal' as const,
-                error: mensajeErrorSeguro(error),
-                respuesta: {},
-            }))
-            await registrarIntento(
-                t.trx,
-                dte.id,
-                'certificar',
-                resultado.resultado,
-                resultado.respuesta,
-                Date.now() - inicio,
-            )
+        // el intento queda anotado en este COMMIT, antes de enviar
+        if (!consultarPrimero) await registrarIntento(t.trx, dte.id, 'certificar', 'enviando', {})
+        const { rows } = (await t.trx.rawQuery(
+            `UPDATE fiscal.dte
+                SET estado = 'enviando',
+                    proximo_intento = now() + make_interval(mins => ?),
+                    version = version + 1,
+                    updated_at = now()
+              WHERE id = ?
+          RETURNING version`,
+            [PLAZO_ENVIO_MIN, dte.id],
+        )) as { rows: Array<{ version: number }> }
+        return {
+            tipo: 'enviar',
+            dte,
+            version: Number(rows[0]!.version),
+            proveedor,
+            cred,
+            envio,
+            consultarPrimero,
+            frasesFaltantes: faltan,
         }
+    }
+}
 
-        if (resultado.resultado === 'rechazado') {
-            return this.rechazar(
-                t,
-                dte,
-                traducirErroresCertificador(resultado.errores).join(' | '),
-                true,
-                true,
-            )
+/**
+ * Paso 3 (`fel.aplicar_respuesta_dte`): aplica la respuesta del certificador si el DTE sigue
+ * `enviando` con la `version` del paso 1 (si no, otra corrida lo retomó: no pisa nada). La respuesta
+ * va en el constructor, no en la entrada auditada (lleva el XML).
+ */
+export class AplicarRespuestaDte extends DomainAction<
+    { dte_id: number; version: number },
+    ResultadoCertificarDte
+> {
+    readonly nombre = 'fel.aplicar_respuesta_dte'
+
+    constructor(private readonly respuesta: Respuesta) {
+        super()
+    }
+
+    protected async handle(
+        input: { dte_id: number; version: number },
+        t: Transaccion,
+    ): Promise<ResultadoCertificarDte> {
+        t.fijarEntidad('dte', input.dte_id)
+        await t.trx.rawQuery('SELECT id FROM fiscal.dte WHERE id = ? FOR NO KEY UPDATE', [input.dte_id])
+        const dte = await verDte(input.dte_id, t.trx)
+        t.fijarEmpresa(dte.empresa_id)
+        if (dte.estado !== 'enviando' || Number(dte.version) !== input.version) {
+            return { dte_id: dte.id, estado: dte.estado, omitido: 'retomado' }
         }
-        if (resultado.resultado === 'error_temporal') return this.errorTemporal(t, dte, resultado.error)
+        const resultado = this.respuesta
+        if (resultado.resultado === 'frase_obligatoria') {
+            await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', {
+                errores: resultado.errores,
+            })
+            return rechazar(t, dte, resultado.errores.join(' | '), true, false)
+        }
+        if (resultado.resultado === 'rechazado') {
+            return rechazar(t, dte, traducirErroresCertificador(resultado.errores).join(' | '), true, true)
+        }
+        if (resultado.resultado === 'error_temporal') return errorTemporal(t, dte, resultado.error)
 
         await t.trx
             .from('fiscal.dte')
@@ -182,7 +308,7 @@ export default class CertificarDte extends DomainAction<EntradaCertificarDte, Re
                 updated_at: t.trx.knexRawQuery('now()'),
             } as Record<string, unknown>)
         const certificado = await verDte(dte.id, t.trx)
-        await this.efectosContables(t, certificado)
+        await efectosContables(t, certificado)
         await t.emit('dte.certificado', {
             dte_id: dte.id,
             empresa_id: dte.empresa_id,
@@ -196,99 +322,95 @@ export default class CertificarDte extends DomainAction<EntradaCertificarDte, Re
         })
         return { dte_id: dte.id, estado: 'certificado', omitido: null }
     }
+}
 
-    /** Problema local que impide enviar (null si se puede enviar). */
-    private async validarDocumento(t: Transaccion, dte: DteFila): Promise<string | null> {
-        if (dte.documento_tipo === 'nota_credito') return null
-        const f = (await t.trx
-            .from('billing.facturas')
-            .where('id', dte.documento_id)
-            .select('estado', 'aviso_cobro')
-            .first()) as { estado: string; aviso_cobro: boolean } | null
-        if (!f || f.estado === 'anulada') return ERROR_DOCUMENTO_ANULADO
-        if (f.aviso_cobro && dte.solicitud === 'automatico' && f.estado !== 'pagada') {
-            return ERROR_AVISO_SIN_CUBRIR
-        }
-        return null
+/** Problema local que impide enviar (null si se puede enviar). */
+async function validarDocumento(t: Transaccion, dte: DteFila): Promise<string | null> {
+    if (dte.documento_tipo === 'nota_credito') return null
+    const f = (await t.trx
+        .from('billing.facturas')
+        .where('id', dte.documento_id)
+        .select('estado', 'aviso_cobro')
+        .first()) as { estado: string; aviso_cobro: boolean } | null
+    if (!f || f.estado === 'anulada') return ERROR_DOCUMENTO_ANULADO
+    if (f.aviso_cobro && dte.solicitud === 'automatico' && f.estado !== 'pagada') {
+        return ERROR_AVISO_SIN_CUBRIR
     }
+    return null
+}
 
-    /** Emisión diferida y reclasificación del IVA del aviso (contrato §8.3 y §10.1). */
-    private async efectosContables(t: Transaccion, dte: DteFila): Promise<void> {
-        if (dte.documento_tipo === 'nota_credito') return
-        const f = (await t.trx
-            .from('billing.facturas')
-            .where('id', dte.documento_id)
-            .select('id', 'empresa_id', 'estado', 'aviso_cobro')
-            .firstOrFail()) as { id: number; empresa_id: number; estado: string; aviso_cobro: boolean }
-        const fecha = fechaGt(dte.certificado_en ?? new Date())
-        if (f.estado === 'por_certificar') {
-            await new ConfirmarEmision().execute({ factura_id: f.id, fecha }, t.ctx, { trx: t.trx })
-        }
-        if (f.aviso_cobro) {
-            await reclasificarIva(t, { id: f.id, empresa_id: Number(f.empresa_id) }, dte, fecha)
-        }
+/** Emisión diferida y reclasificación del IVA del aviso (contrato §8.3 y §10.1). */
+async function efectosContables(t: Transaccion, dte: DteFila): Promise<void> {
+    if (dte.documento_tipo === 'nota_credito') return
+    const f = (await t.trx
+        .from('billing.facturas')
+        .where('id', dte.documento_id)
+        .select('id', 'empresa_id', 'estado', 'aviso_cobro')
+        .firstOrFail()) as { id: number; empresa_id: number; estado: string; aviso_cobro: boolean }
+    const fecha = fechaGt(dte.certificado_en ?? new Date())
+    if (f.estado === 'por_certificar') {
+        await new ConfirmarEmision().execute({ factura_id: f.id, fecha }, t.ctx, { trx: t.trx })
     }
+    if (f.aviso_cobro) {
+        await reclasificarIva(t, { id: f.id, empresa_id: Number(f.empresa_id) }, dte, fecha)
+    }
+}
 
-    private async rechazar(
-        t: Transaccion,
-        dte: DteFila,
-        error: string,
-        definitivo: boolean,
-        contarIntento: boolean,
-    ): Promise<ResultadoCertificarDte> {
-        await t.trx
-            .from('fiscal.dte')
-            .where('id', dte.id)
-            .update({
-                estado: 'rechazado',
-                ultimo_error: error.slice(0, 2000),
-                definitivo,
-                proximo_intento: null,
-                intentos: contarIntento ? t.trx.knexRawQuery('intentos + 1') : dte.intentos,
-                version: t.trx.knexRawQuery('version + 1'),
-                updated_at: t.trx.knexRawQuery('now()'),
-            } as Record<string, unknown>)
+async function rechazar(
+    t: Transaccion,
+    dte: DteFila,
+    error: string,
+    definitivo: boolean,
+    contarIntento: boolean,
+): Promise<ResultadoCertificarDte> {
+    await t.trx
+        .from('fiscal.dte')
+        .where('id', dte.id)
+        .update({
+            estado: 'rechazado',
+            ultimo_error: error.slice(0, 2000),
+            definitivo,
+            proximo_intento: null,
+            intentos: contarIntento ? t.trx.knexRawQuery('intentos + 1') : dte.intentos,
+            version: t.trx.knexRawQuery('version + 1'),
+            updated_at: t.trx.knexRawQuery('now()'),
+        } as Record<string, unknown>)
+    await t.emit('dte.rechazado', {
+        dte_id: dte.id,
+        empresa_id: dte.empresa_id,
+        documento_tipo: dte.documento_tipo,
+        documento_id: dte.documento_id,
+        error: error.slice(0, 500),
+        definitivo,
+    })
+    return { dte_id: dte.id, estado: 'rechazado', omitido: null }
+}
+
+async function errorTemporal(t: Transaccion, dte: DteFila, error: string): Promise<ResultadoCertificarDte> {
+    const intentos = dte.intentos + 1
+    const agotado = intentos >= TOPE_REINTENTOS
+    await t.trx
+        .from('fiscal.dte')
+        .where('id', dte.id)
+        .update({
+            estado: 'error_temporal',
+            ultimo_error: error.slice(0, 2000),
+            intentos,
+            proximo_intento: agotado
+                ? null
+                : t.trx.knexRawQuery(`now() + make_interval(mins => ?)`, [esperaReintento(intentos)]),
+            version: t.trx.knexRawQuery('version + 1'),
+            updated_at: t.trx.knexRawQuery('now()'),
+        } as Record<string, unknown>)
+    if (agotado) {
         await t.emit('dte.rechazado', {
             dte_id: dte.id,
             empresa_id: dte.empresa_id,
             documento_tipo: dte.documento_tipo,
             documento_id: dte.documento_id,
-            error: error.slice(0, 500),
-            definitivo,
+            error: `Se agotaron ${TOPE_REINTENTOS} reintentos: ${error.slice(0, 400)}`,
+            definitivo: false,
         })
-        return { dte_id: dte.id, estado: 'rechazado', omitido: null }
     }
-
-    private async errorTemporal(
-        t: Transaccion,
-        dte: DteFila,
-        error: string,
-    ): Promise<ResultadoCertificarDte> {
-        const intentos = dte.intentos + 1
-        const agotado = intentos >= TOPE_REINTENTOS
-        await t.trx
-            .from('fiscal.dte')
-            .where('id', dte.id)
-            .update({
-                estado: 'error_temporal',
-                ultimo_error: error.slice(0, 2000),
-                intentos,
-                proximo_intento: agotado
-                    ? null
-                    : t.trx.knexRawQuery(`now() + make_interval(mins => ?)`, [esperaReintento(intentos)]),
-                version: t.trx.knexRawQuery('version + 1'),
-                updated_at: t.trx.knexRawQuery('now()'),
-            } as Record<string, unknown>)
-        if (agotado) {
-            await t.emit('dte.rechazado', {
-                dte_id: dte.id,
-                empresa_id: dte.empresa_id,
-                documento_tipo: dte.documento_tipo,
-                documento_id: dte.documento_id,
-                error: `Se agotaron ${TOPE_REINTENTOS} reintentos: ${error.slice(0, 400)}`,
-                definitivo: false,
-            })
-        }
-        return { dte_id: dte.id, estado: 'error_temporal', omitido: null }
-    }
+    return { dte_id: dte.id, estado: 'error_temporal', omitido: null }
 }

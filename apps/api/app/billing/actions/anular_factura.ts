@@ -318,6 +318,10 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Re
             const dte = await dteVigente(t.trx, f.tipo === 'mora' ? 'nota_debito' : 'factura', f.id)
             if (dte) dtes.push(dte)
         }
+        // el worker lo está enviando (sin transacción abierta mientras habla con el certificador):
+        // anular ahora dejaría certificada una factura anulada
+        const enviando = dtes.find((d) => d.estado === 'enviando')
+        if (enviando && !input.tras_anular_dte) throw new DteEnProceso(enviando.id, 'enviando')
         const certificados = dtes.filter(
             (d) => d.estado === 'certificado' || d.estado === 'anulacion_pendiente',
         )

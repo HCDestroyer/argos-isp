@@ -33,9 +33,10 @@ import type {
  * pendiente → contingencia → enviando → certificado
  * ```
  *
- * `enviando` no se ve fuera de la transacción de `fel.certificar_dte` (la fila queda bloqueada
- * mientras se habla con el certificador); el intento queda en `fiscal.dte_intentos` antes de
- * enviar, así un reintento tras una caída consulta primero por `identificador` y no duplica.
+ * `enviando` es visible: `fel.certificar_dte` lo deja así (con un plazo en `proximo_intento`) en una
+ * transacción corta antes de hablar con el certificador, sin transacción abierta durante la llamada.
+ * El intento queda en `fiscal.dte_intentos` antes de enviar, así un reintento tras una caída (plazo
+ * vencido) consulta primero por `identificador` y no duplica.
  */
 
 export type DocumentoTipo = 'factura' | 'nota_credito' | 'nota_debito'
