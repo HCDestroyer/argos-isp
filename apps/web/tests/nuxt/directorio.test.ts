@@ -175,10 +175,12 @@ describe('buscador (/directorio)', () => {
         expect(enBody('inicio-directorio')?.textContent).toContain('Busca en Norte, Sur, Oriente y Altiplano a la vez')
         expect(enBody('nunca-nit')?.textContent).toContain('Nunca por NIT ni DPI')
 
+        registroFixtures.length = 0
         await escribir('texto-directorio', 'ju')
         expect(enBody('buscar-directorio')?.hasAttribute('disabled')).toBe(true)
         await escribir('texto-directorio', 'juan pérez')
         expect(bd.directorio.busquedas).toBe(0)
+        expect(registroFixtures.filter(r => r === 'POST /api/v1/directorio/buscar')).toEqual([])
 
         enBody('buscar-directorio')?.click()
         await aparece('[data-prueba="resumen-busqueda"]')
@@ -262,21 +264,13 @@ describe('buscador (/directorio)', () => {
 
 describe('Ajustes › Directorio de clientes', () => {
     it('cada pestaña lee lo suyo solo al abrirla', async () => {
-        const pedidas: string[] = []
-        const original = globalThis.fetch
-        globalThis.fetch = ((entrada: RequestInfo | URL, init?: RequestInit) => {
-            pedidas.push(String(entrada instanceof Request ? entrada.url : entrada))
-            return original(entrada, init)
-        }) as typeof fetch
-        try {
-            await montar(PaginaAjustesDirectorio, '/configuracion/directorio?pestana=servidores')
-            await aparece('[data-prueba="lista-servidores"]')
-            expect(pedidas.some(u => u.includes('/directorio/exposicion/credenciales'))).toBe(false)
-            expect(pedidas.some(u => u.includes('/directorio/alcances/'))).toBe(false)
-        }
-        finally {
-            globalThis.fetch = original
-        }
+        registroFixtures.length = 0
+        await montar(PaginaAjustesDirectorio, '/configuracion/directorio?pestana=servidores')
+        await aparece('[data-prueba="lista-servidores"]')
+        expect(registroFixtures).toContain('GET /api/v1/directorio/conexiones')
+        expect(registroFixtures.some(r => r.includes('/directorio/exposicion/credenciales'))).toBe(false)
+        expect(registroFixtures.some(r => r.includes('/directorio/alcances/'))).toBe(false)
+        expect(registroFixtures.some(r => r.includes('/roles'))).toBe(false)
     })
 
     it('Servidores: estados en palabras, «Conviene actualizar» con contrato 1.0 y «Disponible para Iris»', async () => {
