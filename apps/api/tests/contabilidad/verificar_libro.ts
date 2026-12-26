@@ -2381,15 +2381,33 @@ async function verificarLibroCon(
     )
     await revisar(
         '13.provision_sobre_el_tope (H12: la reserva en 1.1.12 al corte no supera el tope de su provisión)',
-        `SELECT p.id, to_char(p.fecha, 'YYYY-MM-DD') AS fecha, p.tope::text,
-                (SELECT coalesce(sum(m.haber - m.debe), 0) FROM ledger.movimientos m JOIN ledger.asientos a ON a.id = m.asiento_id
-                   JOIN ledger.cuentas c ON c.id = m.cuenta_id
-                  WHERE c.codigo = '${ESTIMACION}' AND a.empresa_id = p.empresa_id AND a.fecha <= p.fecha)::text AS reserva_al_corte
-           FROM ledger.provisiones_cartera p
-          WHERE ${E('p.empresa_id')} AND p.monto > 0
-            AND (SELECT coalesce(sum(m.haber - m.debe), 0) FROM ledger.movimientos m JOIN ledger.asientos a ON a.id = m.asiento_id
-                   JOIN ledger.cuentas c ON c.id = m.cuenta_id
-                  WHERE c.codigo = '${ESTIMACION}' AND a.empresa_id = p.empresa_id AND a.fecha <= p.fecha) > p.tope`,
+        // El corte es la fecha de la provisión. Si ese mismo día hay otra provisión posterior (más facturas ese día,
+        // más base, más tope), la primera se mide solo hasta su propio asiento (por id): la segunda sube la reserva
+        // hasta SU tope, no hasta el de la primera. La última provisión del día se mide con el día completo, así que
+        // cualquier otro asiento que suba 1.1.12 ese día o antes (aunque se registre después) sigue saltando.
+        `WITH p AS (
+             SELECT p.id, p.empresa_id, p.fecha, p.tope,
+                    (SELECT min(a.id) FROM ledger.asientos a
+                      WHERE a.origen_tipo = 'provision' AND a.origen_id = p.id AND a.reversa_de IS NULL
+                        AND a.empresa_id = p.empresa_id) AS asiento_id
+               FROM ledger.provisiones_cartera p
+              WHERE ${E('p.empresa_id')} AND p.monto > 0
+         ), r AS (
+             SELECT p.*,
+                    EXISTS (SELECT 1 FROM p q WHERE q.empresa_id = p.empresa_id AND q.fecha = p.fecha
+                               AND q.asiento_id > p.asiento_id) AS hay_posterior
+               FROM p
+         ), x AS (
+             SELECT r.*,
+                    (SELECT coalesce(sum(m.haber - m.debe), 0) FROM ledger.movimientos m JOIN ledger.asientos a ON a.id = m.asiento_id
+                       JOIN ledger.cuentas c ON c.id = m.cuenta_id
+                      WHERE c.codigo = '${ESTIMACION}' AND a.empresa_id = r.empresa_id
+                        AND (a.fecha < r.fecha OR (a.fecha = r.fecha AND (NOT r.hay_posterior OR a.id <= r.asiento_id)))) AS reserva
+               FROM r
+         )
+         SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, tope::text, asiento_id, hay_posterior,
+                reserva::text AS reserva_al_corte
+           FROM x WHERE reserva > tope`,
     )
     await revisar(
         '13.diferencia_de_cobro_mal_contabilizada (decisión B: un asiento diferencia_cobro de la diferencia, de la empresa de su factura: 5.3.05 debe = CxC haber = monto con el cliente de la factura, nada más)',
