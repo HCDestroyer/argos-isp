@@ -15,7 +15,7 @@ Abajo va primero el texto literal de la sección, listo para pegar al final de `
 | Regla | Detalle |
 | --- | --- |
 | Dueño | Cada servidor Argos es dueño de sus clientes, de su ACL y de su libro. El directorio no escribe nada en ningún servidor, no guarda resultados y no fusiona fichas. |
-| Sin copias | Cada búsqueda va en vivo a cada servidor, con tope de tiempo. Iris no guarda resultados de búsqueda, grupos ni fichas leídas, salvo la del cliente que una persona **asocia a un ticket**. De ese cliente guarda solo el trío (`servidor_id`, `empresa.id`, `cliente_id`), el nombre del servidor y de la empresa, `codigo`, `nombre`, `tipo`, `zona`/`municipio`, el teléfono y el correo de `basica` (si el nivel lo permitió), el `servicio` elegido (id, código, plan y estado, si el nivel lo permitió) y `leido_en`. Nunca guarda la dirección exacta ni la referencia, salvo para una visita de atención (fase F4). Se refresca con `leer` cuando alguien abre el ticket. Si el dueño responde `404 cliente_no_encontrado`, Iris anonimiza la copia. Además queda su auditoría (§16.8). |
+| Sin copias | Cada búsqueda va en vivo a cada servidor, con tope de tiempo. Iris no guarda resultados de búsqueda, grupos ni fichas leídas, salvo la del cliente que una persona **asocia a un ticket**. De ese cliente guarda solo el trío (`servidor_uid`, `empresa.id`, `cliente_id`), con `servidor_id` solo como dato de la sesión (puede cambiar al reconectar, §16.4), el nombre del servidor y de la empresa, `codigo`, `nombre`, `tipo`, `zona`/`municipio`, el teléfono y el correo de `basica` (si el nivel lo permitió), el `servicio` elegido (id, código, plan y estado, si el nivel lo permitió) y `leido_en`. Nunca guarda la dirección exacta ni la referencia, salvo para una visita de atención (fase F4). Se refresca con `leer` (por `servidor_uid`) cuando alguien abre el ticket, si esa persona puede leerlo y la copia tiene más de 15 minutos; quien no tenga vínculo o permiso ve la copia, sin gastar lecturas ni recibir un error. Si el dueño responde `404 cliente_no_encontrado`, Iris anonimiza la copia; con cualquier otro error, Iris conserva la copia y lo dice. No entra en la instantánea de §2.2 ni se usa como `cliente_id` en ninguna otra ruta. Además queda su auditoría (§16.8). |
 | Datos mínimos (C6) | Ningún nivel lleva saldos, deuda, facturas, promesas ni montos. Tampoco documentos (NIT, CUI, pasaporte, identidad), credenciales (PPPoE, IPTV, equipos), IPs, `user_ppp` ni la dirección exacta en el resultado. |
 | Sin documentos para Iris | Iris busca por **nombre, teléfono y código**. El NIT/CUI no coincide en `q` y nunca viene en la respuesta, igual que en §2.1. |
 | Coincidir no es fusionar (C1) | Las fichas parecidas se agrupan **en pantalla** con un número de grupo de esa respuesta (§16.6). Nada se une ni se mueve. |
@@ -70,6 +70,7 @@ Abajo va primero el texto literal de la sección, listo para pegar al final de `
     "data": [
         {
             "servidor_id": 2,
+            "servidor_uid": "0193f5a2-7c41-7b9e-9d3a-5e2f1c8b4a17",
             "empresa": { "id": 1, "nombre": "Internet Sur", "es_demo": false },
             "cliente_id": 877,
             "codigo": "C-000877",
@@ -87,15 +88,16 @@ Abajo va primero el texto literal de la sección, listo para pegar al final de `
         }
     ],
     "servidores": [
-        { "id": 1, "nombre": "Norte", "propio": true, "estado": "ok", "motivo": null, "resultados": 0, "truncado": false },
-        { "id": 2, "nombre": "Sur", "propio": false, "estado": "ok", "motivo": null, "resultados": 1, "truncado": false },
-        { "id": 3, "nombre": "Este", "propio": false, "estado": "sin_respuesta", "motivo": "timeout", "resultados": null, "truncado": false }
+        { "id": 1, "servidor_uid": "0193f5a0-1d22-7a10-8c55-0b7e6f9d2c31", "nombre": "Norte", "propio": true, "estado": "ok", "motivo": null, "resultados": 0, "truncado": false },
+        { "id": 2, "servidor_uid": "0193f5a2-7c41-7b9e-9d3a-5e2f1c8b4a17", "nombre": "Sur", "propio": false, "estado": "ok", "motivo": null, "resultados": 1, "truncado": false },
+        { "id": 3, "servidor_uid": "0193f5a3-4e08-7f61-a2c9-3d6b8e1f0a95", "nombre": "Este", "propio": false, "estado": "sin_respuesta", "motivo": "timeout", "resultados": null, "truncado": false }
     ],
     "completa": false
 }
 ```
 
-- **Una fila por (servidor, empresa, cliente).** Un cliente con servicios en dos empresas visibles del mismo servidor da dos filas con el mismo `cliente_id`, que comparten `grupo` con `grupo_tipo: "misma_ficha"` (§16.6). `empresa.id` es el id **en ese servidor**: la clave de una ficha es siempre el trío (`servidor_id`, `empresa.id`, `cliente_id`), nunca `cliente_id` ni `empresa_id` solos. Solo en el servidor con `propio: true` esos ids son los mismos que Iris conoce por §2.
+- **Una fila por (servidor, empresa, cliente).** Un cliente con servicios en dos empresas visibles del mismo servidor da dos filas con el mismo `cliente_id`, que comparten `grupo` con `grupo_tipo: "misma_ficha"` (§16.6). `empresa.id` es el id **en ese servidor**: la clave de una ficha es siempre el trío (`servidor_uid`, `empresa.id`, `cliente_id`), nunca `cliente_id` ni `empresa_id` solos.
+- **`servidor_uid` y `servidor_id`.** `servidor_uid` es el UUID estable de esa instalación de Argos (§16.9): no cambia al reconectar y es **el que se guarda**. `servidor_id` es el id de la conexión en el Argos directorio: no se reutiliza, pero cambia si el servidor se da de baja y se vuelve a conectar, así que vale solo para la sesión (para `servidores: [...]` y «Reintentar»). Los dos vienen en cada fila y en cada `servidores[]`. Solo en el servidor con `propio: true` esos ids son los mismos que Iris conoce por §2.
 - `tipo`: `persona` \| `empresa`.
 - `estado_general`: el peor estado de los servicios del cliente en esa empresa, en este orden: `suspendido` > `limitado` > `pendiente_instalacion` > `activo` > `retirado`. Si no tiene ninguno, `sin_servicios`.
 - `servicios_total`: servicios no retirados del cliente en esa empresa. `servicios_total_cliente`: servicios no retirados del cliente en todas las empresas **del alcance de la persona** en ese servidor (las que no ve no cuentan). Sirven para distinguir a dos clientes con el mismo nombre.
@@ -107,9 +109,9 @@ Abajo va primero el texto literal de la sección, listo para pegar al final de `
 - `coincidencia`: `nombre` \| `telefono` \| `codigo`. Dice qué campo coincidió, nunca el texto.
 - `grupo` y `grupo_tipo`: §16.6. En la fase F1 solo se llenan para `misma_ficha`; el resto va `null` hasta la fase F3, e Iris lo tolera desde el inicio.
 - **Orden:** primero las coincidencias exactas (`codigo`, `telefono`), luego por `nombre`. Las filas de un mismo grupo van juntas.
-- `servidores[]`: cada servidor consultado, en el orden del alcance.
+- `servidores[]`: cada servidor consultado, en el orden del alcance, con su `id` y su `servidor_uid`.
     - `estado`: `ok` \| `sin_respuesta` \| `sin_acceso` \| `incompatible` \| `en_pausa` (§16.9).
-    - `motivo` (`null` con `ok`): `timeout`, `error`, `limite`, `credencial_revocada`, `no_expuesto`, `version` o `circuito_abierto`.
+    - `motivo` (`null` con `ok`): `timeout`, `error`, `limite`, `credencial_revocada`, `no_expuesto`, `uid_cambiado` (§16.9), `version` o `circuito_abierto`.
     - `resultados`: filas que dio, o `null` si no respondió.
     - `truncado`: llegó a `limite` y hay más; hay que afinar la búsqueda.
 - `completa`: `true` solo si todos los servidores consultados están en `ok`. **Con `false`, Iris nunca muestra «sin resultados» ni un total como completos**: muestra lo que llegó, qué servidores faltan y «Reintentar».
@@ -120,13 +122,14 @@ Abajo va primero el texto literal de la sección, listo para pegar al final de `
 
 `POST /api/v1/directorio/clientes/leer` (`directorio.buscar`; el nivel lo limita el alcance).
 
-**Petición:** `{ servidor_id, empresa_id, cliente_id, nivel }`. Los tres ids son enteros positivos (`^[1-9]\d{0,17}$`). `nivel` es `basica` \| `servicios`; cualquier otro valor, `detallada` incluido, responde `422 validacion` (`field: nivel`). Para la fila de resultado basta la búsqueda.
+**Petición:** `{ servidor_uid | servidor_id, empresa_id, cliente_id, nivel }`. Lleva **uno** de `servidor_uid` (UUID, el preferido: es el que Iris guarda) o `servidor_id` (el de la sesión); sin ninguno o con los dos, `422 validacion` (`field: servidor_uid`, `rule: uno_de_dos`). Un `servidor_uid` o un `servidor_id` desconocido o fuera del alcance de la persona responde `403 fuera_de_alcance` (el mismo código en los dos casos). Los ids son enteros positivos (`^[1-9]\d{0,17}$`). `nivel` es `basica` \| `servicios`; cualquier otro valor, `detallada` incluido, responde `422 validacion` (`field: nivel`). Para la fila de resultado basta la búsqueda.
 
 **Respuesta `200`:**
 
 ```json
 {
     "servidor_id": 2,
+    "servidor_uid": "0193f5a2-7c41-7b9e-9d3a-5e2f1c8b4a17",
     "empresa": { "id": 1, "nombre": "Internet Sur", "es_demo": false },
     "nivel": "servicios",
     "cliente": {
@@ -152,7 +155,6 @@ Abajo va primero el texto literal de la sección, listo para pegar al final de `
             "tipo_servicio": "internet",
             "estado": "suspendido",
             "plan": { "id": 7, "nombre": "Hogar 20 Mbps" },
-            "router": { "id": 3, "nombre": "Escuintla-01" },
             "direccion": "4a calle 3-21 zona 1, Escuintla",
             "desde": "2025-03-14"
         }
@@ -165,20 +167,30 @@ Abajo va primero el texto literal de la sección, listo para pegar al final de `
 
 | Nivel | Campos |
 | --- | --- |
-| `resultado` (la búsqueda) | `servidor_id`, `empresa { id, nombre, es_demo }`, `cliente_id`, `codigo`, `nombre`, `tipo`, `estado_general`, `servicios_total`, `servicios_total_cliente`, `zona { id, nombre }`, `municipio` (de la zona, o `null`), `telefono_final`, `coincidencia`, `grupo`, `grupo_tipo` |
+| `resultado` (la búsqueda) | `servidor_id`, `servidor_uid`, `empresa { id, nombre, es_demo }`, `cliente_id`, `codigo`, `nombre`, `tipo`, `estado_general`, `servicios_total`, `servicios_total_cliente`, `zona { id, nombre }`, `municipio` (de la zona, o `null`), `telefono_final`, `coincidencia`, `grupo`, `grupo_tipo` |
 | `basica` | lo anterior, sin `coincidencia` ni grupo, más `telefono`, `movil`, `email`, `direccion` y `referencia`. `servicios` no viene |
-| `servicios` | lo de `basica` más `servicios[] { id, codigo, tipo_servicio, estado, plan { id, nombre }, router { id, nombre } \| null, direccion, desde }` de esa empresa, retirados incluidos |
-| **Nunca, en ningún nivel** | `nit_cui`, tipo y país del documento, identidad (A41), saldo, deuda, facturas, promesas, precios, montos, coordenadas, contactos (§3.5), IPs, `user_ppp`, contraseñas PPPoE o IPTV, claves de equipos, huellas, notas internas |
+| `servicios` | lo de `basica` más `servicios[] { id, codigo, tipo_servicio, estado, plan { id, nombre }, direccion, desde }` de esa empresa, retirados incluidos. Sin router en esta versión: en §2.4 el router solo se da con `servicios.ver_red` |
+| **Nunca, en ningún nivel** | `nit_cui`, tipo y país del documento, identidad (A41), saldo, deuda, facturas, promesas, precios, montos, coordenadas, contactos (§3.5), router, IPs, `user_ppp`, contraseñas PPPoE o IPTV, claves de equipos, huellas, notas internas |
 
-- Iris no guarda resultados de búsqueda, grupos ni fichas leídas, salvo la del cliente que una persona **asocia a un ticket**. De ese cliente guarda solo el trío (`servidor_id`, `empresa.id`, `cliente_id`), el nombre del servidor y de la empresa, `codigo`, `nombre`, `tipo`, `zona`/`municipio`, el teléfono y el correo de `basica` (si el nivel lo permitió), el `servicio` elegido (id, código, plan y estado, si el nivel lo permitió) y `leido_en`. Nunca guarda la dirección exacta ni la referencia, salvo para una visita de atención (fase F4). Se refresca con `leer` cuando alguien abre el ticket. Si el dueño responde `404 cliente_no_encontrado`, Iris anonimiza la copia. No mezcla la ficha con su instantánea de §2.2, salvo en el servidor `propio`, donde puede enlazarla con el cliente que ya conoce.
+- Iris no guarda resultados de búsqueda, grupos ni fichas leídas, salvo la del cliente que una persona **asocia a un ticket**. De ese cliente guarda solo el trío (`servidor_uid`, `empresa.id`, `cliente_id`), con `servidor_id` solo como dato de la sesión (puede cambiar al reconectar, §16.4), el nombre del servidor y de la empresa, `codigo`, `nombre`, `tipo`, `zona`/`municipio`, el teléfono y el correo de `basica` (si el nivel lo permitió), el `servicio` elegido (id, código, plan y estado, si el nivel lo permitió) y `leido_en`. Nunca guarda la dirección exacta ni la referencia, salvo para una visita de atención (fase F4). Se refresca con `leer` (por `servidor_uid`) cuando alguien abre el ticket, si esa persona puede leerlo y la copia tiene más de 15 minutos; quien no tenga vínculo o permiso ve la copia, sin gastar lecturas ni recibir un error. Si el dueño responde `404 cliente_no_encontrado`, Iris anonimiza la copia; con cualquier otro error, Iris conserva la copia y lo dice. No entra en la instantánea de §2.2 ni se usa como `cliente_id` en ninguna otra ruta. No mezcla la ficha con su instantánea de §2.2, salvo en el servidor `propio`, donde puede enlazarla con el cliente que ya conoce.
 - El servidor dueño vuelve a comprobar empresa y nivel al leer (el segundo candado). Si ya no los permite, responde `403 fuera_de_alcance` o `403 nivel_no_permitido`, aunque la búsqueda anterior mostrara la ficha.
-- Si el servidor no responde o no deja leer: `503 servidor_no_disponible` con `extensions.servidor { id, estado, motivo }` (los mismos valores de §16.4).
+- Si el servidor no responde o no deja leer: `503 servidor_no_disponible` con `extensions.servidor { id, servidor_uid, estado, motivo }` (los mismos valores de §16.4; con `uid_cambiado`, el servidor ya no es el que Iris guardó y no se devuelve ningún dato).
+
+### 16.5 bis Servidores del alcance
+
+`GET /api/v1/directorio/servidores` (`directorio.buscar`). Sirve para que Iris busque **solo en los otros servidores** con `servidores: [...]` en §16.4: su servidor propio lo sigue buscando por §2.1.
+
+- **Cabeceras y errores:** `X-Iris-Actor` obligatorio y los mismos `400`, `403`, `409` y `422` de §16.3, en el mismo orden (`cabecera_iris_requerida`, `actor_ia_no_permitido`, `actor_no_permitido`, `iris_apagado`, `actor_sin_vinculo`, `actor_inactivo`, `actor_sin_permiso`, `sin_alcance_directorio`, `capacidad_no_disponible`).
+- **Respuesta `200`:** `{ data[] { id, servidor_uid, nombre, propio, nivel_maximo, estado } }`, solo con los servidores del alcance de la persona (con «excluir el propio», el propio no viene). Sin paginación: son pocos.
+- **`nivel_maximo`** es el **efectivo**: el menor entre el nivel de la persona para ese servidor (el más alto entre sus empresas de ese servidor), el que el dueño le dio a la credencial del directorio y el tope de Iris (`servicios`). Para una empresa concreta puede ser menor; `leer` lo vuelve a comprobar.
+- **`estado`** es el **último conocido**, sin consultar a los dueños: `ok`, `sin_respuesta`, `sin_acceso`, `incompatible`, `en_pausa`, o `null` si nadie lo ha consultado desde que se conectó. Sale de Redis: el interruptor de circuito (§16.9) y el estado de la última respuesta de ese dueño (a una búsqueda, una lectura o «Probar»), que cada copia de la API escribe al recibirla y la siguiente respuesta reemplaza. **No es una caché de datos de clientes**: no guarda nada de ningún cliente, y no decide nada (la búsqueda consulta igual a cada servidor y da su estado real).
+- **Auditoría: no deja fila.** Es una lectura de la configuración propia del Argos directorio (el alcance de la persona y el estado de sus conexiones), como `GET /integraciones/iris/estado`: no consulta a otro servidor ni devuelve datos de clientes. Las búsquedas y lecturas que se hagan después sí dejan su fila (§16.8).
 
 ### 16.6 Grupo efímero y huellas
 
 - **`grupo`** es un entero (1, 2, 3…) que vale **solo dentro de esa respuesta**: las filas con el mismo número son posiblemente la misma persona o la misma empresa. En otra búsqueda, la misma persona puede llevar otro número. Iris no lo guarda, no lo compara entre búsquedas y no lo manda de vuelta.
 - **`grupo_tipo`:**
-    - `misma_ficha`: el mismo cliente (`servidor_id` y `cliente_id`) en dos empresas del mismo servidor.
+    - `misma_ficha`: el mismo cliente (`servidor_uid` y `cliente_id`) en dos empresas del mismo servidor.
     - `misma_persona` (F3): la misma huella de documento (NIT/CUI, o pasaporte con país) y ninguna ficha del grupo es `tipo = empresa`.
     - `misma_empresa` (F3): la misma huella de NIT y alguna ficha del grupo es `tipo = empresa`. Se muestra «misma empresa», nunca «misma persona».
     - `posible` (F3): la misma huella de teléfono normalizado, sin que coincida el documento.
@@ -199,14 +211,16 @@ Todos van en `application/problem+json` con `type = urn:argosisp:problema:<code>
 | 403 | `actor_inactivo` | El usuario de Argos vinculado está desactivado |
 | 403 | `actor_sin_permiso` | El usuario vinculado no tiene `directorio.buscar` |
 | 403 | `sin_alcance_directorio` | El usuario vinculado no tiene ningún par (servidor, empresa) en su alcance |
-| 403 | `fuera_de_alcance` | Leer: el servidor o la empresa no están en el alcance de la persona, o el servidor dueño ya no los permite |
+| 403 | `fuera_de_alcance` | Leer: el servidor (por `servidor_uid` o `servidor_id`, desconocido o fuera del alcance) o la empresa no están en el alcance de la persona, o el servidor dueño ya no los permite |
 | 403 | `nivel_no_permitido` | Leer: el nivel supera el de la persona, el del servidor dueño o el tope de Iris (`servicios`) |
 | 404 | `cliente_no_encontrado` | Leer: el cliente no existe en ese servidor o no tiene presencia en esa empresa |
 | 409 | `iris_apagado` | Conector apagado o desconectado, o token de otro canje (§7.7) |
 | 422 | `capacidad_no_disponible` | Conector ≥ 0.20.0 con `directorio_clientes: false` |
-| 422 | `validacion` | `q`, `servidores`, `limite`, ids o `nivel` fuera de regla (con `errors[] { field, rule }`) |
+| 422 | `validacion` | `q`, `servidores`, `limite`, ids o `nivel` fuera de regla, o `leer` sin `servidor_uid` ni `servidor_id` o con los dos (`rule: uno_de_dos`) (con `errors[] { field, rule }`) |
 | 429 | `limite_busquedas` | Tope de §16.8; `Retry-After` en segundos y `extensions.alcance`: `persona` \| `conector` |
-| 503 | `servidor_no_disponible` | Leer: el servidor dueño no respondió o no dejó leer; `extensions.servidor { id, estado, motivo }` |
+| 503 | `servidor_no_disponible` | Leer: el servidor dueño no respondió, no dejó leer o cambió de `servidor_uid` (`motivo: uid_cambiado`); `extensions.servidor { id, servidor_uid, estado, motivo }` |
+
+`GET /directorio/servidores` (§16.5 bis) responde con los `400`, `403`, `409` y `422` de §16.3 (no tiene `404`, `429` ni `503`: no consulta a los dueños).
 
 Ningún error lleva el texto buscado, documentos, huellas ni datos de la ficha. El orden de comprobación es el de §16.3: un actor sin vínculo recibe `actor_sin_vinculo` aunque además le falte el permiso.
 
@@ -227,9 +241,10 @@ Los contadores viven en Redis y los comparten todas las copias de la API (regla 
 
 **Auditoría en los dos lados, desde la primera versión. Nunca el texto buscado.**
 
-- **Iris** audita cada búsqueda y cada lectura con el actor y los servidores consultados, con su estado y su número de resultados. En una lectura, además, el trío (`servidor_id`, `empresa_id`, `cliente_id`) y el nivel.
+- **Iris** audita cada búsqueda y cada lectura con el actor y los servidores consultados, con su estado y su número de resultados. En una lectura, además, el trío (`servidor_uid`, `empresa_id`, `cliente_id`) y el nivel.
 - **Argos directorio** deja la acción `directorio.buscar` en `audit.acciones`, con actor = el usuario de Argos vinculado, el token de Iris como «vía», canal `api` y `X-Iris-Actor` y `X-Iris-Conversacion` guardados. La entrada es `{ tipo_q (nombre | telefono | codigo), limite, servidores[] { id, estado, motivo, resultados } }`. Leer deja `directorio.leer_cliente` con el trío y el nivel. Un error de §16.7 también deja fila (regla 9).
 - **Cada servidor dueño** deja `directorio.responder_busqueda` y `directorio.responder_lectura`, con actor = el usuario técnico de la credencial del directorio y canal `directorio`. La entrada lleva el actor declarado (`servidor`, `usuario_id`, `nombre` y `via`: `iris` y su `usuario:<id>` cuando la búsqueda nació en Iris), las empresas consultadas y cuántos resultados dio. En una lectura, la entidad es el cliente local.
+- `GET /directorio/servidores` no deja fila en ningún lado (§16.5 bis): es una lectura de configuración propia, sin datos de clientes ni consulta a otros servidores.
 - Ninguna auditoría guarda huellas, versiones de clave, documentos ni el cuerpo de la respuesta.
 - La pantalla propia de la bitácora del directorio (P6) y el motivo de consulta (L7) quedan para después.
 
@@ -239,7 +254,7 @@ Es un contrato interno entre instalaciones de Argos, con su propia versión (`co
 
 **Conexión.** En el servidor dueño, un admin con `directorio.exponer` genera un **código de conexión de directorio** (15 min, un solo uso) y elige las empresas que expone, el nivel máximo (`resultado`, `basica` o `servicios`) y el tope por minuto. En el Argos directorio, un admin con `directorio.conexiones` pega el enlace `https://<dueño>/conectar#<codigo>`. El canje es de servidor a servidor:
 
-- `POST <dueño>/api/v1/directorio/conexion/canjear { codigo, directorio { nombre, url_base, version_argos, contrato_directorio } }` responde `201 { credencial, secreto_firma, conexion_id, servidor { nombre, version_argos, contrato_directorio }, empresas[] { id, nombre, es_demo }, nivel_maximo, limite_por_minuto }`.
+- `POST <dueño>/api/v1/directorio/conexion/canjear { codigo, directorio { nombre, url_base, version_argos, contrato_directorio } }` responde `201 { credencial, secreto_firma, conexion_id, servidor { servidor_uid, nombre, version_argos, contrato_directorio }, empresas[] { id, nombre, es_demo }, nivel_maximo, limite_por_minuto }`.
 - `credencial` es un `atk_` de un usuario técnico «Directorio · <nombre>» del dueño, con solo `directorio.responder` y alcance por las empresas elegidas (nunca por zona ni router). `secreto_firma` lo genera el dueño. El directorio guarda los dos cifrados y de solo escritura; nunca se muestran ni se escriben en logs.
 - La `url_base` del dueño pasa por `errorDestinoProhibido` (`app/integraciones/destino_seguro.ts`) y tiene que ser HTTPS, salvo en el modo laboratorio.
 - **Revocar.** El dueño revoca la credencial en su panel (el directorio recibe `401` y marca `sin_acceso` / `credencial_revocada`), o apaga `directorio.exponer` para todos (`403 directorio_no_expuesto`, que se ve como `sin_acceso` / `no_expuesto`). El directorio da de baja la conexión con `POST <dueño>/api/v1/directorio/conexion/revocar` (`204`; repetirlo responde `401`).
@@ -261,9 +276,9 @@ X-Directorio-Firma: v2=<hex(HMAC-SHA256(secreto_firma, id + "." + timestamp + ".
 
 | Ruta | Cuerpo | Respuesta |
 | --- | --- | --- |
-| `GET /api/v1/directorio/servidor/version` | — | `{ contrato_directorio, version_argos, expone, huella_versiones[] }` |
-| `POST /api/v1/directorio/servidor/buscar` | `{ q, empresas?[], limite, actor }` | `{ data[], truncado }`. Cada fila es la de §16.4 sin `servidor_id` ni grupo, más `huellas { documento: [{ v, h }] \| null, telefono: [{ v, h }] \| null }` |
-| `POST /api/v1/directorio/servidor/clientes/leer` | `{ empresa_id, cliente_id, nivel, actor }` | La de §16.5 sin `servidor_id` |
+| `GET /api/v1/directorio/servidor/version` | — | `{ servidor_uid, contrato_directorio, version_argos, expone, huella_versiones[] }` |
+| `POST /api/v1/directorio/servidor/buscar` | `{ q, empresas?[], limite, actor }` | `{ servidor_uid, data[], truncado }`. Cada fila es la de §16.4 sin `servidor_id`, `servidor_uid` ni grupo, más `huellas { documento: [{ v, h }] \| null, telefono: [{ v, h }] \| null }` |
+| `POST /api/v1/directorio/servidor/clientes/leer` | `{ empresa_id, cliente_id, nivel, actor }` | La de §16.5 sin `servidor_id` (con `servidor_uid`) |
 
 - El dueño filtra por las empresas de la credencial y recorta al nivel máximo que fijó. `empresas` fuera de ellas responde `403 empresa_no_permitida`; un nivel por encima, `403 nivel_no_permitido`.
 - **Huella (F3):** `HMAC-SHA256(clave_operador_vN, entrada)` en base64url, con `v = N`. `entrada` es:
@@ -272,6 +287,10 @@ X-Directorio-Firma: v2=<hex(HMAC-SHA256(secreto_firma, id + "." + timestamp + ".
     - `tel:<E.164 sin separadores>` para el teléfono normalizado.
     - No hay huella de documento en los casos de §16.6 (C1).
     - La clave del operador es la misma en todos sus servidores, se carga cifrada en cada uno y nunca se devuelve. Al rotarla, el dueño manda las huellas de las versiones activas (dos como mucho) y el directorio agrupa si comparten alguna.
+- **`servidor_uid`.** Cada instalación de Argos genera **una sola vez** un UUID (v7) que la identifica: lo crea la migración que instala el directorio en `core.instalacion` y nunca cambia solo. Lo entrega en el canje, en `GET …/version` y en cada respuesta (`servidor_uid` en el cuerpo y la cabecera `X-Directorio-Servidor-Uid`).
+    - **Sobrevive a reconectar:** dar de baja la conexión y volver a canjear da otro `servidor_id` en el directorio, pero el mismo `servidor_uid`.
+    - **El directorio lo comprueba en cada respuesta del dueño.** Si no es el que guardó en el canje, descarta la respuesta (no muestra ni un dato), marca el servidor `sin_acceso` con `motivo: uid_cambiado` y avisa al admin del directorio. Solo un canje nuevo, aprobado por el admin, guarda el uid nuevo. Un canje cuyo uid ya tiene otra conexión viva responde `409 servidor_uid_duplicado` (dos máquinas con la misma base).
+    - **Copia restaurada en otra máquina (nota).** El instalador escribe en cada máquina de la instalación una marca con el uid (`/etc/argosisp/instalacion`, el mismo valor en todas). Al arrancar, si la base trae un uid distinto de la marca (una base restaurada en otra máquina), Argos **no expone el directorio** (las rutas `…/directorio/servidor/*` responden `503 uid_por_confirmar`) hasta que un admin elige con el comando de consola `node ace directorio:servidor_uid`: `--regenerar` (es una copia: nuevo uid, se revocan las credenciales de directorio que tenía y la marca se reescribe) o `--adoptar` (es el mismo servidor en otra máquina: la marca toma el uid de la base). El restaurador (`argosisp restaurar`) pregunta lo mismo y llama al comando. Las dos opciones quedan auditadas.
 - **Versión.** El directorio lee `GET …/version` al canjear, con «Probar» y cuando el dueño responde `422 contrato_incompatible` o devuelve otra `X-Directorio-Contrato`. Con otra versión mayor, el servidor queda `incompatible` (`motivo: version`) y no se adivinan campos. Una versión menor más nueva se acepta.
 
 **Estados de un servidor en §16.4:**
@@ -280,7 +299,7 @@ X-Directorio-Firma: v2=<hex(HMAC-SHA256(secreto_firma, id + "." + timestamp + ".
 | --- | --- |
 | `ok` | Respondió `200` a tiempo |
 | `sin_respuesta` | Sin conexión, timeout (1 s para conectar y 2 s en total), `5xx` (`timeout` o `error`), o `429` del dueño (`limite`) |
-| `sin_acceso` | `401` (`credencial_revocada`) o `403 directorio_no_expuesto` (`no_expuesto`). Se avisa al admin del directorio y no se reintenta en cada búsqueda |
+| `sin_acceso` | `401` (`credencial_revocada`), `403 directorio_no_expuesto` (`no_expuesto`), o un `servidor_uid` distinto del guardado (`uid_cambiado`). Se avisa al admin del directorio y no se reintenta en cada búsqueda |
 | `incompatible` | Otra versión mayor de `contrato_directorio` (`version`) |
 | `en_pausa` | Interruptor de circuito (`circuito_abierto`): tras 3 `sin_respuesta` seguidos, el servidor se salta durante 30 s y luego va una sola petición de prueba. El estado vive en Redis y lo comparten todas las copias de la API. Es disponibilidad, no consistencia, así que no es una caché con TTL |
 
@@ -288,7 +307,7 @@ X-Directorio-Firma: v2=<hex(HMAC-SHA256(secreto_firma, id + "." + timestamp + ".
 
 En Argos, Japa contra Postgres real con **tres servidores simulados** (el directorio y dos dueños, con bases separadas). En Iris, contra un Argos simulado que responde lo de §16.4 y §16.5.
 
-1. **Mismo `cliente_id` y `empresa_id` en dos servidores** (cliente 5, empresa 1, en Norte y en Sur, personas distintas): salen dos filas distintas, cada una con su `servidor_id`. Leer con el trío correcto devuelve cada una; un trío con el servidor cambiado nunca devuelve la ficha del otro. No se agrupan sin huella. Un ticket de Iris asociado al cliente 5 de Sur nunca muestra ni refresca los datos del cliente 5 de Norte.
+1. **Mismo `cliente_id` y `empresa_id` en dos servidores** (cliente 5, empresa 1, en Norte y en Sur, personas distintas): salen dos filas distintas, cada una con su `servidor_uid` (y su `servidor_id`). Leer con el trío (`servidor_uid`, `empresa_id`, `cliente_id`) devuelve cada una; un trío con el uid del otro servidor nunca devuelve la ficha equivocada. No se agrupan sin huella. Un ticket de Iris asociado al cliente 5 de Sur nunca muestra ni refresca los datos del cliente 5 de Norte.
 2. **Servidor caído:** respuesta `200` con los otros servidores, `estado: sin_respuesta`, `motivo: error` y `completa: false`. Iris no muestra «sin resultados».
 3. **Servidor lento** (responde a los 3 s): `sin_respuesta` / `timeout`, y la búsqueda total tarda 2,5 s como mucho. Tras 3 seguidos, `en_pausa`; a los 30 s, una sola petición de prueba.
 4. **Otra versión mayor** de `contrato_directorio`: `incompatible`; los demás responden.
@@ -310,13 +329,15 @@ En Argos, Japa contra Postgres real con **tres servidores simulados** (el direct
 12. **Firma entre servidores:** firma inválida, hora fuera de la ventana e id repetido responden `401` y no devuelven datos; alterar el actor en el cuerpo invalida la firma.
 13. **Topes:** la búsqueda número 31 de una persona en un minuto responde `429 limite_busquedas` con `Retry-After` y `alcance: persona`, y las de otra persona siguen. Dos copias de la API comparten el contador.
 14. **Grupo efímero:** el mismo par de fichas da el mismo `grupo` dentro de una respuesta y puede dar otro en la siguiente. Dos filas del mismo cliente en dos empresas del mismo servidor salen con `misma_ficha`.
-15. **Auditoría:** una fila por búsqueda en el directorio y una por cada servidor dueño consultado, con el actor (y la vía Iris) y los resultados. Ninguna con el texto buscado.
+15. **Auditoría:** una fila por búsqueda en el directorio y una por cada servidor dueño consultado, con el actor (y la vía Iris) y los resultados. Ninguna con el texto buscado. `GET /directorio/servidores` no deja fila.
+16. **`servidor_uid` estable:** dar de baja Norte y Sur y reconectarlos en otro orden cambia sus `servidor_id` pero no sus uid; leer con el uid viejo de Sur devuelve la ficha de Sur, y leer con un `servidor_id` viejo nunca devuelve la ficha de otro servidor (`403 fuera_de_alcance` si ya no existe). Un dueño que empieza a responder con otro uid queda `sin_acceso` / `uid_cambiado`, sin datos, y `leer` responde `503` con ese motivo. Un canje con un uid que ya tiene conexión viva responde `409 servidor_uid_duplicado`. Una base restaurada en otra máquina no expone el directorio hasta `directorio:servidor_uid --regenerar` o `--adoptar`.
+17. **`GET /directorio/servidores`:** devuelve solo los servidores del alcance (sin el propio con «excluir el propio»), con `nivel_maximo` = el menor de persona, dueño y tope de Iris (un caso por cada uno siendo el menor); `estado` es el último conocido sin llamar a ningún dueño (un dueño simulado no recibe peticiones), `null` antes de la primera consulta; los errores de §16.3 salen en el mismo orden.
 
 ### 16.11 En Iris (informativo para Argos)
 
-- Buscador con un campo y la lista por servidor con su estado («Buscando», «Listo», «No respondió · Reintentar», «Sin acceso», «Versión incompatible», «En pausa»). Cada fila muestra el nombre, el servidor y la empresa, la zona (o el municipio, cuando exista) y el número de servicios, para distinguir homónimos. Las filas con el mismo `grupo` van juntas con su rótulo («Posiblemente la misma persona», «Misma empresa», «Mismo cliente en otra empresa», «Posible mismo cliente»), nunca como una sola ficha.
+- Buscador con un campo; Iris busca **al pulsar un botón**, no mientras se escribe. Mientras espera muestra un solo estado «Buscando» para toda la búsqueda; al responder, cada servidor muestra el suyo («Listo», «No respondió · Reintentar», «Sin acceso», «Versión incompatible», «En pausa»). «Reintentar» repite la búsqueda solo en ese servidor, con `servidores: [id]`. Para buscar solo en los otros servidores, Iris toma la lista de `GET /directorio/servidores` (§16.5 bis) y busca su servidor propio por §2.1. Cada fila muestra el nombre, el servidor y la empresa, la zona (o el municipio, cuando exista) y el número de servicios, para distinguir homónimos. Las filas con el mismo `grupo` van juntas con su rótulo («Posiblemente la misma persona», «Misma empresa», «Mismo cliente en otra empresa», «Posible mismo cliente»), nunca como una sola ficha.
 - Vista rápida con «Información básica» y «Servicios» según el nivel que permita Argos. Un `403 nivel_no_permitido` oculta la pestaña y muestra el motivo. Nunca saldos ni «Al día».
-- Iris no guarda resultados de búsqueda, grupos ni fichas leídas, salvo la del cliente que una persona **asocia a un ticket**. De ese cliente guarda solo el trío (`servidor_id`, `empresa.id`, `cliente_id`), el nombre del servidor y de la empresa, `codigo`, `nombre`, `tipo`, `zona`/`municipio`, el teléfono y el correo de `basica` (si el nivel lo permitió), el `servicio` elegido (id, código, plan y estado, si el nivel lo permitió) y `leido_en`. Nunca guarda la dirección exacta ni la referencia, salvo para una visita de atención (fase F4). Se refresca con `leer` cuando alguien abre el ticket. Si el dueño responde `404 cliente_no_encontrado`, Iris anonimiza la copia. Además queda su auditoría.
+- Iris no guarda resultados de búsqueda, grupos ni fichas leídas, salvo la del cliente que una persona **asocia a un ticket**. De ese cliente guarda solo el trío (`servidor_uid`, `empresa.id`, `cliente_id`), con `servidor_id` solo como dato de la sesión (puede cambiar al reconectar, §16.4), el nombre del servidor y de la empresa, `codigo`, `nombre`, `tipo`, `zona`/`municipio`, el teléfono y el correo de `basica` (si el nivel lo permitió), el `servicio` elegido (id, código, plan y estado, si el nivel lo permitió) y `leido_en`. Nunca guarda la dirección exacta ni la referencia, salvo para una visita de atención (fase F4). Se refresca con `leer` (por `servidor_uid`) cuando alguien abre el ticket, si esa persona puede leerlo y la copia tiene más de 15 minutos; quien no tenga vínculo o permiso ve la copia, sin gastar lecturas ni recibir un error. Si el dueño responde `404 cliente_no_encontrado`, Iris anonimiza la copia; con cualquier otro error, Iris conserva la copia y lo dice. No entra en la instantánea de §2.2 ni se usa como `cliente_id` en ninguna otra ruta. Además queda su auditoría.
 - Los `403` de §16.3 se le muestran a quien buscó, con qué hacer: por ejemplo, vincular su usuario con `actor_sin_vinculo`, o pedir el permiso a un admin de Argos con `actor_sin_permiso` o `sin_alcance_directorio`.
 - «Abrir en su Argos» llega en la fase F4 (autologin al servidor dueño). En esta versión solo existe para el servidor `propio`, con el autologin de siempre de §1.3.
 
@@ -324,7 +345,7 @@ En Argos, Japa contra Postgres real con **tres servidores simulados** (el direct
 
 - Es aditiva: ninguna ruta, campo ni webhook anterior cambia, y no hay webhooks nuevos para Iris.
 - Un Iris < 0.20.0 no tiene la capacidad ni el permiso, así que no ve nada del directorio. Un Argos anterior a la versión que lo implemente no informa `directorio_clientes`, e Iris no muestra el buscador.
-- Fases: F0, este texto y las maquetas; F1, Argos (conexión entre servidores, alcances, buscar y leer con C1–C6, auditoría); F2, Iris; F3, Argos (agrupar por persona: `misma_persona`, `misma_empresa`, `posible`); F4, «Abrir en su Argos» con autologin. Los campos `grupo`, `grupo_tipo` y `municipio` existen desde F1; los tipos de F3 se llenan sin cambiar el contrato.
+- Fases: F0, este texto y las maquetas; F1, Argos (conexión entre servidores, alcances, buscar y leer con C1–C6, auditoría); F2, Iris; F3, Argos (agrupar por persona: `misma_persona`, `misma_empresa`, `posible`); F4, «Abrir en su Argos» con autologin. Los campos `servidor_uid`, `grupo`, `grupo_tipo` y `municipio` y la ruta `GET /directorio/servidores` existen desde F1; los tipos de F3 se llenan sin cambiar el contrato.
 
 ---
 
@@ -332,12 +353,12 @@ En Argos, Japa contra Postgres real con **tres servidores simulados** (el direct
 
 **«Gobierno», después de la línea de la 0.18.0 (y de la 0.19.0 si ya entró):**
 
-- **0.20.0 (26 dic 2026): propuesta de Argos sobre la revisión de Iris (C1–C6), minor y aditiva; pendiente de acuerdo.** Directorio de clientes entre varios Argos (§16): `capacidades.directorio_clientes`, `POST /directorio/buscar` y `POST /directorio/clientes/leer` con el permiso nuevo `directorio.buscar` (el token solo abre la ruta; deciden el usuario de Argos vinculado al `X-Iris-Actor` y su alcance de servidores y empresas), niveles `resultado`, `basica` y `servicios` sin saldos, documentos ni credenciales, zona y número de servicios en el resultado para distinguir homónimos (nunca la dirección exacta), número de grupo efímero (la huella nunca sale de Argos), topes y auditoría en los dos lados.
+- **0.20.0 (26 dic 2026): propuesta de Argos sobre la revisión de Iris (C1–C6), minor y aditiva; pendiente de acuerdo.** Directorio de clientes entre varios Argos (§16): `capacidades.directorio_clientes`, `GET /directorio/servidores`, `POST /directorio/buscar` y `POST /directorio/clientes/leer` con el permiso nuevo `directorio.buscar` (el token solo abre la ruta; deciden el usuario de Argos vinculado al `X-Iris-Actor` y su alcance de servidores y empresas), niveles `resultado`, `basica` y `servicios` sin saldos, documentos ni credenciales, zona y número de servicios en el resultado para distinguir homónimos (nunca la dirección exacta), `servidor_uid` estable por instalación (el que Iris guarda en la copia mínima del cliente asociado a un ticket), número de grupo efímero (la huella nunca sale de Argos), topes y auditoría en los dos lados.
 
 **§1.1, al final de la lista de permisos:**
 
-- **0.20.0 (§16):** `directorio.buscar` (nuevo; Argos lo suma a los tokens vigentes por migración). Solo abre la ruta: el permiso real y el alcance de servidores y empresas son los del usuario de Argos vinculado al `X-Iris-Actor`, con tope de nivel `servicios`. Nunca saldos, documentos ni credenciales.
+- **0.20.0 (§16):** `directorio.buscar` (nuevo; Argos lo suma a los tokens vigentes por migración). Solo abre la ruta: el permiso real y el alcance de servidores y empresas son los del usuario de Argos vinculado al `X-Iris-Actor`, con tope de nivel `servicios`. Vale para `GET /directorio/servidores`, `POST /directorio/buscar` y `POST /directorio/clientes/leer`. Nunca saldos, documentos ni credenciales.
 
 **§4, al principio de la lista de versiones:**
 
-- **0.20.0** (26 dic 2026; propuesta de Argos sobre la revisión de Iris, minor aditiva; §16): directorio de clientes entre varios Argos. Iris pregunta a su Argos (el directorio) y ese Argos pregunta a los otros servidores en paralelo (2 s por servidor), sin copiar datos. `POST /directorio/buscar { q, servidores?, limite }` → `{ data[], servidores[] { id, nombre, propio, estado: ok | sin_respuesta | sin_acceso | incompatible | en_pausa, motivo, resultados, truncado }, completa }`; cada fila lleva `zona`, `municipio` (de la zona, o `null`), `servicios_total` y `servicios_total_cliente`, sin dirección. `POST /directorio/clientes/leer { servidor_id, empresa_id, cliente_id, nivel: basica | servicios }`. `X-Iris-Actor` obligatorio, sin `asistente_ia` ni `sistema`. Errores `actor_sin_vinculo`, `actor_inactivo`, `actor_sin_permiso`, `sin_alcance_directorio`, `fuera_de_alcance`, `nivel_no_permitido`, `cliente_no_encontrado`, `limite_busquedas` (429), `servidor_no_disponible` (503) y `capacidad_no_disponible`. Sin NIT/CUI en `q` ni en la respuesta; `grupo` efímero y `grupo_tipo` (`misma_ficha`; `misma_persona`, `misma_empresa` y `posible` desde la fase F3).
+- **0.20.0** (26 dic 2026; propuesta de Argos sobre la revisión de Iris, minor aditiva; §16): directorio de clientes entre varios Argos. Iris pregunta a su Argos (el directorio) y ese Argos pregunta a los otros servidores en paralelo (2 s por servidor), sin copiar datos. `GET /directorio/servidores` → `{ data[] { id, servidor_uid, nombre, propio, nivel_maximo, estado } }` (nivel efectivo y último estado conocido, sin consultar a los dueños; no deja auditoría). `POST /directorio/buscar { q, servidores?, limite }` → `{ data[], servidores[] { id, servidor_uid, nombre, propio, estado: ok | sin_respuesta | sin_acceso | incompatible | en_pausa, motivo, resultados, truncado }, completa }`; cada fila lleva `zona`, `municipio` (de la zona, o `null`), `servicios_total` y `servicios_total_cliente`, sin dirección. `POST /directorio/clientes/leer { servidor_uid | servidor_id, empresa_id, cliente_id, nivel: basica | servicios }`; `servidor_uid` es el UUID estable de cada instalación (sobrevive a reconectar; si un dueño responde con otro, `sin_acceso` / `uid_cambiado`) y el que Iris guarda; `servidor_id` vale solo para la sesión. Nivel `servicios` sin router. `X-Iris-Actor` obligatorio, sin `asistente_ia` ni `sistema`. Errores `actor_sin_vinculo`, `actor_inactivo`, `actor_sin_permiso`, `sin_alcance_directorio`, `fuera_de_alcance`, `nivel_no_permitido`, `cliente_no_encontrado`, `limite_busquedas` (429), `servidor_no_disponible` (503) y `capacidad_no_disponible`. Sin NIT/CUI en `q` ni en la respuesta; `grupo` efímero y `grupo_tipo` (`misma_ficha`; `misma_persona`, `misma_empresa` y `posible` desde la fase F3).
