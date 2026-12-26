@@ -62,7 +62,11 @@ export const FORMATO_TOKEN_IRIS = /^iris_pat_[A-Za-z0-9]{16,}$/
 // `POST /directorio/buscar`, `POST /directorio/clientes/leer` y `GET /directorio/servidores` con el permiso
 // `directorio.buscar` (migración de los tokens vigentes) y `X-Iris-Actor` resuelto al usuario vinculado. Aditiva:
 // Iris puede informar cualquier versión hasta 0.20.0 (0.19.0 incluida).
-export const CONTRATO_IRIS = '0.20.0'
+// 0.20.1 (A1, 26 dic): parche aditivo pedido por Iris tras probar la F1: `leer` responde `404
+// cliente_fuera_de_empresa` cuando el cliente existe pero ya no tiene presencia en esa empresa, y
+// `cliente_no_encontrado` queda solo para el que no existe en ese servidor. Iris puede informar cualquier
+// versión hasta 0.20.1 (0.20.0 incluida).
+export const CONTRATO_IRIS = '0.20.1'
 
 /**
  * Contrato que habla este Argos ahora: `CONTRATO_IRIS`, salvo en las pruebas, que pueden hablar otro

@@ -91,7 +91,7 @@ test.group('Directorio · Iris, capacidad, orden de errores y topes', (group) =>
     }) => {
         const encendido = await estado(client.get('/api/v1/integraciones/iris/estado').bearerToken(iris), 200)
         assert.isTrue(encendido.body().capacidades.directorio_clientes)
-        assert.equal(encendido.body().contrato, '0.20.0')
+        assert.equal(encendido.body().contrato, '0.20.1')
         await db.from('core.directorio_ajustes').where('id', 1).update({ activo: false })
         const apagado = await estado(client.get('/api/v1/integraciones/iris/estado').bearerToken(iris), 200)
         assert.isFalse(apagado.body().capacidades.directorio_clientes)

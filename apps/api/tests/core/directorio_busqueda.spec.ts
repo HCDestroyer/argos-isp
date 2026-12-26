@@ -14,6 +14,7 @@ import {
     limpiarDirectorio,
     modoLaboratorio,
     operadorIris,
+    rolBuscador,
     servidorPropio,
     columna,
     maxAccion,
@@ -678,5 +679,227 @@ test.group('Directorio · buscar y leer en varios servidores', (group) => {
             200,
         )
         assert.include(prueba.body(), { estado: 'sin_acceso', motivo: 'uid_cambiado' })
+    })
+
+    test('§16.9 · un 4xx de negocio del dueño no abre el circuito: tres clientes que no existen no lo pausan', async ({
+        client,
+        assert,
+    }) => {
+        const sur = await dueno('Sur')
+        sur.filas = [
+            {
+                empresa: { id: 1, nombre: 'S', es_demo: false },
+                cliente_id: 5,
+                codigo: 'C-5',
+                nombre: 'Rosa Sur',
+            },
+        ]
+        const c = await conectar(client, sur)
+        const op = await operadorIris()
+        await darAlcance(op.usuario.id, [{ servidor_id: c.id, empresa_id: 1 }])
+        for (let i = 0; i < 4; i++) {
+            const r = await estado(
+                leer(client, op.actor, {
+                    servidor_id: c.id,
+                    empresa_id: 1,
+                    cliente_id: 900 + i,
+                    nivel: 'basica',
+                }),
+                404,
+            )
+            assert.equal(r.body().type, 'urn:argosisp:problema:cliente_no_encontrado')
+        }
+        // un 403 de negocio del dueño (ya no expone la empresa) tampoco cuenta como caída
+        await darAlcance(op.usuario.id, [{ servidor_id: c.id, empresa_id: 2 }])
+        await db
+            .from('core.directorio_servidores')
+            .where('id', c.id)
+            .update({ empresas: JSON.stringify([...sur.empresas, { id: 2, nombre: 'S2', es_demo: false }]) })
+        for (let i = 0; i < 3; i++) {
+            const r = await estado(
+                leer(client, op.actor, { servidor_id: c.id, empresa_id: 2, cliente_id: 5, nivel: 'basica' }),
+                403,
+            )
+            assert.equal(r.body().type, 'urn:argosisp:problema:fuera_de_alcance')
+        }
+        assert.equal(await redis().exists(clavePausa(c.id)), 0)
+        const r = await estado(buscar(client, op.actor, { q: 'Rosa Sur' }), 200)
+        assert.include(r.body().servidores[0], { estado: 'ok', motivo: null, resultados: 1 })
+        const lista = await estado(
+            client.get('/api/v1/directorio/servidores').bearerToken(iris).header('X-Iris-Actor', op.actor),
+            200,
+        )
+        assert.equal((lista.body().data as any[]).find((s) => s.id === c.id).estado, 'ok')
+        // un 5xx sí cuenta: tres seguidos lo pausan
+        sur.modo = 'error500'
+        for (let i = 0; i < 3; i++) {
+            await estado(
+                leer(client, op.actor, { servidor_id: c.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+                503,
+            )
+        }
+        assert.equal(await redis().exists(clavePausa(c.id)), 1)
+    })
+
+    test('0.20.1 · leer: cliente_fuera_de_empresa si existe pero ya no está en esa empresa; nunca a cuál pasó', async ({
+        client,
+        assert,
+    }) => {
+        const sur = await dueno('Sur')
+        sur.fueraDeEmpresa.add('1:5')
+        const c = await conectar(client, sur)
+        const otra = await crearEmpresaFila()
+        const propio = await servidorPropio()
+        const enOtra = await clienteConServicio({ nombre: unico('Paso') }, otra)
+        const op = await operadorIris()
+        await darAlcance(op.usuario.id, [
+            { servidor_id: c.id, empresa_id: 1 },
+            { servidor_id: propio, empresa_id: 1 },
+        ])
+        // en otro servidor dueño: el código del dueño pasa tal cual
+        const remoto = await estado(
+            leer(client, op.actor, { servidor_id: c.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+            404,
+        )
+        assert.equal(remoto.body().type, 'urn:argosisp:problema:cliente_fuera_de_empresa')
+        assert.notProperty(remoto.body(), 'cliente')
+        const noExiste = await estado(
+            leer(client, op.actor, { servidor_id: c.id, empresa_id: 1, cliente_id: 6, nivel: 'basica' }),
+            404,
+        )
+        assert.equal(noExiste.body().type, 'urn:argosisp:problema:cliente_no_encontrado')
+        // en el propio (en proceso): el cliente existe, pero su servicio está en otra empresa
+        const local = await estado(
+            leer(client, op.actor, {
+                servidor_id: propio,
+                empresa_id: 1,
+                cliente_id: enOtra,
+                nivel: 'basica',
+            }),
+            404,
+        )
+        assert.equal(local.body().type, 'urn:argosisp:problema:cliente_fuera_de_empresa')
+        for (const campo of ['empresa', 'cliente', 'extensions']) assert.notProperty(local.body(), campo)
+        const localNoExiste = await estado(
+            leer(client, op.actor, {
+                servidor_id: propio,
+                empresa_id: 1,
+                cliente_id: 987654321,
+                nivel: 'basica',
+            }),
+            404,
+        )
+        assert.equal(localNoExiste.body().type, 'urn:argosisp:problema:cliente_no_encontrado')
+        // la auditoría del directorio guarda el código, sin datos del cliente
+        const auditada = await db
+            .from('audit.acciones')
+            .where('accion', 'directorio.leer_cliente')
+            .where('resultado', 'error')
+            .orderBy('id', 'desc')
+            .limit(4)
+        assert.include(JSON.stringify(auditada), 'E_CLIENTE_FUERA_DE_EMPRESA')
+    })
+
+    test('0.20.1 · reconectar con el mismo servidor_uid devuelve los alcances por rol y por usuario; otro uid no hereda', async ({
+        client,
+        assert,
+    }) => {
+        const sur = await dueno('Sur')
+        sur.fichas.set('1:5', { empresa: sur.empresas[0], cliente: { id: 5, nombre: 'De Sur' } })
+        const s1 = await conectar(client, sur)
+        const op = await operadorIris()
+        const rol = await rolBuscador()
+        await db.table('core.usuarios_roles').insert({ usuario_id: op.usuario.id, role_id: rol })
+        await estado(
+            client
+                .put(`/api/v1/directorio/alcances/roles/${rol}`)
+                .bearerToken(admin.token)
+                .json({
+                    excluir_propio: true,
+                    pares: [{ servidor_id: s1.id, empresa_id: 1, nivel: 'basica' }],
+                    version: 0,
+                }),
+            200,
+        )
+        await estado(
+            client
+                .put(`/api/v1/directorio/alcances/usuarios/${op.usuario.id}`)
+                .bearerToken(admin.token)
+                .json({
+                    excluir_propio: null,
+                    pares: [{ servidor_id: s1.id, empresa_id: 1, nivel: 'servicios' }],
+                    version: 0,
+                }),
+            200,
+        )
+        const leerSur = () =>
+            leer(client, op.actor, {
+                servidor_uid: sur.uid,
+                empresa_id: 1,
+                cliente_id: 5,
+                nivel: 'servicios',
+            })
+        await estado(leerSur(), 200)
+
+        await estado(client.post(`/api/v1/directorio/conexiones/${s1.id}/baja`).bearerToken(admin.token), 200)
+        await estado(leerSur(), 403)
+        const s2 = await conectar(client, sur)
+        assert.notEqual(s2.id, s1.id)
+        // vuelven solos: la lectura por uid, los servidores del alcance y la vista de administración
+        const ficha = await estado(leerSur(), 200)
+        assert.equal(ficha.body().servidor_id, s2.id)
+        const lista = await estado(
+            client.get('/api/v1/directorio/servidores').bearerToken(iris).header('X-Iris-Actor', op.actor),
+            200,
+        )
+        assert.deepEqual(
+            (lista.body().data as any[]).map((s) => [s.id, s.nivel_maximo]),
+            [[s2.id, 'servicios']],
+        )
+        const vistaRol = await estado(
+            client.get(`/api/v1/directorio/alcances/roles/${rol}`).bearerToken(admin.token),
+            200,
+        )
+        assert.deepEqual(vistaRol.body().pares, [{ servidor_id: s2.id, empresa_id: 1, nivel: 'basica' }])
+        const vistaUsuario = await estado(
+            client.get(`/api/v1/directorio/alcances/usuarios/${op.usuario.id}`).bearerToken(admin.token),
+            200,
+        )
+        assert.deepEqual(vistaUsuario.body().pares, [
+            { servidor_id: s2.id, empresa_id: 1, nivel: 'servicios' },
+        ])
+        // fijar de nuevo con lo que muestra la vista no duplica nada
+        await estado(
+            client.put(`/api/v1/directorio/alcances/roles/${rol}`).bearerToken(admin.token).json({
+                excluir_propio: true,
+                pares: vistaRol.body().pares,
+                version: vistaRol.body().version,
+            }),
+            200,
+        )
+        const filas = await db.from('core.directorio_alcances').where({ sujeto_tipo: 'rol', sujeto_id: rol })
+        assert.deepEqual(
+            filas.map((f) => [Number(f.servidor_id), f.servidor_uid]),
+            [[s2.id, sur.uid]],
+        )
+
+        // otro uid es otro servidor: no hereda ningún par y la persona se queda sin alcance
+        await estado(client.post(`/api/v1/directorio/conexiones/${s2.id}/baja`).bearerToken(admin.token), 200)
+        const otro = await dueno('Sur reinstalado')
+        otro.fichas.set('1:5', { empresa: otro.empresas[0], cliente: { id: 5, nombre: 'Otro' } })
+        const o1 = await conectar(client, otro)
+        const sinAlcance = await estado(
+            leer(client, op.actor, { servidor_id: o1.id, empresa_id: 1, cliente_id: 5, nivel: 'basica' }),
+            403,
+        )
+        assert.equal(sinAlcance.body().type, 'urn:argosisp:problema:sin_alcance_directorio')
+        const vistaOtro = await estado(
+            client.get(`/api/v1/directorio/alcances/usuarios/${op.usuario.id}`).bearerToken(admin.token),
+            200,
+        )
+        assert.notInclude(
+            (vistaOtro.body().pares as any[]).map((p) => p.servidor_id),
+            o1.id,
+        )
     })
 })

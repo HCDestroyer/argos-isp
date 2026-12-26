@@ -102,7 +102,8 @@ const directorio: Ruta[] = [
             'Lleva uno de `servidor_uid` (el que se guarda) o `servidor_id` (el de la sesión); sin ninguno o con los ' +
             'dos, `422 validacion` (`uno_de_dos`). `nivel`: basica | servicios. ' +
             DESCRIPCION_ACTOR +
-            ' Además `403 fuera_de_alcance`, `403 nivel_no_permitido`, `404 cliente_no_encontrado`, `429 ' +
+            ' Además `403 fuera_de_alcance`, `403 nivel_no_permitido`, `404 cliente_no_encontrado` (no existe en ese ' +
+            'servidor), `404 cliente_fuera_de_empresa` (existe pero ya no está en esa empresa; 0.20.1), `429 ' +
             'limite_busquedas` y `503 servidor_no_disponible` (`extensions.servidor`).',
         etiqueta: ETIQUETA,
         permiso: 'directorio.buscar',
@@ -426,7 +427,8 @@ const directorio: Ruta[] = [
         operacion: 'directorioServidorLeer',
         resumen: 'Ficha que pide otro Argos, recortada al nivel máximo de la credencial',
         descripcion:
-            '`403 empresa_no_permitida`, `403 nivel_no_permitido`, `404 cliente_no_encontrado` y los de la firma.',
+            '`403 empresa_no_permitida`, `403 nivel_no_permitido`, `404 cliente_no_encontrado`, `404 ' +
+            'cliente_fuera_de_empresa` (0.20.1) y los de la firma.',
         etiqueta: ETIQUETA,
         permiso: 'directorio.responder',
         validarEnHandler: true,

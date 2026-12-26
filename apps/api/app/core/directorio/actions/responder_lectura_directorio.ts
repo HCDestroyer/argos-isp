@@ -1,7 +1,12 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { leerDuenoValidator } from '#core/directorio/validators'
 import { exigirPeticionDirectorio, type PeticionFirmada } from '#core/directorio/peticion_dueno'
-import { ClienteNoEncontradoDirectorio, RechazoDirectorio, rangoNivel } from '#core/directorio/errores'
+import {
+    ClienteFueraDeEmpresaDirectorio,
+    ClienteNoEncontradoDirectorio,
+    RechazoDirectorio,
+    rangoNivel,
+} from '#core/directorio/errores'
 import { leerComoDueno, type FichaDueno } from '#core/directorio/dueno'
 import { leerAjustesDirectorio, uidInstalacion } from '#core/directorio/ajustes'
 import { claveActorDeclarado, claveCredencial, exigirTopes } from '#core/directorio/topes'
@@ -17,8 +22,8 @@ export type SalidaResponderLectura = Omit<FichaDueno, never> & { servidor_uid: s
 /**
  * `directorio.responder_lectura` (contrato Iris 0.20.0 §16.5, §16.8 y §16.9): el dueño vuelve a comprobar
  * empresa (`403 empresa_no_permitida`) y nivel (`403 nivel_no_permitido`) contra la credencial, aunque una
- * búsqueda anterior mostrara la ficha. `404 cliente_no_encontrado` si no existe o no tiene presencia en esa
- * empresa. La entidad auditada es el cliente local.
+ * búsqueda anterior mostrara la ficha. `404 cliente_no_encontrado` si no existe en este servidor y `404
+ * cliente_fuera_de_empresa` (0.20.1) si existe pero ya no tiene presencia en esa empresa. La entidad auditada es el cliente local.
  */
 export default class ResponderLecturaDirectorio extends DomainAction<
     EntradaResponderLectura,
@@ -80,7 +85,8 @@ export default class ResponderLecturaDirectorio extends DomainAction<
             },
             t.trx,
         )
-        if (!ficha) throw new ClienteNoEncontradoDirectorio()
+        if (ficha === 'no_encontrado') throw new ClienteNoEncontradoDirectorio()
+        if (ficha === 'fuera_de_empresa') throw new ClienteFueraDeEmpresaDirectorio()
         return { servidor_uid: await uidInstalacion(t.trx), ...ficha }
     }
 }

@@ -13,7 +13,18 @@ import { esNivel, rangoNivel, type Nivel } from '#core/directorio/errores'
  *   roles; sin él, se excluye el propio si algún rol lo excluye.
  * - Solo cuentan los servidores vivos (sin baja). Cada par nombra una empresa por su id **en ese
  *   servidor**; no hay comodines, así que una empresa demo (§15) solo entra si se lista una por una.
+ * - **Ligado al `servidor_uid` (0.20.1):** un par vale para la conexión viva con el mismo uid, aunque se
+ *   diera con una conexión anterior que ya se dio de baja (reconectar devuelve el alcance). Con otro uid es
+ *   otro servidor y no hereda nada. El propio no tiene uid de conexión: se liga por su id.
  */
+
+/**
+ * Une cada fila de `core.directorio_alcances a` con la conexión viva `s` que le toca: la del mismo
+ * `servidor_uid` o, en el propio (uid null), la del mismo id. Hay como mucho una conexión viva por uid.
+ */
+export const UNION_ALCANCE_SERVIDOR_VIVO =
+    'JOIN core.directorio_servidores s ON s.dado_de_baja_en IS NULL AND ' +
+    '(s.servidor_uid = a.servidor_uid OR (a.servidor_uid IS NULL AND s.id = a.servidor_id))'
 
 export interface ParAlcance {
     servidor_id: number
@@ -41,15 +52,17 @@ export async function alcanceDirectorioDeUsuario(
 
     const filas = (await cliente
         .from('core.directorio_alcances as a')
-        .join('core.directorio_servidores as s', 's.id', 'a.servidor_id')
-        .whereNull('s.dado_de_baja_en')
+        .joinRaw(UNION_ALCANCE_SERVIDOR_VIVO)
         .where((w) => {
             w.where((u) => u.where('a.sujeto_tipo', 'usuario').where('a.sujeto_id', usuarioId))
             if (roles.length > 0) {
                 w.orWhere((r) => r.where('a.sujeto_tipo', 'rol').whereIn('a.sujeto_id', roles))
             }
         })
-        .select('a.sujeto_tipo', 'a.servidor_id', 'a.empresa_id', 'a.nivel', 's.propio')) as Array<{
+        // las filas dadas con la conexión actual van al final: si quedó otra de una conexión vieja con el
+        // mismo par, gana la actual
+        .orderByRaw('(a.servidor_id = s.id) ASC, a.id ASC')
+        .select('a.sujeto_tipo', 's.id as servidor_id', 'a.empresa_id', 'a.nivel', 's.propio')) as Array<{
         sujeto_tipo: 'rol' | 'usuario'
         servidor_id: number
         empresa_id: number

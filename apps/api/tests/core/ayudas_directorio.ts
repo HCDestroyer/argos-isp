@@ -60,6 +60,8 @@ export class DuenoSimulado {
     ]
     nivel: 'resultado' | 'basica' | 'servicios' = 'servicios'
     peticiones: Array<{ ruta: string; cuerpo: any; firmaValida: boolean }> = []
+    /** `empresa:cliente` que existen en el dueño pero ya no están en esa empresa (0.20.1) */
+    fueraDeEmpresa = new Set<string>()
     private servidor: http.Server | null = null
     puerto = 0
 
@@ -203,7 +205,9 @@ export class DuenoSimulado {
             if (!this.empresas.some((e) => e.id === cuerpo?.empresa_id)) {
                 return this.problema(res, 403, 'empresa_no_permitida')
             }
-            const ficha = this.fichas.get(`${cuerpo?.empresa_id}:${cuerpo?.cliente_id}`)
+            const clave = `${cuerpo?.empresa_id}:${cuerpo?.cliente_id}`
+            if (this.fueraDeEmpresa.has(clave)) return this.problema(res, 404, 'cliente_fuera_de_empresa')
+            const ficha = this.fichas.get(clave)
             if (!ficha) return this.problema(res, 404, 'cliente_no_encontrado')
             return this.responder(
                 res,

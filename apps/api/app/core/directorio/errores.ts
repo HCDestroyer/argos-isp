@@ -108,14 +108,24 @@ export class CapacidadNoDisponible extends Problema {
     }
 }
 
-/** 404 `cliente_no_encontrado` (leer, §16.5). */
+/** 404 `cliente_no_encontrado` (leer, §16.5): el cliente no existe en ese servidor. */
 export class ClienteNoEncontradoDirectorio extends Problema {
+    constructor() {
+        super(404, 'cliente_no_encontrado', 'Cliente no encontrado', 'El cliente no existe en ese servidor')
+    }
+}
+
+/**
+ * 404 `cliente_fuera_de_empresa` (leer, §16.5, contrato 0.20.1): el cliente existe en ese servidor pero ya
+ * no tiene presencia en esa empresa. Nunca dice a qué empresa pasó ni lleva datos del cliente.
+ */
+export class ClienteFueraDeEmpresaDirectorio extends Problema {
     constructor() {
         super(
             404,
-            'cliente_no_encontrado',
-            'Cliente no encontrado',
-            'El cliente no existe en ese servidor o no tiene presencia en esa empresa',
+            'cliente_fuera_de_empresa',
+            'Cliente fuera de la empresa',
+            'El cliente ya no tiene presencia en esa empresa de ese servidor',
         )
     }
 }
