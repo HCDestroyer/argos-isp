@@ -3,7 +3,13 @@ import db from '@adonisjs/lucid/services/db'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { configIris, contratoAdmite, contratoArgos, leerFilaIris, permiteHttpIris } from '#integraciones/iris/configuracion'
+import {
+    configIris,
+    contratoAdmite,
+    contratoArgos,
+    leerFilaIris,
+    permiteHttpIris,
+} from '#integraciones/iris/configuracion'
 import type { ModoFirma } from '#integraciones/horus/firma'
 import { contextoSistema } from '#shared/contexto'
 
