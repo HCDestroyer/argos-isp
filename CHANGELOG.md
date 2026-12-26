@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.49.1](https://github.com/HCDestroyer/argos-isp/compare/v1.49.0...v1.49.1) (2026-12-26)
+
+
+### Correcciones
+
+* **core:** directorio tras la prueba de Iris, contrato 0.20.1 ([#530](https://github.com/HCDestroyer/argos-isp/issues/530)) ([ba4638d](https://github.com/HCDestroyer/argos-isp/commit/ba4638d048f4a4d96edd3b865305ef8b1ebd4904))
+
 ## [1.49.0](https://github.com/HCDestroyer/argos-isp/compare/v1.48.0...v1.49.0) (2026-12-26)
 
 
