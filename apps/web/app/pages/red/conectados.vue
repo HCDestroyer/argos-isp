@@ -100,34 +100,10 @@ async function cargarSesiones(mas = false) {
     }
     sesiones.value = mas ? [...sesiones.value, ...resultado.data.data] : resultado.data.data
     cursor.value = resultado.data.nextCursor ?? null
-    void leerServicios(resultado.data.data.map(s => s.servicio_id).filter((id): id is number => id !== null))
-}
-
-/* El servicio de cada sesión (cliente, plan, estado), una vez por id. */
-const servicios = ref<Record<number, Servicio | null>>({})
-async function leerServicios(ids: number[]) {
-    if (!puede('servicios.ver')) {
-        return
-    }
-    const faltan = [...new Set(ids)].filter(id => !(id in servicios.value))
-    for (let i = 0; i < faltan.length; i += 8) {
-        const lote = faltan.slice(i, i + 8)
-        const leidos = await Promise.all(lote.map(id => useServicios().ver(id)))
-        const nuevos: Record<number, Servicio | null> = {}
-        leidos.forEach((r, indice) => {
-            nuevos[lote[indice]!] = r.ok ? r.data : null
-        })
-        servicios.value = { ...servicios.value, ...nuevos }
-    }
-}
-
-function servicioDe(sesion: Sesion): Servicio | null {
-    return sesion.servicio_id ? (servicios.value[sesion.servicio_id] ?? null) : null
 }
 
 function nombreSesion(sesion: Sesion): string {
-    const servicio = servicioDe(sesion)
-    return servicio?.cliente_nombre ?? (sesion.servicio_id ? `Servicio ${sesion.servicio_id}` : 'Sin servicio')
+    return sesion.cliente_nombre ?? (sesion.servicio_id ? `Servicio ${sesion.servicio_id}` : 'Sin servicio')
 }
 
 const filas = computed(() => {
@@ -332,8 +308,8 @@ function alDesconectar() {
                             <template #conectado-cell="{ row }">
                                 <div class="flex flex-col items-end gap-1 sm:items-start">
                                     <EstadoServicioBadge
-                                        v-if="servicioDe(row.original)"
-                                        :estado="servicioDe(row.original)!.estado"
+                                        v-if="row.original.estado_servicio"
+                                        :estado="row.original.estado_servicio"
                                         size="sm"
                                         class="sm:hidden"
                                     />
@@ -348,8 +324,8 @@ function alDesconectar() {
                             </template>
                             <template #estado-cell="{ row }">
                                 <EstadoServicioBadge
-                                    v-if="servicioDe(row.original)"
-                                    :estado="servicioDe(row.original)!.estado"
+                                    v-if="row.original.estado_servicio"
+                                    :estado="row.original.estado_servicio"
                                     size="sm"
                                 />
                                 <span
@@ -413,9 +389,14 @@ function alDesconectar() {
                             >
                                 <div class="flex min-w-0 flex-col">
                                     <ULink
+                                        v-if="puede('servicios.ver')"
                                         :to="`/servicios/${servicio.servicio_id}`"
                                         class="font-semibold text-highlighted hover:text-primary"
                                     >{{ servicio.cliente_nombre }}</ULink>
+                                    <span
+                                        v-else
+                                        class="font-semibold text-highlighted"
+                                    >{{ servicio.cliente_nombre }}</span>
                                     <span class="font-mono text-xs text-muted">{{ servicio.user_ppp ?? '—' }} · {{ nombreRouter.get(servicio.router_id) }}</span>
                                 </div>
                                 <span class="text-end text-xs text-muted">{{ servicio.ultima_sesion_fin ? `última sesión ${haceCuanto(servicio.ultima_sesion_fin)}` : 'nunca se conectó' }}</span>
@@ -443,7 +424,6 @@ function alDesconectar() {
                 >
                     <RedSesionDetalle
                         :sesion="elegida"
-                        :servicio="servicioDe(elegida)"
                         :router-nombre="elegida.router_id ? (nombreRouter.get(elegida.router_id) ?? null) : null"
                         @desconectar="desconectarAbierto = true"
                     />
@@ -461,7 +441,6 @@ function alDesconectar() {
             <template #body>
                 <RedSesionDetalle
                     :sesion="elegida"
-                    :servicio="servicioDe(elegida)"
                     :router-nombre="elegida.router_id ? (nombreRouter.get(elegida.router_id) ?? null) : null"
                     sin-encabezado
                     @desconectar="desconectarAbierto = true"

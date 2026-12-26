@@ -1,7 +1,7 @@
 import type { RutasFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId } from '../bd'
 import { ahora, conPermiso, numeroQuery, paginar } from '../comun'
-import { nuevaSesion } from './datos'
+import { conDatosServicio, nuevaSesion } from './datos'
 
 /**
  * Como el cron `sesiones_ppp` (`sesiones.sondear_ppp`, `contratos/pppoe-local.md` §6) en un router sin
@@ -40,6 +40,7 @@ export const rutasSesiones: RutasFixture = {
             .filter(s => router === undefined || s.router_id === router)
             .filter(s => activa === null || (activa === 'true') === (s.fin === null))
             .sort((a, b) => b.inicio.localeCompare(a.inicio) || b.id - a.id)
+            .map(s => conDatosServicio(s, bd.servicios))
         return { status: 200, cuerpo: paginar(filas, solicitud) }
     }),
 }

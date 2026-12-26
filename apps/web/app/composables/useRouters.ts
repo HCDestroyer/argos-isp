@@ -5,6 +5,8 @@ export type RouterNas = Schema<'Router'>
 /** Fila de `GET /routers` (el listado): el router más sus conteos de servicios (Inicio). */
 export type RouterListado = Schema<'RouterListado'>
 export type RedIpv4 = Schema<'RedIpv4'>
+export type EstadoRedRouter = Schema<'EstadoRedRouter'>
+export type FiltrosEstadoRed = Omit<NonNullable<paths['/api/v1/routers/estado-red']['get']['parameters']['query']>, 'cursor'>
 export type Ipv6Bloque = Schema<'Ipv6Bloque'>
 export type Ipv6BloqueCreado = Schema<'Ipv6BloqueCreado'>
 export type FiltrosRouters = Omit<NonNullable<paths['/api/v1/routers']['get']['parameters']['query']>, 'cursor'>
@@ -52,6 +54,19 @@ export function useRouters() {
             query.cursor = cursor
         }
         return resolver(api.GET('/api/v1/routers', { params: { query } }))
+    }
+
+    /**
+     * `GET /routers/estado-red` (`routers.ver`, A2): por router, conectados (`sesiones`, null sin
+     * `sesiones.ver`), ocupación IPv4 y sus redes, con los mismos filtros que `listar`. Reemplaza el
+     * `resumenSesiones` + `direccionamiento` por router de la lista.
+     */
+    function estadoRed(filtros: FiltrosEstadoRed = {}, cursor?: string): Promise<Resultado<Pagina<EstadoRedRouter>>> {
+        const query: FiltrosEstadoRed & { cursor?: string } = { limit: 200, ...filtros }
+        if (cursor) {
+            query.cursor = cursor
+        }
+        return resolver(api.GET('/api/v1/routers/estado-red', { params: { query } }))
     }
 
     function ver(id: number): Promise<Resultado<RouterNas>> {
@@ -248,5 +263,5 @@ export function useRouters() {
         }))
     }
 
-    return { vistaPreviaTipoConexion, cambiarTipoConexion, duplicados, unir, eliminable, eliminar, listar, ver, editar, cambiarControlVelocidad, vistaPreviaControl, planes, direccionamiento, interfaces, conexion, scriptConexion, rotarConexion, pegarClave, probarConexion, reconciliar, estadoReconciliacion, redesIpv4, ipv6Bloques, migracionAaa, marcarMigrado, resumenSesiones, crear, agregarRed, agregarBloque }
+    return { vistaPreviaTipoConexion, cambiarTipoConexion, duplicados, unir, eliminable, eliminar, listar, estadoRed, ver, editar, cambiarControlVelocidad, vistaPreviaControl, planes, direccionamiento, interfaces, conexion, scriptConexion, rotarConexion, pegarClave, probarConexion, reconciliar, estadoReconciliacion, redesIpv4, ipv6Bloques, migracionAaa, marcarMigrado, resumenSesiones, crear, agregarRed, agregarBloque }
 }

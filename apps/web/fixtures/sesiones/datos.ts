@@ -35,6 +35,23 @@ export function nuevaSesion(id: number, servicio: Servicio, inicio: string, rout
         bytes_out: 0,
         causa_fin: null,
         origen: sondeo ? 'sondeo' : 'accounting',
+        cliente_nombre: servicio.cliente_nombre ?? null,
+        plan_nombre: servicio.plan_nombre ?? null,
+        estado_servicio: servicio.estado,
+    }
+}
+
+/**
+ * Cliente, plan y estado del servicio tal como están ahora (A2, `GET /sesiones`): la sesión guardada
+ * puede ser de antes de un corte o de un cambio de plan. Los tres null si la sesión no tiene servicio.
+ */
+export function conDatosServicio(sesion: Sesion, todos: readonly Servicio[]): Sesion {
+    const servicio = sesion.servicio_id === null ? undefined : todos.find(s => s.id === sesion.servicio_id)
+    return {
+        ...sesion,
+        cliente_nombre: servicio?.cliente_nombre ?? null,
+        plan_nombre: servicio?.plan_nombre ?? null,
+        estado_servicio: servicio?.estado ?? null,
     }
 }
 
