@@ -115,7 +115,7 @@ test.group('FEL · envío en paralelo sin certificar dos veces', (group) => {
         assert.equal(preparado.tipo, 'enviar')
         if (preparado.tipo !== 'enviar') return
         const { envio, cred } = preparado
-        const certificado = await proveedorFel('falso')!.certificar(envio, cred, 'pruebas')
+        const certificado = await proveedorFel('falso')!.certificar(envio!, cred, 'pruebas')
         assert.equal(certificado.resultado, 'certificado')
         assert.equal(controlFelFalso.llamadas.certificar, 1)
         const [enviando] = await dtesDe('factura', f.id)

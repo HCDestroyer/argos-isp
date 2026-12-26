@@ -63,7 +63,9 @@ import { frasesObligatoriasFaltantes, traducirErroresCertificador } from '#fisca
  *   2-1 no se envía (`rechazado` local con el mensaje de `#fiscal/agente_retenedor`); el rechazo 2615
  *   del certificador se traduce a ese mismo mensaje (el texto crudo queda en `dte_intentos`).
  * - Antes de enviar: un aviso que dejó de estar cubierto (pago anulado) o un documento anulado no se
- *   envía: el DTE queda `rechazado` local (`aviso_sin_cubrir`, `documento_anulado`).
+ *   envía: el DTE queda `rechazado` local (`aviso_sin_cubrir`, `documento_anulado`). Si ya se había
+ *   enviado alguna vez (intento `certificar` anotado), primero se consulta al certificador (también
+ *   con INFILE): si lo tiene certificado se toma; solo si responde «no encontrado» se rechaza local.
  * - Empresa demo: siempre el certificador falso (`#fiscal/fel/demo`), decidido en el paso 1.
  */
 
@@ -80,6 +82,9 @@ export interface ResultadoCertificarDte {
     omitido: string | null
 }
 
+/** Qué hacer si la consulta previa dice que el certificador no lo tiene. */
+type SiNoEsta = { tipo: 'enviar' } | { tipo: 'rechazar'; error: string; frases: string[] | null }
+
 type Preparacion =
     | { tipo: 'fin'; resultado: ResultadoCertificarDte }
     | {
@@ -88,14 +93,15 @@ type Preparacion =
           version: number
           proveedor: ProveedorFel
           cred: CredencialesFel
-          envio: DteParaEnviar
+          /** null si no se va a enviar (documento ya no válido: solo se consulta) */
+          envio: DteParaEnviar | null
           consultarPrimero: boolean
-          /** frases obligatorias que faltan (solo si hay que consultar primero: sin ellas no se envía) */
-          frasesFaltantes: string[]
+          siNoEsta: SiNoEsta
       }
 
-/** Respuesta del paso 2: la del certificador o un rechazo local por frases (tras consultar). */
-type Respuesta = ResultadoCertificacion | { resultado: 'frase_obligatoria'; errores: string[] }
+/** Respuesta del paso 2: la del certificador o un rechazo local tras consultar que no lo tiene. */
+type Respuesta =
+    ResultadoCertificacion | { resultado: 'rechazo_local'; error: string; frases: string[] | null }
 
 export default class CertificarDte {
     readonly nombre = 'fel.certificar_dte'
@@ -147,12 +153,16 @@ async function hablarConCertificador(p: Extract<Preparacion, { tipo: 'enviar' }>
                 respuesta: consulta.respuesta,
             }
         }
-        // no estaba: se envía, salvo que falten frases obligatorias
-        if (p.frasesFaltantes.length) return { resultado: 'frase_obligatoria', errores: p.frasesFaltantes }
+        // no estaba: se envía, salvo que el documento ya no sea válido o falten frases obligatorias
+        if (p.siNoEsta.tipo === 'rechazar') {
+            return { resultado: 'rechazo_local', error: p.siNoEsta.error, frases: p.siNoEsta.frases }
+        }
         // el intento queda anotado antes de enviar
         await registrarIntento(conexion, dte.id, 'certificar', 'enviando', {})
     }
-    const resultado = await proveedor.certificar(p.envio, cred, dte.ambiente).catch((error) => ({
+    if (!p.envio) throw new Error(`fel: el DTE ${dte.id} no tiene envío armado`)
+    const envio = p.envio
+    const resultado = await proveedor.certificar(envio, cred, dte.ambiente).catch((error) => ({
         resultado: 'error_temporal' as const,
         error: mensajeErrorSeguro(error),
         respuesta: {},
@@ -188,9 +198,7 @@ export class PrepararEnvioDte extends DomainAction<EntradaCertificarDte, Prepara
         t.fijarEmpresa(dte.empresa_id)
         // otra copia lo está enviando (plazo vigente)
         if (tomado[0]!.ocupado) return fin({ dte_id: dte.id, estado: dte.estado, omitido: 'en_proceso' })
-        // `enviando` con el plazo vencido: el envío anterior se cortó; se retoma consultando primero
-        const retomado = dte.estado === 'enviando'
-        if (!retomado && !['pendiente', 'error_temporal', 'contingencia'].includes(dte.estado)) {
+        if (!['pendiente', 'error_temporal', 'contingencia', 'enviando'].includes(dte.estado)) {
             return fin({ dte_id: dte.id, estado: dte.estado, omitido: dte.estado })
         }
         const config = await configuracionFel(dte.empresa_id, t.trx)
@@ -198,11 +206,12 @@ export class PrepararEnvioDte extends DomainAction<EntradaCertificarDte, Prepara
             return fin({ dte_id: dte.id, estado: dte.estado, omitido: 'contingencia_activa' })
         }
 
-        // un envío cortado se concilia primero con el certificador, aunque el documento haya cambiado
-        if (!retomado) {
-            const local = await validarDocumento(t, dte)
-            if (local) return fin(await rechazar(t, dte, local, true, false))
-        }
+        // ¿ya se envió alguna vez? (`enviando` con el plazo vencido, o un error temporal tras enviarlo:
+        // un tiempo agotado no dice si el certificador lo registró). Entonces puede estar certificado
+        // en la SAT y nada se decide sin preguntarle primero
+        const yaEnviado = dte.estado === 'enviando' || (await huboEnvio(t.trx, dte.id, 'certificar'))
+        const local = await validarDocumento(t, dte)
+        if (local && !yaEnviado) return fin(await rechazar(t, dte, local, true, false))
 
         // empresa demo: siempre el certificador falso (`#fiscal/fel/demo`)
         const { proveedor, cred } = await certificadorDelDte(t.trx, dte)
@@ -211,22 +220,30 @@ export class PrepararEnvioDte extends DomainAction<EntradaCertificarDte, Prepara
             return fin(await errorTemporal(t, dte, 'fel_no_configurada: faltan proveedor o credenciales'))
         }
 
-        // INFILE: reenviar con el mismo identificador devuelve lo anterior; no se consulta antes
-        const consultarPrimero =
-            !proveedor.reenvioIdempotente && (await huboEnvio(t.trx, dte.id, 'certificar'))
-        const envio = await dteParaEnviar(t.trx, dte)
-        // frases obligatorias (agente de retención del IVA): sin ellas no se envía
-        const faltan = await frasesObligatoriasFaltantes(
-            dte.empresa_id,
-            fechaGt(dte.fecha_emision),
-            dte.tipo_dte,
-            envio.frases,
-            t.trx,
-        )
-        if (faltan.length && !consultarPrimero) {
-            await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', { errores: faltan })
-            return fin(await rechazar(t, dte, faltan.join(' | '), true, false))
+        let siNoEsta: SiNoEsta = { tipo: 'enviar' }
+        let envio: DteParaEnviar | null = null
+        if (local) {
+            siNoEsta = { tipo: 'rechazar', error: local, frases: null }
+        } else {
+            envio = await dteParaEnviar(t.trx, dte)
+            // frases obligatorias (agente de retención del IVA): sin ellas no se envía
+            const faltan = await frasesObligatoriasFaltantes(
+                dte.empresa_id,
+                fechaGt(dte.fecha_emision),
+                dte.tipo_dte,
+                envio.frases,
+                t.trx,
+            )
+            if (faltan.length && !yaEnviado) {
+                await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', { errores: faltan })
+                return fin(await rechazar(t, dte, faltan.join(' | '), true, false))
+            }
+            if (faltan.length) siNoEsta = { tipo: 'rechazar', error: faltan.join(' | '), frases: faltan }
         }
+        // ya enviado: se consulta primero, salvo que se vaya a reenviar tal cual a un certificador
+        // `reenvioIdempotente` (INFILE: el mismo identificador devuelve lo anterior). Si no se va a
+        // reenviar (documento ya no válido o sin frases), se consulta también con INFILE
+        const consultarPrimero = yaEnviado && (siNoEsta.tipo === 'rechazar' || !proveedor.reenvioIdempotente)
         // el intento queda anotado en este COMMIT, antes de enviar
         if (!consultarPrimero) await registrarIntento(t.trx, dte.id, 'certificar', 'enviando', {})
         const { rows } = (await t.trx.rawQuery(
@@ -247,7 +264,7 @@ export class PrepararEnvioDte extends DomainAction<EntradaCertificarDte, Prepara
             cred,
             envio,
             consultarPrimero,
-            frasesFaltantes: faltan,
+            siNoEsta,
         }
     }
 }
@@ -279,11 +296,13 @@ export class AplicarRespuestaDte extends DomainAction<
             return { dte_id: dte.id, estado: dte.estado, omitido: 'retomado' }
         }
         const resultado = this.respuesta
-        if (resultado.resultado === 'frase_obligatoria') {
-            await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', {
-                errores: resultado.errores,
-            })
-            return rechazar(t, dte, resultado.errores.join(' | '), true, false)
+        if (resultado.resultado === 'rechazo_local') {
+            if (resultado.frases) {
+                await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', {
+                    errores: resultado.frases,
+                })
+            }
+            return rechazar(t, dte, resultado.error, true, false)
         }
         if (resultado.resultado === 'rechazado') {
             return rechazar(t, dte, traducirErroresCertificador(resultado.errores).join(' | '), true, true)

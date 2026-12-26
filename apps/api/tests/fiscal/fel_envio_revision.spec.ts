@@ -2,17 +2,55 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { soloEmpresaPrincipal } from '#tests/ayudas'
 import { crearClienteFila } from '#tests/core/fabricas'
-import { cola, datosNit, dtesDe, empresasFel, factura, servicioFel } from '#tests/fiscal/ayudas_fel'
+import {
+    adelantarReintento,
+    cola,
+    datosNit,
+    dtesDe,
+    empresasFel,
+    factura,
+    servicioFel,
+} from '#tests/fiscal/ayudas_fel'
 import { errorDe } from '#tests/contabilidad/ayudas_contabilidad'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import { controlFelFalso } from '#fiscal/fel/falso'
 import { PrepararEnvioDte } from '#fiscal/actions/certificar_dte'
 import AnularFactura from '#billing/actions/anular_factura'
+import AnularPago from '#billing/actions/anular_pago'
+import RegistrarPago from '#billing/actions/registrar_pago'
+import { proveedorFel } from '#fiscal/fel/proveedor'
 
 /**
  * Revisión independiente del envío FEL en tres pasos (#538): carreras entre la anulación de la factura
  * y la cola, y un DTE que ya se envió nunca se descarta ni se rechaza sin consultar al certificador.
  */
+
+/** El certificador falso se comporta como INFILE (`reenvioIdempotente`) mientras dure. */
+function comoInfile() {
+    const falso = proveedorFel('falso') as unknown as { reenvioIdempotente?: boolean }
+    const antes = falso.reenvioIdempotente
+    Object.defineProperty(falso, 'reenvioIdempotente', { value: true, configurable: true, writable: true })
+    return () => {
+        Object.defineProperty(falso, 'reenvioIdempotente', {
+            value: antes,
+            configurable: true,
+            writable: true,
+        })
+    }
+}
+
+/**
+ * Procesa lo que otras pruebas dejaron en la cola y reinicia el falso: las respuestas que esta prueba
+ * encola (`siguiente`) son para sus DTE.
+ */
+async function sinPendientesAjenos(e: Parameters<typeof cola>[0]) {
+    await cola(e)
+    controlFelFalso.reiniciar()
+}
+
+function estadoDte(facturaId: number) {
+    return dtesDe('factura', facturaId).then((r) => r[0]!.estado as string)
+}
 
 type ConLibro = { anularEnElLibro: (...args: unknown[]) => Promise<void> }
 
@@ -68,5 +106,119 @@ test.group('FEL · revisión del envío en tres pasos', (group) => {
             assert.equal(error.codigo, 'dte_en_proceso')
         })
         assert.equal(await factura(f.id).then((r) => r.estado), 'por_certificar')
+        // no deja DTE en cola para las pruebas siguientes (el falso responde en orden de llamada)
+        await cola(e)
+    })
+
+    test('H2: aviso enviado con tiempo agotado y pago anulado después: consulta y toma el certificado, no lo rechaza', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        const s = await servicioFel(e, 'pagar')
+        const f = s.facturas[0]!
+        await sinPendientesAjenos(e)
+        const pago = await new RegistrarPago().execute(
+            { cliente_id: s.clienteId, metodo: 'caja', monto: '150.00', empresa_id: e.B },
+            e.ctx,
+        )
+        // el certificador lo registra pero la respuesta se corta: error temporal
+        controlFelFalso.siguiente.push('caida')
+        await cola(e)
+        const [dte] = await dtesDe('factura', f.id)
+        assert.equal(dte!.estado, 'error_temporal')
+        await new AnularPago().execute({ pago_id: pago.id, motivo: 'cheque rechazado' }, e.ctx)
+        await adelantarReintento(Number(dte!.id))
+        await cola(e)
+        const [final] = await dtesDe('factura', f.id)
+        assert.equal(final!.estado, 'certificado')
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        assert.equal(controlFelFalso.llamadas.consultar, 1)
+        // y un pago nuevo no crea otro DTE (otra certificación ante la SAT)
+        await new RegistrarPago().execute(
+            { cliente_id: s.clienteId, metodo: 'caja', monto: '150.00', empresa_id: e.B },
+            e.ctx,
+        )
+        await cola(e)
+        assert.lengthOf(await dtesDe('factura', f.id), 1)
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        await afirmarLibro(assert, e.B)
+    })
+
+    test('H2: si el certificador responde que no lo tiene, recién entonces se rechaza local', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        const s = await servicioFel(e, 'pagar')
+        const f = s.facturas[0]!
+        await sinPendientesAjenos(e)
+        const pago = await new RegistrarPago().execute(
+            { cliente_id: s.clienteId, metodo: 'caja', monto: '150.00', empresa_id: e.B },
+            e.ctx,
+        )
+        // error temporal sin que el certificador lo registre
+        controlFelFalso.siguiente.push('error_temporal')
+        await cola(e)
+        const [dte] = await dtesDe('factura', f.id)
+        await new AnularPago().execute({ pago_id: pago.id, motivo: 'cheque rechazado' }, e.ctx)
+        await adelantarReintento(Number(dte!.id))
+        await cola(e)
+        const [final] = await dtesDe('factura', f.id)
+        assert.containSubset(final, { estado: 'rechazado', ultimo_error: 'aviso_sin_cubrir' })
+        assert.equal(controlFelFalso.llamadas.consultar, 1)
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        await afirmarLibro(assert, e.B)
+    })
+
+    test('H2: con un certificador de reenvío idempotente (INFILE) y el documento ya no válido, consulta en vez de reenviar', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        const s = await servicioFel(e, 'pagar')
+        const f = s.facturas[0]!
+        await sinPendientesAjenos(e)
+        const pago = await new RegistrarPago().execute(
+            { cliente_id: s.clienteId, metodo: 'caja', monto: '150.00', empresa_id: e.B },
+            e.ctx,
+        )
+        controlFelFalso.siguiente.push('caida')
+        await cola(e)
+        const [dte] = await dtesDe('factura', f.id)
+        await new AnularPago().execute({ pago_id: pago.id, motivo: 'cheque rechazado' }, e.ctx)
+        await adelantarReintento(Number(dte!.id))
+        const restaurar = comoInfile()
+        try {
+            await cola(e)
+        } finally {
+            restaurar()
+        }
+        assert.equal(await estadoDte(f.id), 'certificado')
+        assert.equal(controlFelFalso.llamadas.consultar, 1)
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        await afirmarLibro(assert, e.B)
+    })
+
+    test('H2: anular con el DTE en error temporal tras un envío responde 409; la cola lo concilia y se anula en la SAT', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        await sinPendientesAjenos(e)
+        const s = await servicioFel(e, 'emitir', '150.00', await crearClienteFila(datosNit()))
+        const f = s.facturas[0]!
+        controlFelFalso.siguiente.push('caida')
+        await cola(e)
+        const [dte] = await dtesDe('factura', f.id)
+        assert.equal(dte!.estado, 'error_temporal')
+        const error = await errorDe(new AnularFactura().execute({ factura_id: f.id, motivo: 'x' }, e.ctx))
+        assert.equal(error.codigo, 'dte_en_proceso')
+        assert.equal(await estadoDte(f.id), 'error_temporal')
+
+        await adelantarReintento(Number(dte!.id))
+        await cola(e)
+        assert.equal(await estadoDte(f.id), 'certificado')
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        const r = await new AnularFactura().execute({ factura_id: f.id, motivo: 'x' }, e.ctx)
+        assert.equal(r.anulacion.sat.camino, 'anulacion_sat')
+        assert.equal(await estadoDte(f.id), 'anulacion_pendiente')
+        await afirmarLibro(assert, e.B)
     })
 })

@@ -23,7 +23,7 @@ import AnularPago from '#billing/actions/anular_pago'
 import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import { hoyGuatemala } from '#ledger/fechas'
 import { valorParametro } from '#fiscal/parametros'
-import { ERROR_DOCUMENTO_ANULADO, dteVigente, type DteFila } from '#fiscal/fel/dte'
+import { ERROR_DOCUMENTO_ANULADO, dteVigente, huboEnvio, type DteFila } from '#fiscal/fel/dte'
 import { DteEnProceso, NotaFueraDePlazo } from '#fiscal/fel/errores'
 import { diferimientoDeFactura } from '#ledger/diferidos'
 import { aperturaCerradaPara, asientoDeApertura } from '#ledger/apertura'
@@ -353,6 +353,11 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Re
         // anular ahora dejaría certificada una factura anulada
         const enviando = dtes.find((d) => d.estado === 'enviando')
         if (enviando && !input.tras_anular_dte) throw new DteEnProceso(enviando.id, 'enviando')
+        // un DTE en cola que ya se envió alguna vez (p. ej. un error temporal por tiempo agotado) puede
+        // estar certificado en la SAT: no se descarta; la cola lo concilia primero con el certificador
+        for (const d of dtes.filter((x) => DTE_SIN_CERTIFICAR.includes(x.estado))) {
+            if (await huboEnvio(t.trx, d.id, 'certificar')) throw new DteEnProceso(d.id, d.estado)
+        }
         const certificados = dtes.filter(
             (d) => d.estado === 'certificado' || d.estado === 'anulacion_pendiente',
         )
