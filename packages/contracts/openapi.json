@@ -115715,7 +115715,7 @@
       "get": {
         "operationId": "routersResumenSesiones",
         "summary": "Resumen de sesiones del router: servicios, sesiones activas y PPPoE sin sesión desde una fecha",
-        "description": "Servicios PPPoE no retirados del router, cuántos tienen sesión abierta y la lista de los que no tuvieron ninguna sesión viva (abierta o con `fin >= desde`) desde `desde`. Sin `desde`, usa la fecha de migración marcada (`aaa_desde`); 422 si no hay. 404 si el router no existe.",
+        "description": "Servicios PPPoE no retirados del router, cuántos tienen sesión abierta y la lista de los que no tuvieron ninguna sesión viva (abierta o con `fin >= desde`) desde `desde` (hasta `limit`, con el total en `sin_sesion_desde_total`). Sin `desde`, usa la fecha de migración marcada (`aaa_desde`); 422 si no hay. 404 si el router no existe.",
         "tags": [
           "sesiones"
         ],
@@ -115744,6 +115744,17 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Máximo de servicios en `sin_sesion_desde` (por defecto 1000); el total está en `sin_sesion_desde_total`",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
             }
           }
         ],
@@ -117926,6 +117937,129 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/GrupoRoutersDuplicados"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso routers.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "routers.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/routers/estado-red": {
+      "get": {
+        "operationId": "routersEstadoRed",
+        "summary": "Conteos de sesiones y ocupación IPv4 de una página de routers (lista del panel)",
+        "description": "Los mismos routers que GET /routers (alcance y empresa activa, cursor por id). Por router: `sesiones` (servicios, con_sesion_activa y sesiones_activas, como /routers/:id/resumen-sesiones; null sin `sesiones.ver` o fuera de su alcance), `ocupacion_ipv4` y `redes_ipv4` con su ocupación (como /routers/:id/direccionamiento). Reemplaza pedir esos dos endpoints por cada router.",
+        "tags": [
+          "routers"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "activo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de routers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EstadoRedRouter"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
                   }
                 }
               }
@@ -163672,6 +163806,90 @@
           }
         }
       },
+      "EstadoRedRouter": {
+        "type": "object",
+        "required": [
+          "router_id",
+          "sesiones",
+          "ocupacion_ipv4",
+          "redes_ipv4"
+        ],
+        "properties": {
+          "router_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sesiones": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "servicios",
+              "con_sesion_activa",
+              "sesiones_activas"
+            ],
+            "properties": {
+              "servicios": {
+                "type": "integer",
+                "description": "Servicios PPPoE no retirados ni pendientes de instalación (alcance de sesiones.ver)"
+              },
+              "con_sesion_activa": {
+                "type": "integer",
+                "description": "De esos servicios, los que tienen sesión abierta"
+              },
+              "sesiones_activas": {
+                "type": "integer",
+                "description": "Sesiones abiertas en el router (incluye user_ppp desconocidos)"
+              }
+            },
+            "description": "Mismas cifras que GET /routers/:id/resumen-sesiones; null sin el permiso sesiones.ver o con el router fuera de su alcance"
+          },
+          "ocupacion_ipv4": {
+            "$ref": "#/components/schemas/OcupacionPool",
+            "description": "Redes de clientes y públicas; sin las de gestión (igual que direccionamiento)"
+          },
+          "redes_ipv4": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "nombre",
+                "cidr",
+                "uso",
+                "ocupacion"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cidr": {
+                  "type": "string"
+                },
+                "uso": {
+                  "type": "string",
+                  "enum": [
+                    "clientes",
+                    "publica",
+                    "gestion"
+                  ]
+                },
+                "ocupacion": {
+                  "$ref": "#/components/schemas/OcupacionPool"
+                }
+              }
+            }
+          }
+        }
+      },
       "EstadoResultados": {
         "type": "object",
         "required": [
@@ -197315,11 +197533,16 @@
             "type": "integer",
             "description": "De esos servicios, los que tuvieron sesión viva en o después de `desde`"
           },
+          "sin_sesion_desde_total": {
+            "type": "integer",
+            "description": "Cuántos servicios no tuvieron ninguna sesión viva en o después de `desde`"
+          },
           "sin_sesion_desde": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServicioSinSesion"
-            }
+            },
+            "description": "Esos servicios por id, hasta `limit` (por defecto 1000)"
           }
         }
       },
@@ -201466,6 +201689,34 @@
               "sondeo"
             ],
             "description": "`accounting`: RADIUS (con contadores). `sondeo`: router sin RADIUS, abierta y cerrada por el sondeo de /ppp/active, sin consumo (bytes en 0)"
+          },
+          "cliente_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cliente del servicio de la sesión; null si la sesión no tiene servicio"
+          },
+          "plan_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plan del servicio; null si la sesión no tiene servicio"
+          },
+          "estado_servicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pendiente_instalacion",
+              "activo",
+              "limitado",
+              "suspendido",
+              "retirado"
+            ],
+            "description": "Estado actual del servicio; null si la sesión no tiene servicio"
           }
         }
       },
