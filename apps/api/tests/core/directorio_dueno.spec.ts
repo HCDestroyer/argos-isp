@@ -80,7 +80,6 @@ function llamar(
         cabeceras,
         cuerpo: cuerpo === undefined ? undefined : final,
         totalMs: 10_000,
-        conectarMs: 5_000,
     })
 }
 

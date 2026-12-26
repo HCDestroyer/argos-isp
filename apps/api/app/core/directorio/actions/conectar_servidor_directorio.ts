@@ -47,7 +47,6 @@ export function leerEnlace(enlace: string): { base: string; codigo: string } {
     return { base: normalizada.url, codigo }
 }
 
-const CONECTAR_CANJE_MS = 5_000
 const TOTAL_CANJE_MS = 10_000
 
 /**
@@ -94,10 +93,15 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
                 metodo: 'POST',
                 cabeceras: { 'content-type': 'application/json', accept: 'application/json' },
                 cuerpo,
-                conectarMs: CONECTAR_CANJE_MS,
                 totalMs: TOTAL_CANJE_MS,
             })
         } catch (error) {
+            // INF-17: el nombre resuelve a loopback, «sin especificar» o enlace local
+            if (error instanceof FalloConexion && error.tipo === 'destino_prohibido') {
+                throw new ValidacionFallida([
+                    { field: 'enlace', rule: 'destino_prohibido', message: error.message },
+                ])
+            }
             throw new ReglaNegocio(
                 error instanceof FalloConexion && error.tipo === 'timeout'
                     ? 'El servidor dueño no respondió a tiempo'

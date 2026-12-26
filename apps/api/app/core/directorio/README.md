@@ -12,10 +12,10 @@ Iris pregunta solo a su Argos.
 | `ajustes.ts` | `core.instalacion` (`servidor_uid`, UUID v7), `core.directorio_ajustes` (rol encendido, exposición, nombre, topes) y la marca por máquina (`ARGOSISP_MARCA_INSTALACION`, por defecto `/etc/argosisp/instalacion`) |
 | `persona.ts` | Quién busca y el orden de errores de §16.3 (cabeceras de Iris, conector, vínculo, permiso propio, alcance, capacidad) |
 | `alcance.ts` | Alcance de directorio por rol y por usuario (el usuario ajusta el rol; `ninguno` quita un par; «excluir el propio») |
-| `consulta.ts` | Búsqueda y lectura repartidas: validación exacta de §16.4/§16.5, fan-out en paralelo (1 s para conectar, 2 s por servidor, 2,5 s en total), estados y motivos, `misma_ficha`, comprobación del uid en cada respuesta y recorte a los campos del contrato (C6) |
+| `consulta.ts` | Búsqueda y lectura repartidas: validación exacta de §16.4/§16.5, fan-out en paralelo (2 s por servidor, 2,5 s en total; `fetchSeguro` no expone el tiempo de conexión aparte, así que el 1 s para conectar queda dentro de los 2 s), estados y motivos, `misma_ficha`, comprobación del uid en cada respuesta y recorte a los campos del contrato (C6) |
 | `dueno.ts` | Lo que responde un dueño: coincidencia de `q` (teléfono exacto, código exacto, nombre que contiene sin tildes; nunca NIT/CUI), una fila por (empresa, cliente), ficha por nivel |
 | `peticion_dueno.ts` | Comprobaciones del dueño: uid confirmado, exposición, credencial, contrato 1.x, firma v2 (±5 min) e `X-Directorio-Id` sin repetir en 10 min (Redis) |
-| `cliente_http.ts` | Cliente HTTP con topes de tiempo, firma v2 (`firmarV2`) y `errorDestinoProhibido` (modo laboratorio: `DIRECTORIO_PERMITIR_HTTP`) |
+| `cliente_http.ts` | Cliente HTTP por `fetchSeguro` (INF-17: DNS validado e IP fijada en cada conexión: canje, version, buscar, leer y revocar), tope de 2 s, sin redirecciones, firma v2 (`firmarV2`); la URL también pasa por `errorDestinoProhibido` al guardarse (modo laboratorio: `DIRECTORIO_PERMITIR_HTTP`) |
 | `circuito.ts` | Interruptor de circuito en Redis (3 fallos → 30 s de pausa → una sola petición de prueba) y último estado conocido |
 | `topes.ts` | Topes en Redis: por persona (búsquedas por minuto y por día, lecturas), por conector Iris y, en el dueño, por credencial y por actor declarado |
 | `actions/` | Acciones con auditoría (lista abajo) |

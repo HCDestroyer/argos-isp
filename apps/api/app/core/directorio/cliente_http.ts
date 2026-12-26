@@ -1,15 +1,19 @@
-import http from 'node:http'
-import https from 'node:https'
 import { firmarV2 } from '#integraciones/horus/firma'
-import { errorDestinoProhibido } from '#integraciones/destino_seguro'
+import {
+    DestinoProhibido,
+    MENSAJE_DESTINO_PROHIBIDO,
+    crearFetchSeguro,
+    errorDestinoProhibido,
+} from '#integraciones/destino_seguro'
 import { CONTRATO_DIRECTORIO } from '#core/directorio/ajustes'
 import { uuidV7 } from '#shared/uuid_v7'
 
 /**
  * Cliente HTTP del Argos directorio hacia un servidor dueño (contrato Iris 0.20.0 §16.9).
  *
- * - Tiempos: 1 s para conectar y 2 s en total por servidor (`node:http`, sin dependencias nuevas). No
- *   sigue redirecciones y corta respuestas de más de 1 MiB.
+ * - Tiempos: 2 s en total por servidor. No sigue redirecciones y corta respuestas de más de 1 MiB.
+ * - Toda llamada (canje, version, buscar, leer, revocar) va por `fetchSeguro` (INF-17): DNS validado e IP
+ *   fijada en cada conexión.
  * - Cada petición lleva `Authorization: Bearer atk_…`, `X-Directorio-Contrato`, `X-Directorio-Id` (UUID
  *   v7), `X-Directorio-Timestamp` y `X-Directorio-Firma: v2=<hex(HMAC-SHA256(secreto, id.timestamp.cuerpo))>`
  *   (formato v2 de `propuesta-firma-v2.md`, `firmarV2`).
@@ -17,7 +21,6 @@ import { uuidV7 } from '#shared/uuid_v7'
  *   (`DIRECTORIO_PERMITIR_HTTP`), que también admite `http://`.
  */
 
-export const CONECTAR_MS = 1_000
 export const TOTAL_MS = 2_000
 const MAXIMO_BYTES = 1024 * 1024
 
@@ -61,84 +64,79 @@ export interface RespuestaDueno {
 }
 
 export class FalloConexion extends Error {
-    constructor(readonly tipo: 'timeout' | 'error') {
+    constructor(readonly tipo: 'timeout' | 'error' | 'destino_prohibido') {
         super(
-            tipo === 'timeout' ? 'El servidor no respondió a tiempo' : 'No se pudo conectar con el servidor',
+            tipo === 'timeout'
+                ? 'El servidor no respondió a tiempo'
+                : tipo === 'destino_prohibido'
+                  ? MENSAJE_DESTINO_PROHIBIDO
+                  : 'No se pudo conectar con el servidor',
         )
     }
 }
 
-/** Petición HTTP con tope de conexión y total. Lanza `FalloConexion` si no hubo respuesta completa. */
-export function peticionHttp(opciones: {
+/**
+ * `fetch` del directorio hacia los dueños (INF-17): resuelve el DNS, rechaza si alguna dirección es
+ * loopback, «sin especificar» o de enlace local y fija la conexión a la IP validada (`fetchSeguro`). El
+ * modo laboratorio (`DIRECTORIO_PERMITIR_HTTP`) y `INTEGRACIONES_DESTINO_LOCAL` lo desactivan.
+ */
+const fetchDirectorio = crearFetchSeguro(permiteHttpDirectorio)
+
+function esDestinoProhibido(error: unknown): boolean {
+    let actual: unknown = error
+    for (let i = 0; i < 5 && actual; i++) {
+        if (actual instanceof DestinoProhibido) return true
+        actual = (actual as { cause?: unknown }).cause
+    }
+    return false
+}
+
+/**
+ * Petición HTTP por `fetchSeguro`, con tope total (2 s por defecto), sin seguir redirecciones y con tope
+ * de 1 MiB en la respuesta. `fetchSeguro` no expone el tiempo de conexión aparte: el tope de 1 s para
+ * conectar queda dentro del total de 2 s. Lanza `FalloConexion` si no hubo respuesta completa.
+ */
+export async function peticionHttp(opciones: {
     url: string
     metodo: 'GET' | 'POST'
     cabeceras: Record<string, string>
     cuerpo?: string
-    conectarMs?: number
     totalMs?: number
 }): Promise<RespuestaDueno> {
-    const destino = new URL(opciones.url)
-    const modulo = destino.protocol === 'https:' ? https : http
-    return new Promise((resolver, rechazar) => {
-        let terminado = false
-        const fallar = (tipo: 'timeout' | 'error') => {
-            if (terminado) return
-            terminado = true
-            clearTimeout(total)
-            clearTimeout(conectar)
-            peticion.destroy()
-            rechazar(new FalloConexion(tipo))
-        }
-        const total = setTimeout(() => fallar('timeout'), opciones.totalMs ?? TOTAL_MS)
-        const conectar = setTimeout(() => fallar('timeout'), opciones.conectarMs ?? CONECTAR_MS)
-        const peticion = modulo.request(
-            destino,
-            {
-                method: opciones.metodo,
-                headers: {
-                    ...opciones.cabeceras,
-                    ...(opciones.cuerpo !== undefined
-                        ? { 'content-length': String(Buffer.byteLength(opciones.cuerpo)) }
-                        : {}),
-                },
-            },
-            (respuesta) => {
-                const partes: Buffer[] = []
-                let bytes = 0
-                respuesta.on('data', (parte: Buffer) => {
-                    bytes += parte.length
-                    if (bytes > MAXIMO_BYTES) fallar('error')
-                    else partes.push(parte)
-                })
-                respuesta.on('end', () => {
-                    if (terminado) return
-                    terminado = true
-                    clearTimeout(total)
-                    clearTimeout(conectar)
-                    const texto = Buffer.concat(partes).toString('utf8')
-                    let cuerpo: unknown = null
-                    try {
-                        cuerpo = texto ? JSON.parse(texto) : null
-                    } catch {
-                        cuerpo = null
-                    }
-                    const cabeceras: Record<string, string | undefined> = {}
-                    for (const [k, v] of Object.entries(respuesta.headers)) {
-                        cabeceras[k.toLowerCase()] = Array.isArray(v) ? v.join(',') : v
-                    }
-                    resolver({ status: respuesta.statusCode ?? 0, cabeceras, cuerpo })
-                })
-                respuesta.on('error', () => fallar('error'))
-            },
-        )
-        peticion.on('socket', (socket) => {
-            if (!socket.connecting) clearTimeout(conectar)
-            else socket.once('connect', () => clearTimeout(conectar))
+    const control = new AbortController()
+    let vencido = false
+    const timer = setTimeout(() => {
+        vencido = true
+        control.abort()
+    }, opciones.totalMs ?? TOTAL_MS)
+    try {
+        const r = await fetchDirectorio(opciones.url, {
+            method: opciones.metodo,
+            headers: opciones.cabeceras,
+            body: opciones.metodo === 'POST' ? (opciones.cuerpo ?? '') : undefined,
+            redirect: 'manual',
+            signal: control.signal,
         })
-        peticion.on('error', () => fallar('error'))
-        if (opciones.cuerpo !== undefined) peticion.write(opciones.cuerpo)
-        peticion.end()
-    })
+        if (Number(r.headers.get('content-length') ?? 0) > MAXIMO_BYTES) throw new FalloConexion('error')
+        const bytes = Buffer.from(await r.arrayBuffer())
+        if (bytes.length > MAXIMO_BYTES) throw new FalloConexion('error')
+        const texto = bytes.toString('utf8')
+        let cuerpo: unknown = null
+        try {
+            cuerpo = texto ? JSON.parse(texto) : null
+        } catch {
+            cuerpo = null
+        }
+        const cabeceras: Record<string, string | undefined> = {}
+        r.headers.forEach((valor, clave) => (cabeceras[clave.toLowerCase()] = valor))
+        return { status: r.status, cabeceras, cuerpo }
+    } catch (error) {
+        if (error instanceof FalloConexion) throw error
+        if (esDestinoProhibido(error)) throw new FalloConexion('destino_prohibido')
+        throw new FalloConexion(vencido ? 'timeout' : 'error')
+    } finally {
+        clearTimeout(timer)
+    }
 }
 
 /** Cabeceras firmadas de una petición del directorio al dueño (§16.9). */
@@ -169,7 +167,6 @@ export function llamarDueno(opciones: {
     credencial: string
     secreto: string
     cuerpo?: unknown
-    conectarMs?: number
     totalMs?: number
 }): Promise<RespuestaDueno> {
     const texto = opciones.cuerpo === undefined ? '' : JSON.stringify(opciones.cuerpo)
@@ -178,7 +175,6 @@ export function llamarDueno(opciones: {
         metodo: opciones.metodo,
         cabeceras: cabecerasDirectorio(opciones.credencial, opciones.secreto, texto),
         cuerpo: opciones.metodo === 'POST' ? texto : undefined,
-        conectarMs: opciones.conectarMs,
         totalMs: opciones.totalMs,
     })
 }
