@@ -3,10 +3,20 @@ import db from '@adonisjs/lucid/services/db'
 import { contextoPrueba, estado, soloEmpresaPrincipal, usuarioConRoles } from '#tests/ayudas'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import { afirmarLibroCuadrado } from '#tests/ledger/ayudas_libro'
-import EjecutarCorte from '#billing/actions/ejecutar_corte'
+import EjecutarCorte, { CANDIDATO_CORTE } from '#billing/actions/ejecutar_corte'
+import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
+import VencerFacturas from '#billing/actions/vencer_facturas'
+import CrearPromesaPago from '#billing/actions/crear_promesa_pago'
 import { CRONS, CRONS_DIARIOS, conLock, ejecutarCron, programarCronsBilling } from '#billing/jobs'
-import { horasDeCorte } from '#billing/cortes'
-import { crearPlantillaFila, escenario, estadoServicio, generar } from '#tests/billing/ayudas_billing'
+import { horasDeCorte, serviciosConHoraCorte } from '#billing/cortes'
+import {
+    crearPlantillaFila,
+    escenario,
+    estadoServicio,
+    generar,
+    reglasPromesaSinTopeFacturacion,
+    servicioCortado,
+} from '#tests/billing/ayudas_billing'
 
 /**
  * El corte manual por servicio usa un día lejano propio (2030-03-04) a mediodía.
@@ -30,15 +40,15 @@ const HORAS = { excepcion: '07:43', ocho: '08:13', diez: '10:13' }
 const corte = (ahora: Date) => new EjecutarCorte().execute({ ahora }, contextoPrueba())
 
 /** Las horas de corte de la base que no son de esta prueba quedan como ya corridas en `DIA_CRON`. */
-async function otrasHorasYaCorridas() {
-    const propias = new Set(Object.values(HORAS))
+async function otrasHorasYaCorridas(dia = DIA_CRON, propiasDelDia: string[] = Object.values(HORAS)) {
+    const propias = new Set(propiasDelDia)
     const existentes = await horasDeCorte('23:59')
     const otras = existentes.filter((hora) => !propias.has(hora))
     if (otras.length === 0) return
     await db
         .knexQuery()
         .table('billing.cortes_ejecutados')
-        .insert(otras.map((hora) => ({ clave: `${DIA_CRON} ${hora}` })))
+        .insert(otras.map((hora) => ({ clave: `${dia} ${hora}` })))
         .onConflict('clave')
         .ignore()
 }
@@ -89,6 +99,72 @@ test.group('billing · cron de corte', (group) => {
             .where('clave', `${DIA_CRON} ${HORAS.ocho}`)
             .firstOrFail()
         assert.deepEqual([registrado.evaluados, registrado.cambiados], [1, 1])
+        await afirmarLibroCuadrado(assert)
+    })
+
+    test('solo evalúa los candidatos que decidir puede cambiar: promesa activa, no limitable y limitado al día', async ({
+        assert,
+    }) => {
+        // día y hora propios (como la prueba anterior): la corrida solo ve los servicios de esta prueba
+        const dia = '2025-04-08'
+        const hora = '06:37'
+        const empresa = await crearEmpresaFila()
+        const plantilla = { hora_corte: hora, reglas_promesa: reglasPromesaSinTopeFacturacion() }
+        const servicio = { empresa_id: empresa }
+        // al día: activo y sin facturas vencidas → no es candidato
+        const alDia = await escenario({ plantilla, servicio })
+        // limitado sin vencidas (sube a activo)
+        const sube = await escenario({ plantilla, servicio })
+        await db.from('core.servicios').where('id', sube.servicioId).update({ estado: 'limitado' })
+        // vencidas con promesa activa: la promesa no corta (queda activo)
+        const conPromesa = await servicioCortado({ plantilla, servicio })
+        await new CrearPromesaPago().execute(
+            {
+                servicio_id: conPromesa.servicioId,
+                vence_en: new Date(Date.now() + 2 * 86_400_000),
+                monto: '150.00',
+                canal: 'operador',
+            },
+            contextoPrueba(),
+        )
+        assert.equal(await estadoServicio(conPromesa.servicioId), 'activo')
+        // plan sin velocidad limitada con una vencida: no se limita (estaba limitado: sube a activo)
+        const noLimitable = await escenario({
+            limitada: 0,
+            fecha_instalacion: '2026-09-01',
+            plantilla: { ...plantilla, facturas_para_limitar: 1, facturas_para_cortar: 2 },
+            servicio,
+        })
+        await generar(noLimitable.servicioId, '2026-09-01')
+        await new VencerFacturas().execute(
+            { servicio_id: noLimitable.servicioId, hasta: '2026-10-07' },
+            contextoPrueba(),
+        )
+        await db.from('core.servicios').where('id', noLimitable.servicioId).update({ estado: 'limitado' })
+
+        const ids = [alDia, sube, conPromesa, noLimitable].map((e) => e.servicioId)
+        const candidatos = (await serviciosConHoraCorte()
+            .whereIn('s.id', ids)
+            .whereRaw(CANDIDATO_CORTE)
+            .select('s.id')) as Array<{ id: number }>
+        assert.sameMembers(
+            candidatos.map((c) => Number(c.id)),
+            [sube.servicioId, conPromesa.servicioId, noLimitable.servicioId],
+        )
+        // el que no es candidato, evaluado igual, no cambiaría
+        const evaluado = await new EvaluarEstadoServicio().execute(
+            { servicio_id: alDia.servicioId, ignorarHoraCorte: true },
+            contextoPrueba(),
+        )
+        assert.isFalse(evaluado.cambiado)
+        assert.equal(evaluado.deseado, 'activo')
+
+        await otrasHorasYaCorridas(dia, [hora])
+        const r = await corte(new Date(`${dia}T07:00:00-06:00`))
+        assert.deepEqual(r.horas, [hora])
+        assert.equal(r.evaluados, 3)
+        assert.equal(r.cambiados, 2)
+        for (const id of ids) assert.equal(await estadoServicio(id), 'activo')
         await afirmarLibroCuadrado(assert)
     })
 

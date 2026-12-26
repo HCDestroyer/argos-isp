@@ -12,8 +12,9 @@ import { empresasDelProceso } from '#billing/empresa'
 
 /**
  * `servicios.corte` (cron de corte, cada minuto, y `POST /facturas/corte`): a la `hora_corte`
- * de cada plantilla (o de la excepción del servicio) evalúa todos sus servicios con
- * `evaluarEstadoServicio`.
+ * de cada plantilla (o de la excepción del servicio) evalúa sus servicios con
+ * `evaluarEstadoServicio`: solo los candidatos (`CANDIDATO_CORTE`: limitados, suspendidos y los que
+ * tienen alguna factura vencida); un activo al día no puede cambiar y no se evalúa.
  *
  * - "Todo lo pendiente hasta ahora": procesa cada hora de corte del día que ya pasó y no está en
  *   `billing.cortes_ejecutados`. Si el worker estuvo caído a las 08:00, corre al volver.
@@ -25,6 +26,19 @@ import { empresasDelProceso } from '#billing/empresa'
  *   activa o, sin ella, las de su alcance (`empresasDelProceso`); el cron (sistema), todas. Un
  *   corte acotado no marca `cortes_ejecutados` (las demás empresas siguen pendientes para el cron).
  */
+
+/**
+ * Servicios `s` que el corte puede cambiar, con la misma regla que `decidir`
+ * (`evaluar_estado_servicio.ts`): bajar de estado exige al menos una factura de servicio `vencida`
+ * (limitar o cortar); subir solo le pasa a un `limitado` o `suspendido` (sin vencidas, con promesa
+ * activa o con un plan que no se puede limitar, el deseado es `activo`). Un `activo` sin vencidas se
+ * queda `activo` pase lo que pase: no se evalúa. Es un filtro amplio (cuenta toda factura `vencida`;
+ * `evaluarEstadoServicio` descuenta las que aún no corren por `corte_desde` o el vencimiento
+ * efectivo) y cada candidato sigue pasando por `EvaluarEstadoServicio`.
+ */
+export const CANDIDATO_CORTE = `(s.estado IN ('limitado', 'suspendido') OR EXISTS (
+    SELECT 1 FROM billing.facturas fv
+     WHERE fv.servicio_id = s.id AND fv.tipo = 'servicio' AND fv.estado = 'vencida'))`
 
 export interface EntradaCorte {
     ahora?: Date
@@ -78,6 +92,8 @@ export default class EjecutarCorte {
                     .where('s.id', '>', cursor)
                     .if(horaCorte !== '*', (q) => q.whereRaw(`${HORA_CORTE_EFECTIVA} = ?`, [horaCorte]))
                     .if(input.servicio_id, (q) => q.where('s.id', input.servicio_id!))
+                    // solo los que `decidir` puede cambiar (un servicio pedido por id se evalúa siempre)
+                    .if(!input.servicio_id, (q) => q.whereRaw(CANDIDATO_CORTE))
                     .if(empresas !== null, (q) => q.whereIn('s.empresa_id', empresas!))
                     .orderBy('s.id', 'asc')
                     .limit(TAMANO_LOTE)

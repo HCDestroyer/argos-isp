@@ -15,6 +15,7 @@ import {
 } from '#tests/billing/ayudas_billing'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import VencerFacturas from '#billing/actions/vencer_facturas'
+import EmitirFactura from '#billing/actions/emitir_factura'
 
 test.group('billing · periodos', () => {
     test('día fijo con prorrateo: primer periodo parcial desde la instalación, luego ciclos completos', ({
@@ -146,10 +147,12 @@ test.group('billing · generarFacturas', (group) => {
         })
         assert.equal(await saldoTexto(clienteId), '225.00')
 
+        // repetir no duplica: el servicio ya no le falta ningún periodo y el filtro en SQL ni lo elige
+        // (antes se recorría y sus dos periodos contaban como omitidos)
         const segunda = await generar(servicioId, '2026-10-15')
         assert.deepEqual(segunda, {
             generadas: 0,
-            omitidas: 2,
+            omitidas: 0,
             facturas: [],
             bonificadas: 0,
             bonificaciones: [],
@@ -194,6 +197,48 @@ test.group('billing · generarFacturas', (group) => {
                 ['2.1.02', '0.00', '24.11'],
             ],
         )
+        await afirmarLibroCuadrado(assert)
+    })
+
+    test('solo recorre servicios a los que les falta un periodo: un hueco viejo se emite aunque el último exista (día por excepción)', async ({
+        assert,
+    }) => {
+        // plantilla de día fijo 1 con excepción del servicio al día 15: periodos 20-sep, 15-oct y 15-nov
+        const { servicioId } = await escenario({
+            fecha_instalacion: '2026-09-20',
+            plantilla: { ciclo: 'dia_fijo', dia: 1 },
+        })
+        await db
+            .table('core.servicios_excepciones')
+            .insert({ servicio_id: servicioId, campo: 'dia', valor: JSON.stringify(15) })
+        const periodos = periodosHasta(
+            { ciclo: 'dia_fijo', dia: 15, prorrateo: false },
+            '2026-09-20',
+            '2026-11-20',
+        )
+        assert.deepEqual(
+            periodos.map((p) => p.periodo),
+            ['2026-09-20', '2026-10-15', '2026-11-15'],
+        )
+        assert.include(await generar(servicioId, '2026-09-30'), { generadas: 1 })
+        // el de noviembre se emitió (a mano) antes que el de octubre: queda un hueco
+        await new EmitirFactura().execute(
+            { servicio_id: servicioId, periodo: periodos[2]! },
+            contextoPrueba(),
+        )
+        const segunda = await generar(servicioId, '2026-11-20')
+        assert.include(segunda, { generadas: 1, errores: 0 })
+        const emitidas = await facturasDe(servicioId)
+        assert.sameMembers(
+            emitidas.map((f) =>
+                String(f.periodo instanceof Date ? f.periodo.toISOString().slice(0, 10) : f.periodo),
+            ),
+            ['2026-09-20', '2026-10-15', '2026-11-15'],
+        )
+        // al día: el filtro en SQL ya no lo elige (ni lo cuenta como omitido)
+        assert.include(await generar(servicioId, '2026-11-20'), { generadas: 0, omitidas: 0 })
+        // y en cuanto empieza el periodo siguiente vuelve a ser candidato
+        assert.include(await generar(servicioId, '2026-12-15'), { generadas: 1 })
         await afirmarLibroCuadrado(assert)
     })
 
