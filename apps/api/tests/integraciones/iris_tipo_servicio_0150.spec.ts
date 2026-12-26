@@ -83,6 +83,7 @@ test.group('Iris 0.15.0 · capacidades de Iris (§4.6)', (group) => {
             tipo_servicio: true,
             corte_manual: false,
             corte_manual_causas_acs: false,
+            firma_v2: false,
             mensajeria: [
                 {
                     empresa_id: 2,
@@ -157,6 +158,7 @@ test.group('Iris 0.15.0 · capacidades de Iris (§4.6)', (group) => {
             tipo_servicio: false,
             corte_manual: false,
             corte_manual_causas_acs: false,
+            firma_v2: false,
             mensajeria: [],
         })
     })
