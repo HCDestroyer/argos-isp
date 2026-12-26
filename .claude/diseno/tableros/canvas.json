@@ -3008,6 +3008,106 @@
       "w": 1280,
       "x": 0,
       "y": 3000
+    },
+    "DirBuscador.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Día a día › Directorio: buscar al pulsar en todos los servidores, resultados agrupados por servidor con su estado, «completa» o «faltan servidores» con «Reintentar», nombre, empresa, municipio o zona, servicios y el rótulo del grupo; vista rápida con Básica y Servicios; sin saldos ni documentos",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "DirBuscadorMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Buscador del directorio en el teléfono: buscar al pulsar, completa o falta un servidor, resultados por servidor, vista rápida a pantalla completa con Básica y Servicios (estado {\"p\":\"buscar|resultados|parcial|ficha|servicios|fuera|cargando|sinalcance\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "DirServidores.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Ajustes › Directorio de clientes › Servidores: encender el directorio, nombre y topes, conectar un servidor pegando su enlace (con sus errores), la lista con el estado de cada servidor (responde, no responde, sin acceso, versión incompatible, en pausa, identificador cambiado), «Probar» y «Dar de baja»",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "DirServidoresMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Servidores del directorio en el teléfono: encendido, lista con el estado de cada servidor y qué hacer, detalle con «Probar» y «Dar de baja», conectar pegando el enlace y su error (estado {\"p\":\"lista|detalle|conectar|error_codigo|baja|vacio|error|cargando\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "DirAlcance.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Ajustes › Directorio de clientes › Quién puede buscar: por rol y por persona, matriz servidor × empresa × nivel (Ninguno, Resultado, Básica, Servicios) con el tope que pone cada servidor, «Excluir este servidor», empresas demo fuera por defecto y la regla de que nadie busca por defecto",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "DirAlcanceMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Quién puede buscar en el teléfono: roles, por persona, empresas por servidor con su nivel y elegir el nivel a pantalla completa (estado {\"p\":\"lista|rol|nivel|usuario|guardado\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "DirCompartir.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Ajustes › Directorio de clientes › Este servidor comparte: compartir sí o no, generar el código de conexión de un solo uso (empresas, nivel máximo y tope por minuto) que se ve una vez con su enlace y su vencimiento, los directorios conectados con «Revocar» e identificador por confirmar",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "DirCompartirMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Este servidor comparte, en el teléfono: interruptor, directorios conectados con «Revocar», generar el código y verlo una sola vez (estado {\"p\":\"lista|generar|codigo|revocar|apagado|error\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "DirZonas.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Ajustes › Clientes y portal › Zonas: lista con el municipio de cada zona y aviso de las que no lo tienen, nueva y editar en panel lateral con «Municipio» (opcional) y empresa sugerida, 409",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "DirZonasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "directorio_1226",
+      "title": "Zonas en el teléfono: lista con municipio y editar a pantalla completa (estado {\"p\":\"lista|form|vacio|error\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 4000
     }
   },
   "createdOnFiles": {
@@ -3040,7 +3140,8 @@
     "tituloCajaTurno",
     "tituloTvConfig1218",
     "tituloPagos1216",
-    "tituloRedes1216"
+    "tituloRedes1216",
+    "tituloDirectorio1226"
   ],
   "notes": {
     "titulo": {
@@ -3235,6 +3336,15 @@
       "maxW": 1800,
       "page": "redes_1216",
       "text": "Redes · propuesta (16 dic, pendiente de aprobar)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloDirectorio1226": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "directorio_1226",
+      "text": "Directorio de clientes entre varios Argos · propuesta (26 dic): buscador, servidores, quién puede buscar, compartir y zonas con municipio",
       "w": 240,
       "x": 0,
       "y": -300
@@ -3547,7 +3657,17 @@
     "Redes1216RouterRedMovil.dc.html",
     "Redes1216AgregarRed.dc.html",
     "Redes1216Direcciones.dc.html",
-    "Redes1216AntesDespues.dc.html"
+    "Redes1216AntesDespues.dc.html",
+    "DirBuscador.dc.html",
+    "DirBuscadorMovil.dc.html",
+    "DirServidores.dc.html",
+    "DirServidoresMovil.dc.html",
+    "DirAlcance.dc.html",
+    "DirAlcanceMovil.dc.html",
+    "DirCompartir.dc.html",
+    "DirCompartirMovil.dc.html",
+    "DirZonas.dc.html",
+    "DirZonasMovil.dc.html"
   ],
   "pages": [
     {
@@ -3677,6 +3797,10 @@
     {
       "id": "redes_1216",
       "name": "Redes (propuesta 16 dic, pendiente de aprobar)"
+    },
+    {
+      "id": "directorio_1226",
+      "name": "Directorio de clientes (propuesta 26 dic, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"
