@@ -16,7 +16,7 @@ import { cabecerasDirectorio, peticionHttp } from '#core/directorio/cliente_http
 import { uidInstalacion } from '#core/directorio/ajustes'
 import CambiarServidorUid from '#core/directorio/actions/cambiar_servidor_uid'
 import { uuidV7 } from '#shared/uuid_v7'
-import { firmarV2 } from '#integraciones/horus/firma'
+import { firmar, firmarV2 } from '#integraciones/horus/firma'
 
 /**
  * Directorio de clientes, lado del servidor dueño (contrato Iris 0.20.0 §16.9; pruebas 5, 6 «segundo
@@ -138,9 +138,9 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
             texto.replace('"usuario:ana"', '"usuario:otro"'),
         )
         assert.equal(alterada.status, 401)
-        // solo una firma v1 (sin el id)
-        const v1 = await llamar('/servidor/buscar', cred, cuerpo, (c) => {
-            c['x-directorio-firma'] = 'v1=' + '0'.repeat(64)
+        // solo una firma v1 válida (no cubre el id): no vale entre servidores
+        const v1 = await llamar('/servidor/buscar', cred, cuerpo, (c, texto) => {
+            c['x-directorio-firma'] = firmar(cred.secreto_firma, c['x-directorio-timestamp']!, texto)
         })
         assert.equal(v1.status, 401)
         // id repetido en 10 min

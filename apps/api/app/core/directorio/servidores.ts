@@ -96,17 +96,14 @@ export async function servidorPorId(
 /** El propio lleva el nombre de los ajustes, el uid de la instalación y todas las empresas activas. */
 async function completarPropio(filas: FilaServidor[], cliente: QueryClientContract): Promise<FilaServidor[]> {
     if (!filas.some((f) => f.propio)) return filas
-    const [ajustes, uid, empresas] = await Promise.all([
-        leerAjustesDirectorio(cliente),
-        uidInstalacion(cliente),
-        cliente
-            .from('core.empresas')
-            .where('activa', true)
-            .orderBy('id')
-            .select('id', 'nombre_comercial', 'es_demo') as Promise<
-            Array<{ id: number; nombre_comercial: string; es_demo: boolean }>
-        >,
-    ])
+    // en serie: `cliente` puede ser una transacción (una sola conexión)
+    const ajustes = await leerAjustesDirectorio(cliente)
+    const uid = await uidInstalacion(cliente)
+    const empresas = (await cliente
+        .from('core.empresas')
+        .where('activa', true)
+        .orderBy('id')
+        .select('id', 'nombre_comercial', 'es_demo')) as Array<{ id: number; nombre_comercial: string; es_demo: boolean }>
     return filas.map((f) =>
         f.propio
             ? {
