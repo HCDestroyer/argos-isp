@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { Problema } from '#shared/errores'
 
 /**
  * Firma de webhooks en los dos sentidos (`contratos/horus.md` §1.3):
@@ -64,6 +65,37 @@ export function verificarFirma(opciones: {
         return { ok: false, motivo: 'timestamp_fuera_de_ventana' }
     }
     return { ok: true }
+}
+
+/** Largo máximo del id de un webhook (`X-Webhook-Id` y `id` del cuerpo). */
+export const ID_WEBHOOK_MAXIMO = 200
+
+/**
+ * Id de deduplicación de un webhook entrante de Iris o Horus (auditoría 2026-12, INF-5). La firma v1
+ * cubre `timestamp.cuerpo` y no la cabecera `X-Webhook-Id`: el id solo queda firmado si va también en
+ * el cuerpo. Por eso se exige el `id` del cuerpo (los dos contratos vigentes lo mandan: Iris §6.6 e
+ * `horus.md` §2.4) y que sea igual a `X-Webhook-Id`. Si falta o no coincide, 400 (problem+json): quien
+ * cambie la cabecera de un webhook capturado ya no se salta la deduplicación.
+ */
+export function idWebhookFirmado(cabecera: string | null | undefined, cuerpoId: unknown): string {
+    const id = typeof cuerpoId === 'string' ? cuerpoId : ''
+    if (id === '' || id.length > ID_WEBHOOK_MAXIMO) {
+        throw new Problema(
+            400,
+            'webhook_id_requerido',
+            'Falta el id del webhook',
+            `El cuerpo debe traer \`id\` (texto de 1 a ${ID_WEBHOOK_MAXIMO} caracteres), igual a X-Webhook-Id`,
+        )
+    }
+    if (cabecera !== id) {
+        throw new Problema(
+            400,
+            'webhook_id_no_coincide',
+            'X-Webhook-Id no coincide',
+            'X-Webhook-Id debe ser igual al id del cuerpo',
+        )
+    }
+    return id
 }
 
 /** Secreto nuevo para el receptor de Argos: 32 bytes en base64url (43 caracteres), prefijo `whsec_`. */

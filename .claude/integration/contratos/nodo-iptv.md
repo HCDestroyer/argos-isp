@@ -52,6 +52,7 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
   - se rechaza un timestamp con más de 5 min de diferencia;
   - reintentos a 1 min, 5 min, 30 min, 2 h y 12 h, en una cola persistente; los de un mismo servicio salen en orden;
   - `Idempotency-Key` igual a `X-Webhook-Id`, la misma en cada reintento (0.4.1).
+  - **`X-Webhook-Id` en las llamadas Nodo → Argos (auditoría de seguridad 2026-12, INF-6):** recomendado en 0.4.x y **obligatorio en la próxima versión del contrato**. En un `POST`, `PUT`, `PATCH` o `DELETE` firmado que lo trae, Argos lo usa como `Idempotency-Key` si esta no viene: la repetición del mismo id devuelve la respuesta guardada (`Idempotent-Replayed: true`) sin volver a ejecutar. Argos guarda además el contenido firmado (método, ruta, timestamp y cuerpo) con su clave; esa misma firma con otra `X-Webhook-Id` o `Idempotency-Key` responde `409 firma_repetida` (cada reintento de Nodo se firma de nuevo, con otra hora). Un id que no sea ASCII visible de 1 a 200 caracteres: `400 webhook_id_invalido`. Sin id, Argos lo acepta como hoy. Propuesta de firma v2 con el id dentro de la firma: `propuesta-firma-v2.md`.
 - **Cómo se lee la respuesta** (0.4.1, igual en los dos sentidos):
   - cualquier `2xx`: entregado;
   - `408`, `429` (respetando `Retry-After`) y `5xx`: se reintenta;

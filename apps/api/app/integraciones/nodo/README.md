@@ -65,6 +65,12 @@ La ruta declara `firmaNodo: true`: `montarRuta` pone el middleware `firmaNodo` d
 de entrada (503 `nodo_apagado`) y firma v1 válida sobre el cuerpo crudo a ±5 min (401 `firma_invalida`
 o `timestamp_fuera_de_ventana`). También exporta `exigirFirmaNodo(ctx)`.
 
+Repetición (INF-6, auditoría 2026-12): en un POST, PUT, PATCH o DELETE con `X-Webhook-Id`, el id hace de
+`Idempotency-Key` si esta no viene (la reserva de `core.idempotency_keys` devuelve lo guardado sin volver a
+ejecutar), y el contenido firmado queda en `integraciones.nodo_webhooks_recibidos` con su clave: la misma
+firma con otra clave es 409 `firma_repetida`. Sin id, como antes. Una ruta firmada nueva con efecto debe
+declarar `idempotente: true` para que el id tenga efecto.
+
 ## Acciones, permisos y rutas
 
 | Acción / lectura | Permiso | Ruta |
