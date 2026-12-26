@@ -2,6 +2,8 @@ import { DETALLE_EMPRESA_DEMO, MOTIVO_EMPRESA_DEMO, servicioEsDemo } from '#shar
 import { limpiarErroresEnValor, mensajeErrorSeguro } from '#shared/error_seguro'
 import { request as solicitudHttp } from 'node:http'
 import { request as solicitudHttps } from 'node:https'
+import { DestinoProhibido, errorDestinoProhibido, lookupSeguro } from '#integraciones/destino_seguro'
+import { permiteHttp } from '#integraciones/equipos/configuracion'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 
@@ -21,7 +23,7 @@ import logger from '@adonisjs/core/services/logger'
 
 export type SistemaEquipos = 'smartolt' | 'genieacs'
 
-export type TipoFallo = 'red' | 'timeout' | 'http' | 'tls' | 'empresa_demo'
+export type TipoFallo = 'red' | 'timeout' | 'http' | 'tls' | 'empresa_demo' | 'destino_prohibido'
 
 export class ErrorEquipos extends Error {
     constructor(
@@ -36,7 +38,9 @@ export class ErrorEquipos extends Error {
 
     /** El sistema no respondió o respondió con un error suyo: tiene sentido reintentar. */
     get transitorio(): boolean {
-        if (this.tipo === 'tls' || this.tipo === 'empresa_demo') return false
+        if (this.tipo === 'tls' || this.tipo === 'empresa_demo' || this.tipo === 'destino_prohibido') {
+            return false
+        }
         return this.tipo !== 'http' || (this.status !== null && (this.status >= 500 || this.status === 429))
     }
 }
@@ -179,7 +183,18 @@ function enviar(p: PeticionEquipos, timeoutMs: number): Promise<RespuestaCruda> 
     const url = new URL(`${p.base}${p.ruta}`)
     const cabeceras: Record<string, string> = { accept: 'application/json', ...(p.cabeceras ?? {}) }
     if (p.cuerpo !== undefined) cabeceras['content-length'] = String(Buffer.byteLength(p.cuerpo))
-    const opciones = { method: p.metodo, headers: cabeceras, ...(p.ca ? { ca: p.ca } : {}) }
+    // INF-16: fuera del laboratorio, el host se resuelve y valida al conectar y el socket va a la
+    // dirección validada (`lookupSeguro`); una IP literal no pasa por `lookup`, se revisa aquí.
+    const laboratorio = permiteHttp() // `EQUIPOS_PERMITIR_HTTP`: simulados en `127.0.0.1`
+    const opciones = {
+        method: p.metodo,
+        headers: cabeceras,
+        ...(p.ca ? { ca: p.ca } : {}),
+        ...(laboratorio ? {} : { lookup: lookupSeguro }),
+    }
+    if (!laboratorio && errorDestinoProhibido(url.hostname)) {
+        return Promise.reject(new DestinoProhibido(url.hostname))
+    }
     return new Promise((resolver, rechazar) => {
         const req = (url.protocol === 'https:' ? solicitudHttps : solicitudHttp)(url, opciones, (res) => {
             const partes: Buffer[] = []
@@ -224,6 +239,12 @@ export async function llamar<T = unknown>(p: PeticionEquipos): Promise<Respuesta
         try {
             respuesta = await enviar(p, timeoutMs)
         } catch (error) {
+            if (error instanceof DestinoProhibido) {
+                // INF-16: el host resuelve al propio servidor o a enlace local; no se reintenta
+                ultimo = new ErrorEquipos(error.message, p.sistema, 'destino_prohibido')
+                await auditarRed(p, { error: mensajeErrorSeguro(ultimo) }, false, intento)
+                throw ultimo
+            }
             const codigo = causa(error)
             if (codigo in ERRORES_TLS) {
                 ultimo = new ErrorEquipos(mensajeTls(p.sistema, codigo), p.sistema, 'tls')

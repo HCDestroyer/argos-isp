@@ -9,6 +9,7 @@ import {
     RouterOSSolicitud,
 } from '#network/routeros/errores'
 import { diferencias } from '#network/routeros/normalizar'
+import { lookupSeguro } from '#integraciones/destino_seguro'
 
 /**
  * Cliente de la API REST de RouterOS 7 (`/rest/...`), reutilizable por `coa` y por A6.
@@ -190,6 +191,12 @@ export function esRuta(ruta: string): ruta is RutaRouterOS {
     return (RUTAS as readonly string[]).includes(ruta)
 }
 
+/** Laboratorio: `ROUTEROS_DESTINO_LOCAL` (lo mismo que mira `errorDestinoRouter`). Nunca en producción. */
+function destinoLocalRouterOS(): boolean {
+    const v = process.env.ROUTEROS_DESTINO_LOCAL
+    return v === 'true' || v === '1'
+}
+
 export class ClienteRouterOS {
     readonly routerId: number | null
     readonly #base: URL
@@ -214,6 +221,10 @@ export class ClienteRouterOS {
         this.#timeoutMs = conexion.timeoutMs ?? 5000
         this.#reintentos = Math.max(0, conexion.reintentos ?? 3)
         this.#esperaMs = conexion.esperaMs ?? 500
+        // INF-16: un host por nombre se resuelve al conectar y el socket va a la dirección validada
+        // (nada de loopback ni 169.254.x.x). Las IP literales las revisa `conexionDeRouter`. En laboratorio
+        // (`ROUTEROS_DESTINO_LOCAL`) se usa el DNS del sistema sin revisar.
+        const resolucion = destinoLocalRouterOS() ? {} : { lookup: lookupSeguro }
         this.#agente =
             this.#base.protocol === 'https:'
                 ? new AgenteHttps({
@@ -221,8 +232,9 @@ export class ClienteRouterOS {
                       maxSockets: 4,
                       rejectUnauthorized: conexion.tls?.verificar ?? true,
                       ca: conexion.tls?.ca,
+                      ...resolucion,
                   })
-                : new AgenteHttp({ keepAlive: true, maxSockets: 4 })
+                : new AgenteHttp({ keepAlive: true, maxSockets: 4, ...resolucion })
         this.#bitacora = opciones.bitacora ?? null
         this.#contacto = opciones.contacto ?? null
     }

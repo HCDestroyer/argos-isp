@@ -1,8 +1,9 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import { DateTime } from 'luxon'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
-import { TABLA_SALUD, type ConfigHorus } from '#integraciones/horus/configuracion'
+import { TABLA_SALUD, type ConfigHorus, permiteHttp } from '#integraciones/horus/configuracion'
 import {
     DETALLE_EMPRESA_DEMO,
     MOTIVO_EMPRESA_DEMO,
@@ -10,6 +11,9 @@ import {
     routerEsDemo,
     serviciosDemo,
 } from '#shared/empresa_demo'
+
+/** `fetch` con el destino validado por DNS y la conexión fijada (INF-16) */
+const fetchDestino = crearFetchSeguro(permiteHttp)
 
 /**
  * Cliente HTTP de la API de Horus (`contratos/horus.md` §3): `Authorization: Bearer hf_pat_…`,
@@ -207,7 +211,7 @@ export async function llamarHorus<T = unknown>(
     const url = `${config.urlBase}${ruta}`
     let respuesta: Response
     try {
-        respuesta = await fetch(url, {
+        respuesta = await fetchDestino(url, {
             method: metodo,
             headers: {
                 authorization: `Bearer ${config.token}`,

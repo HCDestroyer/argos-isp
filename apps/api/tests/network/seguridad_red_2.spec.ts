@@ -533,12 +533,18 @@ test.group('network · seguridad · INF-12 audit.red de equipos por empresa', (g
 
 test.group('network · seguridad · destino_seguro en la URL REST del router', (group) => {
     let previo: string | undefined
+    let previoIntegraciones: string | undefined
     group.each.setup(() => {
         previo = process.env.ROUTEROS_DESTINO_LOCAL
         process.env.ROUTEROS_DESTINO_LOCAL = 'false'
+        // `.env.test` lo enciende para los simulados de integraciones (INF-17); aquí se prueba el control
+        previoIntegraciones = process.env.INTEGRACIONES_DESTINO_LOCAL
+        delete process.env.INTEGRACIONES_DESTINO_LOCAL
         return () => {
             if (previo === undefined) delete process.env.ROUTEROS_DESTINO_LOCAL
             else process.env.ROUTEROS_DESTINO_LOCAL = previo
+            if (previoIntegraciones === undefined) delete process.env.INTEGRACIONES_DESTINO_LOCAL
+            else process.env.INTEGRACIONES_DESTINO_LOCAL = previoIntegraciones
         }
     })
 

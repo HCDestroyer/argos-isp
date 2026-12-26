@@ -1,8 +1,9 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import db from '@adonisjs/lucid/services/db'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { configIris, conectorAdmite } from '#integraciones/iris/configuracion'
+import { configIris, conectorAdmite, permiteHttpIris } from '#integraciones/iris/configuracion'
 import { REINTENTOS_S } from '#integraciones/webhooks_salientes'
 import { esIdempotenciaEnCursoIris } from '#notify/idempotencia_iris'
 
@@ -148,11 +149,13 @@ export async function disponibilidadProspectos(): Promise<{ disponible: boolean;
 
 // ── Entrega ──────────────────────────────────────────────────────────────────────────────────
 
-let fetchProspectos: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchProspectosSeguro = crearFetchSeguro(permiteHttpIris)
+let fetchProspectos: typeof fetch = fetchProspectosSeguro
 
 /** `fetch` de la entrega (las pruebas lo reemplazan). */
 export function fijarFetchProspectosIris(fn?: typeof fetch) {
-    fetchProspectos = fn ?? ((...args) => fetch(...args))
+    fetchProspectos = fn ?? fetchProspectosSeguro
 }
 
 export interface ResultadoEntregaProspectos {
