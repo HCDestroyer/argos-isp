@@ -16,6 +16,7 @@ import CrearRouter from '#network/actions/crear_router'
 import EditarRouter from '#network/actions/editar_router'
 import UnirRouters from '#network/actions/unir_routers'
 import { gruposDuplicados } from '#network/routers_duplicados'
+import { estadoRedRouters } from '#network/sesiones/estado_red'
 import EliminarRouter from '#network/actions/eliminar_router'
 import { routerEliminable } from '#network/eliminacion'
 import { Eliminable } from '#core/esquemas'
@@ -38,6 +39,7 @@ import {
     EventoRed,
     NasDistintos,
     ResumenSesionesRouter,
+    EstadoRedRouter,
     MigracionAaaRouter,
     VistaPreviaControl,
     GrupoRoutersDuplicados,
@@ -220,6 +222,33 @@ const routers: Ruta[] = [
                 visibles = ((await consulta) as Array<{ id: number }>).map((f) => Number(f.id))
             }
             return gruposDuplicados({ routerId: query.router_id, routers: visibles })
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/routers/estado-red',
+        operacion: 'routersEstadoRed',
+        resumen: 'Conteos de sesiones y ocupación IPv4 de una página de routers (lista del panel)',
+        descripcion:
+            'Los mismos routers que GET /routers (alcance y empresa activa, cursor por id). Por router: `sesiones` ' +
+            '(servicios, con_sesion_activa y sesiones_activas, como /routers/:id/resumen-sesiones; null sin ' +
+            '`sesiones.ver` o fuera de su alcance), `ocupacion_ipv4` y `redes_ipv4` con su ocupación (como ' +
+            '/routers/:id/direccionamiento). Reemplaza pedir esos dos endpoints por cada router.',
+        etiqueta: 'routers',
+        permiso: 'routers.ver',
+        query: v.listarRoutersValidator,
+        respuesta: { status: 200, descripcion: 'Página de routers', esquema: pagina(EstadoRedRouter) },
+        handler: async (ctx, { query }) => {
+            const usuario = ctx.auth.user
+            const alcanceSesiones = usuario
+                ? await alcanceDePermiso(usuario.id, 'sesiones.ver', alcancesDelToken(ctx))
+                : null
+            return estadoRedRouters(
+                query,
+                ctx.alcance,
+                alcanceSesiones,
+                empresasDeLaLista(ctx.empresa, query.empresas),
+            )
         },
     }),
     definirRuta({
@@ -981,7 +1010,8 @@ const sesiones: Ruta[] = [
             'Resumen de sesiones del router: servicios, sesiones activas y PPPoE sin sesión desde una fecha',
         descripcion:
             'Servicios PPPoE no retirados del router, cuántos tienen sesión abierta y la lista de los que no ' +
-            'tuvieron ninguna sesión viva (abierta o con `fin >= desde`) desde `desde`. Sin `desde`, usa la ' +
+            'tuvieron ninguna sesión viva (abierta o con `fin >= desde`) desde `desde` (hasta `limit`, con el total en ' +
+            '`sin_sesion_desde_total`). Sin `desde`, usa la ' +
             'fecha de migración marcada (`aaa_desde`); 422 si no hay. 404 si el router no existe.',
         etiqueta: 'sesiones',
         permiso: 'sesiones.ver',
@@ -990,7 +1020,13 @@ const sesiones: Ruta[] = [
         handler: (ctx, { query, params }) => {
             const id = Number(params.id)
             exigirAlcance(ctx.alcance, { router: [id] })
-            return resumenSesionesRouter(id, query.desde, ctx.alcance, empresasDeLaLista(ctx.empresa))
+            return resumenSesionesRouter(
+                id,
+                query.desde,
+                ctx.alcance,
+                empresasDeLaLista(ctx.empresa),
+                query.limit,
+            )
         },
     }),
     definirRuta({

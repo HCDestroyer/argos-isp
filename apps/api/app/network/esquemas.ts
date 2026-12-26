@@ -15,6 +15,7 @@ import {
     type EsquemaJson,
 } from '#shared/openapi/esquemas'
 import { TIPOS_PLAN } from '#network/tipos_plan'
+import { ESTADOS_SERVICIO } from '#shared/eventos'
 import { COMPONENTES_SERVICIO, TIPOS_SERVICIO } from '#core/tipos_servicio'
 import { APLICACIONES, PADRES, TIPOS_CONEXION, TIPOS_COLA } from '#network/estrategia_velocidad'
 import { MOTIVOS_API } from '#network/diagnostico_routeros'
@@ -973,30 +974,47 @@ export const PlanEfectivo = definirEsquema(
 
 export const Sesion = definirEsquema(
     'Sesion',
-    objeto({
-        id,
-        servicio_id: nulable(id),
-        router_id: nulable(id),
-        nas_ip: {
-            ...nulable(texto),
-            description: 'IP del NAS; null solo en una sesión de sondeo de un router sin RADIUS y sin nas_ip',
+    objeto(
+        {
+            id,
+            servicio_id: nulable(id),
+            router_id: nulable(id),
+            nas_ip: {
+                ...nulable(texto),
+                description:
+                    'IP del NAS; null solo en una sesión de sondeo de un router sin RADIUS y sin nas_ip',
+            },
+            acct_session_id: texto,
+            user_ppp: texto,
+            ipv4: nulable(texto),
+            prefijo_enlace_v6: nulable(texto),
+            prefijo_delegado_v6: nulable(texto),
+            inicio: instante,
+            fin: nulable(instante),
+            bytes_in: entero,
+            bytes_out: entero,
+            causa_fin: nulable(texto),
+            origen: {
+                ...enumerado(['accounting', 'sondeo']),
+                description:
+                    '`accounting`: RADIUS (con contadores). `sondeo`: router sin RADIUS, abierta y cerrada por el sondeo de /ppp/active, sin consumo (bytes en 0)',
+            },
+            cliente_nombre: {
+                ...nulable(texto),
+                description: 'Cliente del servicio de la sesión; null si la sesión no tiene servicio',
+            },
+            plan_nombre: {
+                ...nulable(texto),
+                description: 'Plan del servicio; null si la sesión no tiene servicio',
+            },
+            estado_servicio: {
+                ...nulable(enumerado([...ESTADOS_SERVICIO])),
+                description: 'Estado actual del servicio; null si la sesión no tiene servicio',
+            },
         },
-        acct_session_id: texto,
-        user_ppp: texto,
-        ipv4: nulable(texto),
-        prefijo_enlace_v6: nulable(texto),
-        prefijo_delegado_v6: nulable(texto),
-        inicio: instante,
-        fin: nulable(instante),
-        bytes_in: entero,
-        bytes_out: entero,
-        causa_fin: nulable(texto),
-        origen: {
-            ...enumerado(['accounting', 'sondeo']),
-            description:
-                '`accounting`: RADIUS (con contadores). `sondeo`: router sin RADIUS, abierta y cerrada por el sondeo de /ppp/active, sin consumo (bytes en 0)',
-        },
-    }),
+        // Opcionales en el OpenAPI hasta que las fixtures del panel los traigan (A4); la API siempre los manda.
+        ['cliente_nombre', 'plan_nombre', 'estado_servicio'],
+    ),
 )
 
 /** Fecha de migración del router al nuevo `aaa` (`GET /routers/:id/migracion-aaa`). */
@@ -1040,25 +1058,81 @@ export const ServicioSinSesion = definirEsquema(
 /** Resumen de sesiones de un router para la pantalla "Migración de router" (A4). */
 export const ResumenSesionesRouter = definirEsquema(
     'ResumenSesionesRouter',
+    objeto(
+        {
+            router_id: id,
+            desde: { ...instante, description: 'El usado: el de la consulta o, si no vino, `aaa_desde`' },
+            aaa_desde: {
+                ...nulable(instante),
+                description: 'Fecha de migración marcada del router (o null)',
+            },
+            servicios: {
+                ...entero,
+                description:
+                    'Servicios PPPoE no retirados ni pendientes de instalación del router (dentro del alcance)',
+            },
+            con_sesion_activa: { ...entero, description: 'De esos servicios, los que tienen sesión abierta' },
+            sesiones_activas: {
+                ...entero,
+                description: 'Sesiones abiertas en el router (incluye user_ppp desconocidos)',
+            },
+            con_sesion_desde: {
+                ...entero,
+                description: 'De esos servicios, los que tuvieron sesión viva en o después de `desde`',
+            },
+            sin_sesion_desde_total: {
+                ...entero,
+                description: 'Cuántos servicios no tuvieron ninguna sesión viva en o después de `desde`',
+            },
+            sin_sesion_desde: {
+                ...lista(ServicioSinSesion),
+                description: 'Esos servicios por id, hasta `limit` (por defecto 1000)',
+            },
+        },
+        // Opcional en el OpenAPI hasta que las fixtures del panel lo traigan (A4); la API siempre lo manda.
+        ['sin_sesion_desde_total'],
+    ),
+)
+
+/** Un router en `GET /routers/estado-red`: conteos de sesiones y ocupación IPv4 (lista del panel). */
+export const EstadoRedRouter = definirEsquema(
+    'EstadoRedRouter',
     objeto({
         router_id: id,
-        desde: { ...instante, description: 'El usado: el de la consulta o, si no vino, `aaa_desde`' },
-        aaa_desde: { ...nulable(instante), description: 'Fecha de migración marcada del router (o null)' },
-        servicios: {
-            ...entero,
+        sesiones: {
+            ...nulable(
+                objeto({
+                    servicios: {
+                        ...entero,
+                        description:
+                            'Servicios PPPoE no retirados ni pendientes de instalación (alcance de sesiones.ver)',
+                    },
+                    con_sesion_activa: {
+                        ...entero,
+                        description: 'De esos servicios, los que tienen sesión abierta',
+                    },
+                    sesiones_activas: {
+                        ...entero,
+                        description: 'Sesiones abiertas en el router (incluye user_ppp desconocidos)',
+                    },
+                }),
+            ),
             description:
-                'Servicios PPPoE no retirados ni pendientes de instalación del router (dentro del alcance)',
+                'Mismas cifras que GET /routers/:id/resumen-sesiones; null sin el permiso sesiones.ver o con el router fuera de su alcance',
         },
-        con_sesion_activa: { ...entero, description: 'De esos servicios, los que tienen sesión abierta' },
-        sesiones_activas: {
-            ...entero,
-            description: 'Sesiones abiertas en el router (incluye user_ppp desconocidos)',
+        ocupacion_ipv4: {
+            ...OcupacionPool,
+            description: 'Redes de clientes y públicas; sin las de gestión (igual que direccionamiento)',
         },
-        con_sesion_desde: {
-            ...entero,
-            description: 'De esos servicios, los que tuvieron sesión viva en o después de `desde`',
-        },
-        sin_sesion_desde: lista(ServicioSinSesion),
+        redes_ipv4: lista(
+            objeto({
+                id,
+                nombre: nulable(texto),
+                cidr: texto,
+                uso: enumerado(['clientes', 'publica', 'gestion']),
+                ocupacion: OcupacionPool,
+            }),
+        ),
     }),
 )
 

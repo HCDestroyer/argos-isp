@@ -102,7 +102,7 @@ Los consumidores son idempotentes y no deben buscar la fila: ya no existe. Un ev
 ### `aaa` (grupo `radius-clientes:<nodo>`, uno por nodo; `services/aaa/src/bajas.ts`)
 
 - `router.eliminado`: regenera `clients.d` desde `network.routers` (el router ya no está: su archivo se borra) y recarga FreeRADIUS con `recargar.sh`, sin reiniciar el contenedor. Toda clave `aaa:user:*` con ese `router_id` que no sea lápida pasa a lápida y se olvida del último perfil conocido del nodo.
-- `servicio.eliminado`: si `aaa:user:<user_ppp>` sigue con el registro completo de ese `servicio_id` (la lápida de A1 no llegó), lo reemplaza por la lápida `{eliminado, user_ppp, servicio_id, version + 1}`; y olvida el servicio del último perfil conocido (modo degradado). Invalidación por evento, sin TTL.
+- `servicio.eliminado`: lee directo `aaa:user:<user_ppp>` con el `user_ppp` del payload (con `null` no lee Redis; solo un payload sin el campo recorre con `SCAN`). Si sigue con el registro completo de ese `servicio_id` (la lápida de A1 no llegó), lo reemplaza por la lápida `{eliminado, user_ppp, servicio_id, version + 1}`; y olvida el servicio del último perfil conocido (modo degradado). Invalidación por evento, sin TTL.
 - El reemplazo es atómico (solo si la clave sigue con el valor leído) y nunca pisa una lápida: la de A1 gana. Idempotente; un payload sin id se confirma sin efecto.
 
 ### API (grupo `sesiones`, `node ace sesiones:worker`)
