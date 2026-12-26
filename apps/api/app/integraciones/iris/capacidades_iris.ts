@@ -2,7 +2,8 @@ import db from '@adonisjs/lucid/services/db'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { configIris, contratoAdmite, leerFilaIris } from '#integraciones/iris/configuracion'
+import { configIris, contratoAdmite, contratoArgos, leerFilaIris } from '#integraciones/iris/configuracion'
+import type { ModoFirma } from '#integraciones/horus/firma'
 import { contextoSistema } from '#shared/contexto'
 
 /**
@@ -52,6 +53,8 @@ export interface MarcasIris0150 {
     corte_manual: boolean
     /** 0.16.2: Iris acepta las causas `acs_sin_parametro` y `acs_fallo` en `servicio.corte_manual_*` */
     corte_manual_causas_acs: boolean
+    /** 0.19.0: Iris acepta la firma v2 en los webhooks Argos → Iris (`modoFirmaIris`) */
+    firma_v2: boolean
     mensajeria: MensajeriaEmpresaIris[]
 }
 
@@ -68,6 +71,7 @@ const SIN_MARCAS: MarcasIris0150 = {
     tipo_servicio: false,
     corte_manual: false,
     corte_manual_causas_acs: false,
+    firma_v2: false,
     mensajeria: [],
 }
 
@@ -127,6 +131,7 @@ export function normalizarCapacidadesIris(valor: unknown): MarcasIris0150 {
         tipo_servicio: c.tipo_servicio === true,
         corte_manual: c.corte_manual === true,
         corte_manual_causas_acs: c.corte_manual_causas_acs === true,
+        firma_v2: c.firma_v2 === true,
         mensajeria,
     }
 }
@@ -168,11 +173,41 @@ export async function marcasIris(cliente: QueryClientContract = db.connection())
 
 /** ¿El Iris conectado declara la marca de ese bloque (y habla ≥ 0.15.0)? */
 export async function irisDeclara(
-    marca: 'tipo_servicio' | 'corte_manual' | 'corte_manual_causas_acs',
+    marca: 'tipo_servicio' | 'corte_manual' | 'corte_manual_causas_acs' | 'firma_v2',
     cliente: QueryClientContract = db.connection(),
 ): Promise<boolean> {
     const marcas = await marcasIris(cliente)
     return marcas[marca]
+}
+
+/**
+ * Versión del contrato desde la que el emisor deja de mandar `v1` a un receptor que declara `firma_v2`.
+ * Ninguna todavía: en la 0.19.0 Argos manda `v1` y `v2` juntas. La versión sola nunca basta: hace falta
+ * además la marca `firma_v2` del otro lado (contrato Iris §1.3).
+ */
+export const CONTRATO_SOLO_FIRMA_V2: string | null = null
+
+/**
+ * Firmas de los webhooks Argos → Iris (contrato 0.19.0, §1.3): `v1+v2` si Iris declara `firma_v2` en
+ * sus `capacidades` (leídas con `GET …/argosisp/capacidades`, que solo valen con contrato ≥ 0.15.0);
+ * si no, solo `v1`, como siempre. Solo `v2` cuando el contrato acordado lo diga (`CONTRATO_SOLO_FIRMA_V2`,
+ * hablado por los dos lados) **y** Iris declare la marca.
+ */
+export async function modoFirmaIris(cliente: QueryClientContract = db.connection()): Promise<ModoFirma> {
+    const fila = await leerFilaIris(cliente)
+    if (!contratoAdmite(fila?.contrato, CONTRATO_MARCAS_0150)) return 'v1'
+    const guardadas = guardadasDe(
+        (fila as unknown as { capacidades_iris?: unknown } | null)?.capacidades_iris,
+    )
+    if (!guardadas?.capacidades.firma_v2) return 'v1'
+    if (
+        CONTRATO_SOLO_FIRMA_V2 !== null &&
+        contratoAdmite(fila?.contrato, CONTRATO_SOLO_FIRMA_V2) &&
+        contratoAdmite(contratoArgos(), CONTRATO_SOLO_FIRMA_V2)
+    ) {
+        return 'v2'
+    }
+    return 'v1+v2'
 }
 
 /**

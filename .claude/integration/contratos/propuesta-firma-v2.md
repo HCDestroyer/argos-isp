@@ -1,8 +1,22 @@
 # Propuesta: firma v2 de webhooks (id dentro de la firma)
 
-**Estado: PROPUESTA** (A6, 25 dic 2026, auditoría de seguridad INF-5). No cambia el texto vigente de `iris.md`,
-`horus.md` ni `nodo-iptv.md`: esos contratos son espejo del otro repositorio y solo se cambian con PRs enlazadas
-en los dos lados, que coordina el líder. Hasta que se acepte, todo sigue con v1.
+**Estado: ACEPTADA por Iris en el contrato 0.19.0** ([`iris.md`](iris.md) §1.6, con §1.3, §2.3, §4.3 y §6.6; 26 dic
+2026), con tres precisiones de Iris que quedaron en el texto acordado: (1) si llega al menos una `v2`, al menos una
+`v2` tiene que ser válida y las `v1` ya no cuentan, también con varias firmas por rotación del secreto; (2) la
+deduplicación es por el id firmado (`id` del cuerpo = `X-Webhook-Id`); (3) la transición es por capacidad
+(`firma_v2` en las `capacidades` de cada receptor): el emisor manda `v1` + `v2` cuando el otro lado la declara y
+solo deja `v1` cuando una versión acordada lo diga **y** el otro lado declare la marca (no en la 0.19.0).
+
+Lado Argos implementado (rama `agente/a6-firma-v2`): `verificarFirma` acepta `v2` en los receptores de Iris, Horus
+y Nodo; Argos declara `capacidades.firma_v2` hacia Iris y manda `v1=…,v2=…` a un Iris que declara `firma_v2`.
+
+- **Horus:** [`horus.md`](horus.md) sigue en v1. Es espejo de `horus-flow` y su versión (1.7.0-propuesta) no se
+  cambia sin acuerdo de Horus. El receptor de Argos ya acepta `v2` de Horus con la misma regla; Argos → Horus
+  sigue solo con v1 hasta que Horus la acepte.
+- **Nodo:** [`nodo-iptv.md`](nodo-iptv.md) §3 anota que Argos ya acepta `v2`; Argos → Nodo sigue con v1.
+
+Texto original de la propuesta (A6, 25 dic 2026, auditoría de seguridad INF-5), abajo. Lo que diga distinto
+el texto acordado en `iris.md` §1.6, manda `iris.md`.
 
 ## Por qué
 
