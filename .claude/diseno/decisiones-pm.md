@@ -1792,3 +1792,27 @@ Es una sola entrada en Ajustes con tres pestañas, como «Portal del cliente»: 
 | 3 | Resultados por goteo (cada servidor apenas responde): hoy `POST /directorio/buscar` responde todo junto | `DirBuscador` | A1 |
 | 4 | `CredencialDirectorio.empresas` trae solo ids: el panel resuelve los nombres con las empresas que ve; si una no la ve, se muestra «1 empresa más» | `DirCompartir` | A1 (opcional) |
 | 5 | Cuántas personas buscan en un servidor (para el resumen de «Dar de baja» y «Apagar») | `DirServidores` | A1 (opcional; sin él, el resumen omite esa línea) |
+
+### Construido en el panel (A4, 26 dic) y diferencias con los tableros
+
+Ajustes de texto pedidos por Iris (comparó con lo que ve la persona allá), ya aplicados en el panel:
+
+1. **Quién puede buscar, nivel «Resultado»:** «Resultado: ve nombre, zona, estado y cuántos servicios. No alcanza para abrirle un ticket desde Iris» (el tablero decía solo la primera frase).
+2. **Junto a la regla de quién puede buscar**, una línea más: «Para buscar desde Iris, además: su permiso en Iris y su usuario de Argos vinculado».
+3. **Servidores:** la etiqueta «Iris ve el buscador» pasa a «Disponible para Iris», con debajo «Puede tardar hasta 6 horas en aparecer. Para verlo ya: en Iris, Integraciones › Argos › Revisar ahora».
+4. **«Excluir este servidor»** lleva la nota «En Iris el servidor propio nunca aparece en "otros Argos"».
+5. **Rótulos iguales a Iris:** «Por instalar» pasa a «Pendiente de instalación»; el rótulo del grupo `misma_ficha` pasa de «Misma ficha · grupo 1» a «Mismo cliente en otra empresa», sin número.
+6. **Servidores:** un servidor con `contrato_directorio` 1.0.x lleva una marca ámbar «Conviene actualizar» aunque responda.
+
+Diferencias del panel con los tableros (para corregir el tablero o la API, no calladas):
+
+- **Rutas de Ajustes:** las pestañas van en `/configuracion/directorio?pestana=servidores|alcances|compartir`, como las demás entradas agrupadas (Bancos, Portal del cliente); `/configuracion/directorio/servidores`, `/alcances` y `/compartir` redirigen a su pestaña.
+- **Título y migas:** como en el resto de Ajustes, «Directorio de clientes» y su frase van encima de la tarjeta (no dentro) y las migas terminan en la entrada, sin la pestaña. En el buscador las migas son «Inicio › Día a día › Directorio» y el menú dice «Directorio».
+- **Estado de cada servidor en Servidores:** la API no da el último estado de una conexión (pedido a A1 en `a4.md`). El panel muestra «Sin probar» hasta pulsar «Probar» (o el último estado que da `GET /directorio/servidores` si la persona puede buscar), «Sin acceso» e «Identificador cambiado» con su fecha; nunca un «Responde» inventado. En «Quién puede buscar» el encabezado de cada servidor lleva solo los estados guardados (sin acceso, identificador cambiado).
+- **Resultado de conectar, probar y guardar:** avisos de la esquina (toast) en lugar de la isla dibujada; la isla queda para «N cambios sin guardar» en Quién puede buscar.
+- **Quién puede buscar:** la lista de roles dice «N servidores · hasta X» o «Nadie busca»; la de personas, solo sus roles (sin «ajustada aquí / como su rol», que pediría leer el alcance de cada persona). El encabezado del rol dice «Lo que elijas vale para todas las personas con este rol» sin el número de personas. Las opciones que pasan del tope del servidor quedan apagadas; la explicación va en el encabezado del servidor («Este servidor te deja ver hasta …»), no en un globo por opción. Necesita además `roles.ver` y `usuarios.ver` para listar.
+- **Dar de baja y Apagar:** el resumen omite «Quién busca ahí» (◆ 5).
+- **Tope de búsquedas:** «Llegaste al tope de búsquedas por minuto. Espera un momento…» sin «en 40 segundos» (el `Retry-After` va en la cabecera).
+- **Teléfono:** la vista rápida y el detalle del rol o la persona van a pantalla completa con «‹ Volver» dentro de la tarjeta; la cabecera del teléfono es la del marco del panel (marca y botones), no «‹ Directorio / Buscar en todos los servidores».
+- **Campana:** sin avisos del directorio sigue siendo el enlace a Comprobantes; con alguno abre un menú con cada aviso («Sin acceso a Costa», «Occidente cambió de identificador», «Petén: versión incompatible») que lleva a Servidores.
+- **Zonas:** el menú «⋯» de cada zona trae solo «Editar» (sin desactivar ni borrar); las desactivadas se ven en gris con «Desactivada».
