@@ -112,7 +112,7 @@ async function recargarZona() {
 }
 
 function menuDe(zona: Zona): DropdownMenuItem[] {
-    return [{ label: 'Editar', icon: 'i-lucide-pencil', disabled: !puede('zonas.editar'), onSelect: () => abrirEditar(zona) }]
+    return puede('zonas.editar') ? [{ label: 'Editar', icon: 'i-lucide-pencil', onSelect: () => abrirEditar(zona) }] : []
 }
 </script>
 
@@ -202,6 +202,7 @@ function menuDe(zona: Zona): DropdownMenuItem[] {
                     </span>
                     <span class="col-start-2 row-span-3 row-start-1 flex justify-end sm:col-start-auto sm:row-span-1 sm:row-start-auto">
                         <UDropdownMenu
+                            v-if="menuDe(zona).length"
                             :items="menuDe(zona)"
                             :content="{ align: 'end' }"
                         >

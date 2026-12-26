@@ -73,19 +73,22 @@ test('de un ajuste a otro con un clic, con la lista a la izquierda o «‹ Ajust
     }
 })
 
-test('el cajero ve solo lo suyo: 2 grupos de 8, sin grupos vacíos', async ({ page }) => {
+test('el cajero ve solo lo suyo: 3 grupos de 8, sin grupos vacíos', async ({ page }) => {
     await entrar(page, 'cajero@argos.test')
     await abrirAjustes(page)
     const indice = page.locator('[data-prueba="indice-ajustes"]')
-    await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(2)
+    await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(3)
     // Con `cajas.ver` también ve Ajustes › Cajas y efectivo (B11), de solo lectura; Cuentas bancarias y Bancos
-    // de origen son una sola entrada, «Bancos» (Ajustes agrupados, PM 13 dic 2026).
-    await expect(indice.locator('[data-ajuste]')).toHaveCount(5)
+    // de origen son una sola entrada, «Bancos» (Ajustes agrupados, PM 13 dic 2026). Con el `zonas.ver` de su
+    // rol base ve Clientes y portal › Zonas (tabla del diseño «Directorio de clientes», PM 26 dic 2026), de
+    // solo lectura: sin `zonas.crear` ni `zonas.editar` no hay «Nueva zona» ni «Editar».
+    await expect(indice.locator('[data-ajuste]')).toHaveCount(6)
+    await expect(indice.locator('[data-ajuste="zonas"]')).toBeVisible()
     await expect(indice.getByRole('link', { name: 'Usuarios', exact: true })).toHaveCount(0)
     await buscador(page).fill('logo')
     await expect(page.locator('[data-prueba="ajustes-sin-resultados"]')).toContainText('Nada coincide con «logo»')
     await page.getByRole('button', { name: 'Borrar búsqueda' }).click()
-    await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(2)
+    await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(3)
 })
 
 test('las pantallas de la lista de Ajustes mantienen la lista en escritorio y «‹ Ajustes» en el teléfono', async ({ page }) => {

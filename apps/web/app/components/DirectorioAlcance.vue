@@ -413,7 +413,7 @@ const modoTexto = computed<string>({
 
             <!-- Detalle: el alcance del rol o la persona elegida. -->
             <div
-                class="flex min-w-0 flex-col lg:min-h-0"
+                class="flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto"
                 :class="detalleMovil ? '' : 'max-lg:hidden'"
                 data-prueba="detalle-alcance"
             >
@@ -520,7 +520,7 @@ const modoTexto = computed<string>({
                     </div>
                     <div
                         v-else-if="leido"
-                        class="flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+                        class="flex min-w-0 flex-col"
                         data-prueba="matriz-alcance"
                     >
                         <template
@@ -587,7 +587,7 @@ const modoTexto = computed<string>({
                             variant="naked"
                         />
                     </div>
-                    <div class="flex items-center gap-2 border-t border-(--ax-borde) px-4 py-3 text-xs text-muted lg:px-5">
+                    <div class="mt-auto flex items-center gap-2 border-t border-(--ax-borde) px-4 py-3 text-xs text-muted lg:px-5">
                         <UIcon
                             name="i-lucide-info"
                             class="size-3.5 shrink-0"
