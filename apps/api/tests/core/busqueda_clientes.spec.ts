@@ -9,6 +9,7 @@ import VencerFacturas from '#billing/actions/vencer_facturas'
 import RegistrarPago from '#billing/actions/registrar_pago'
 import { saldoCliente } from '#ledger/consultas'
 import { ROLES_BASE } from '#core/permisos'
+import { CUENTAS } from '#ledger/plan_cuentas'
 import { interpretarDocumento, textoBusqueda } from '#core/consultas/busqueda_clientes'
 
 /**
@@ -96,6 +97,12 @@ async function idsDe(
     const filas = await filasDe(client, token, qs)
     const ids = filas.map((f) => f.id)
     return ordenar ? ids.toSorted() : ids
+}
+
+/** `GET /clientes/contar` (filtra en bloque, no por fila). */
+async function contarDe(client: any, token: string, qs: Record<string, unknown>): Promise<number> {
+    const r = await estado(client.get('/api/v1/clientes/contar').qs(qs).bearerToken(token), 200)
+    return (r.body() as { total: number }).total
 }
 
 async function busquedasDe(client: any, token: string): Promise<Array<{ id: number; propia: boolean }>> {
@@ -380,6 +387,87 @@ test.group('Búsqueda de clientes · cuenta y filtros', (group) => {
         assert.deepEqual(await ids({ saldo_max: '0' }), [])
         assert.deepEqual(await ids({ deuda_dias_min: 30 }), [clienteId])
         assert.deepEqual(await ids({ deuda_dias_max: 1 }), [])
+        // el conteo filtra en bloque (un GROUP BY): mismo resultado que la lista
+        const contar = (qs: Record<string, unknown>) => contarDe(client, token, { q: m, ...qs })
+        assert.equal(await contar({ saldo_min: esperado }), 1)
+        assert.equal(await contar({ saldo_max: '0' }), 0)
+        assert.equal(await contar({ deuda_dias_min: 30 }), 1)
+        assert.equal(await contar({ deuda_dias_min: 30, deuda_dias_max: 36500 }), 1)
+        assert.equal(await contar({ deuda_dias_max: 1 }), 0)
+    })
+
+    test('filtro de saldo en bloque: a favor, en cero y sin movimientos, igual que la columna', async ({
+        client,
+        assert,
+    }) => {
+        const { token } = await usuarioConRoles(['contabilidad'])
+        const m = marca('Sal')
+        const cuenta = async (codigo: string) =>
+            Number(
+                (
+                    (await db.from('ledger.cuentas').where('codigo', codigo).select('id').firstOrFail()) as {
+                        id: number
+                    }
+                ).id,
+            )
+        const cxc = await cuenta(CUENTAS.CXC_CLIENTES)
+        const caja = await cuenta(CUENTAS.CAJA_PRINCIPAL)
+        /** Asiento de ajuste cuadrado: CxC del cliente (debe − haber) contra caja. */
+        const ajuste = (clienteId: number, debe: string, haber: string) =>
+            db.transaction(async (trx) => {
+                const [a] = (await trx
+                    .insertQuery()
+                    .table('ledger.asientos')
+                    .insert({ fecha: '2026-10-19', descripcion: unico('ajuste'), origen_tipo: 'ajuste' })
+                    .returning('id')) as Array<{ id: number }>
+                await trx
+                    .insertQuery()
+                    .table('ledger.movimientos')
+                    .multiInsert([
+                        { asiento_id: a!.id, cuenta_id: cxc, cliente_id: clienteId, debe, haber },
+                        { asiento_id: a!.id, cuenta_id: caja, debe: haber, haber: debe },
+                    ])
+            })
+        const debe = await crearClienteFila({ nombre: `Debe ${m}` })
+        const favor = await crearClienteFila({ nombre: `Favor ${m}` })
+        const sin = await crearClienteFila({ nombre: `Sin ${m}` })
+        const cero = await crearClienteFila({ nombre: `Cero ${m}` })
+        await ajuste(debe, '100.00', '0')
+        await ajuste(favor, '0', '40.00')
+        await ajuste(favor, '5.00', '0')
+        await ajuste(cero, '30.00', '0')
+        await ajuste(cero, '0', '30.00')
+
+        const filas = await filasDe(client, token, { q: m })
+        const saldos = new Map(filas.map((f) => [f.id, f.saldo]))
+        assert.deepEqual(Object.fromEntries([debe, favor, sin, cero].map((id) => [id, saldos.get(id)])), {
+            [debe]: '100.00',
+            [favor]: '-35.00',
+            [sin]: '0.00',
+            [cero]: '0.00',
+        })
+
+        const casos: Array<[Record<string, string>, number[]]> = [
+            [{ saldo_min: '0' }, [debe, sin, cero]],
+            [{ saldo_max: '0' }, [favor, sin, cero]],
+            [{ saldo_min: '0', saldo_max: '0' }, [sin, cero]],
+            [{ saldo_min: '0.01' }, [debe]],
+            [{ saldo_min: '0.01', saldo_max: '99.99' }, []],
+            [{ saldo_min: '100', saldo_max: '100' }, [debe]],
+            [{ saldo_max: '100' }, [debe, favor, sin, cero]],
+        ]
+        for (const [filtro, esperado] of casos) {
+            const obtenidos = await idsDe(client, token, { q: m, ...filtro }, true)
+            assert.deepEqual(obtenidos, esperado.toSorted(), JSON.stringify(filtro))
+            const conteo = await estado(
+                client
+                    .get('/api/v1/clientes/contar')
+                    .qs({ q: m, ...filtro })
+                    .bearerToken(token),
+                200,
+            )
+            assert.deepEqual(conteo.body(), { total: esperado.length }, JSON.stringify(filtro))
+        }
     })
 
     test('sin clientes.estado_cuenta: saldo null y los filtros de cuenta responden 403', async ({
@@ -411,6 +499,9 @@ test.group('Búsqueda de clientes · cuenta y filtros', (group) => {
         assert.deepEqual(await ids({ metodos_pago: 'caja' }), [clienteId])
         assert.deepEqual(await ids({ metodos_pago: ['deposito', 'caja'] }), [clienteId])
         assert.deepEqual(await ids({ metodos_pago: 'deposito' }), [])
+        const contar = (qs: Record<string, unknown>) => contarDe(client, token, { q: m, ...qs })
+        assert.equal(await contar({ metodos_pago: ['deposito', 'caja'] }), 1)
+        assert.equal(await contar({ metodos_pago: 'deposito' }), 0)
     })
 
     test('zonas, estados y tipos varios, alta, correo, teléfono y datos propios', async ({

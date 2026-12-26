@@ -31,7 +31,11 @@ import {
     interpretarDocumento,
     palabrasDireccion,
     sqlDeudaDias,
+    sqlClientesPorDeudaDias,
     sqlMetodoHabitual,
+    sqlClientesPorMetodoHabitual,
+    sqlClientesPorSaldo,
+    saldoCeroEnRango,
     sqlPalabras,
     sqlResumenServicios,
     sqlSaldo,
@@ -425,6 +429,7 @@ function aplicarFiltrosAvanzados(
     consulta: DatabaseQueryBuilderContract<any>,
     filtros: FiltrosClientes,
     empresas: number[] | null,
+    enBloque: boolean,
 ) {
     const delServicio =
         filtros.estado_servicio ||
@@ -493,30 +498,67 @@ function aplicarFiltrosAvanzados(
         }
     }
     // cuenta: solo lectura del auxiliar CxC y de las facturas pendientes (A3 es dueño)
+    aplicarFiltrosCuenta(consulta, filtros, empresas, enBloque)
+}
+
+/**
+ * Filtros de cuenta (solo lectura del auxiliar CxC, de las facturas y de los pagos; A3 es dueño).
+ *
+ * `enBloque` (conteo y exportación, que recorren a todos los clientes): un agregado `GROUP BY
+ * cliente_id` por filtro en lugar de una subconsulta por cliente. Medido el 26 dic sobre 10 000
+ * clientes y 480 000 movimientos CxC: `contar` con `saldo_min` pasó de ≈ 900 ms a ≈ 250 ms.
+ *
+ * Sin `enBloque` (la lista paginada): la subconsulta por fila. Con `ORDER BY c.id LIMIT n` Postgres
+ * deja de evaluar al llenar la página (≈ 14 ms con muchos deudores), mientras que el agregado
+ * siempre recorre el auxiliar entero (≈ 250 ms). Los dos dan exactamente el mismo resultado.
+ */
+function aplicarFiltrosCuenta(
+    consulta: DatabaseQueryBuilderContract<any>,
+    filtros: FiltrosClientes,
+    empresas: number[] | null,
+    enBloque: boolean,
+) {
     if (filtros.saldo_min !== undefined || filtros.saldo_max !== undefined) {
-        const saldo = sqlSaldo(empresas)
-        if (filtros.saldo_min !== undefined) {
-            consulta.whereRaw(`${saldo.sql} >= ?::numeric`, [...saldo.valores, filtros.saldo_min])
-        }
-        if (filtros.saldo_max !== undefined) {
-            consulta.whereRaw(`${saldo.sql} <= ?::numeric`, [...saldo.valores, filtros.saldo_max])
+        if (enBloque) {
+            // sin movimientos CxC el saldo es 0: si 0 cumple, salen todos menos los que no cumplen
+            const ceroCumple = saldoCeroEnRango(filtros.saldo_min, filtros.saldo_max)
+            const saldo = sqlClientesPorSaldo(empresas, filtros.saldo_min, filtros.saldo_max, ceroCumple)
+            consulta.whereRaw(`c.id ${ceroCumple ? 'NOT IN' : 'IN'} (${saldo.sql})`, saldo.valores)
+        } else {
+            const saldo = sqlSaldo(empresas)
+            if (filtros.saldo_min !== undefined) {
+                consulta.whereRaw(`${saldo.sql} >= ?::numeric`, [...saldo.valores, filtros.saldo_min])
+            }
+            if (filtros.saldo_max !== undefined) {
+                consulta.whereRaw(`${saldo.sql} <= ?::numeric`, [...saldo.valores, filtros.saldo_max])
+            }
         }
     }
     if (filtros.deuda_dias_min !== undefined || filtros.deuda_dias_max !== undefined) {
-        const deuda = sqlDeudaDias(empresas)
-        if (filtros.deuda_dias_min !== undefined) {
-            consulta.whereRaw(`${deuda.sql} >= ?`, [...deuda.valores, filtros.deuda_dias_min])
-        }
-        if (filtros.deuda_dias_max !== undefined) {
-            consulta.whereRaw(`${deuda.sql} <= ?`, [...deuda.valores, filtros.deuda_dias_max])
+        if (enBloque) {
+            const deuda = sqlClientesPorDeudaDias(empresas, filtros.deuda_dias_min, filtros.deuda_dias_max)
+            consulta.whereRaw(`c.id IN (${deuda.sql})`, deuda.valores)
+        } else {
+            const deuda = sqlDeudaDias(empresas)
+            if (filtros.deuda_dias_min !== undefined) {
+                consulta.whereRaw(`${deuda.sql} >= ?`, [...deuda.valores, filtros.deuda_dias_min])
+            }
+            if (filtros.deuda_dias_max !== undefined) {
+                consulta.whereRaw(`${deuda.sql} <= ?`, [...deuda.valores, filtros.deuda_dias_max])
+            }
         }
     }
     if (filtros.metodos_pago?.length) {
-        const metodo = sqlMetodoHabitual(empresas)
-        consulta.whereRaw(`${metodo.sql} IN (${filtros.metodos_pago.map(() => '?').join(', ')})`, [
-            ...metodo.valores,
-            ...filtros.metodos_pago,
-        ])
+        if (enBloque) {
+            const metodo = sqlClientesPorMetodoHabitual(empresas, filtros.metodos_pago)
+            consulta.whereRaw(`c.id IN (${metodo.sql})`, metodo.valores)
+        } else {
+            const metodo = sqlMetodoHabitual(empresas)
+            consulta.whereRaw(`${metodo.sql} IN (${filtros.metodos_pago.map(() => '?').join(', ')})`, [
+                ...metodo.valores,
+                ...filtros.metodos_pago,
+            ])
+        }
     }
 }
 
@@ -551,7 +593,8 @@ export function clienteEnEmpresas(q: DatabaseQueryBuilderContract<any>, ids: num
 
 /**
  * Consulta de clientes con todos los filtros, el alcance y las empresas, sin columnas: la comparten
- * la lista, el conteo y la exportación.
+ * la lista, el conteo y la exportación. `cuentaEnBloque`: los filtros de cuenta con un agregado por
+ * cliente (conteo y exportación; ver `aplicarFiltrosCuenta`).
  */
 function construirConsulta(
     filtros: FiltrosClientes,
@@ -559,11 +602,12 @@ function construirConsulta(
     empresas: number[] | null,
     opciones: OpcionesBusquedaClientes,
     conColumnas: boolean,
+    cuentaEnBloque = false,
 ): DatabaseQueryBuilderContract<any> {
     exigirPermisosDeFiltros(filtros, opciones.permisos)
     const consulta = db.from('core.clientes as c')
     if (conColumnas) consulta.select(columnasVista(db.connection()))
-    filtrarClientes(consulta, filtros, alcance, empresas, opciones, conColumnas)
+    filtrarClientes(consulta, filtros, alcance, empresas, opciones, conColumnas, cuentaEnBloque)
     return consulta
 }
 
@@ -575,6 +619,7 @@ function filtrarClientes(
     empresas: number[] | null,
     opciones: OpcionesBusquedaClientes,
     conColumnas = false,
+    cuentaEnBloque = false,
 ) {
     if (filtros.zona_id) consulta.where('c.zona_id', filtros.zona_id)
     if (filtros.responsable_pago_id) consulta.where('c.responsable_pago_id', filtros.responsable_pago_id)
@@ -590,7 +635,7 @@ function filtrarClientes(
         )
     }
     if (filtros.telefono) aplicarTelefono(consulta, filtros.telefono, empresas, conColumnas)
-    aplicarFiltrosAvanzados(consulta, filtros, empresas)
+    aplicarFiltrosAvanzados(consulta, filtros, empresas, cuentaEnBloque)
     filtrarPorAlcance(consulta, alcance, dimensionesCliente)
     filtrarPorEmpresa(consulta, empresas, clienteEnEmpresas)
 }
@@ -682,7 +727,7 @@ export async function contarClientes(
     empresas: number[] | null = null,
     opciones: OpcionesBusquedaClientes = {},
 ): Promise<{ total: number }> {
-    const consulta = construirConsulta(filtros, alcance, empresas, opciones, false)
+    const consulta = construirConsulta(filtros, alcance, empresas, opciones, false, true)
     if (filtros.posibles_duplicados) {
         if (opciones.sinDocumento) {
             throw new ValidacionFallida([
@@ -715,7 +760,7 @@ export async function clientesParaExportar(
     opciones: OpcionesBusquedaClientes & { permisos: PermisosBusqueda },
     tope: number,
 ): Promise<ClienteExportable[]> {
-    const consulta = construirConsulta(filtros, alcance, empresas, opciones, true)
+    const consulta = construirConsulta(filtros, alcance, empresas, opciones, true, true)
     seleccionarResumen(consulta, empresas, opciones.permisos)
     consulta.select(db.raw('(SELECT z.nombre FROM core.zonas z WHERE z.id = c.zona_id) AS zona_nombre'))
     if (filtros.posibles_duplicados) unirDuplicados(consulta, empresas)
