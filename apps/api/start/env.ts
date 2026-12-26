@@ -40,6 +40,13 @@ export default await Env.create(new URL('../', import.meta.url), {
     /** Prefijo de las claves de BullMQ en Redis (por defecto `argosisp`; las pruebas usan uno propio). */
     COLAS_PREFIJO: Env.schema.string.optional(),
 
+    /**
+     * Cola FEL (`fiscal:worker`): envíos simultáneos al certificador por empresa (por defecto 4) y en
+     * total por corrida (por defecto 8). Ninguno tiene una transacción abierta mientras espera.
+     */
+    FEL_ENVIOS_POR_EMPRESA: Env.schema.number.optional(),
+    FEL_ENVIOS_SIMULTANEOS: Env.schema.number.optional(),
+
     /** Prefijo de `aaa:user:<user_ppp>` (contrato con A2). Por defecto `aaa:user:`. */
     AAA_REDIS_PREFIJO: Env.schema.string.optional(),
     /** Stream de Redis del bus de eventos (contrato). Por defecto `argos:eventos`. */

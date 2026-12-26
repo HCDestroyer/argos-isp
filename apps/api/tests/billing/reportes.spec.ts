@@ -21,7 +21,7 @@ import CerrarCaja from '#ledger/actions/cerrar_caja'
 import RegistrarEgreso from '#ledger/actions/registrar_egreso'
 import { aTexto, dec } from '#ledger/dinero'
 import { hoyGuatemala } from '#ledger/fechas'
-import { ConsumidorResumenes, refrescarResumenes } from '#billing/reportes/resumenes'
+import { ConsumidorResumenes, refrescarPendientes, refrescarResumenes } from '#billing/reportes/resumenes'
 import { aCsv } from '#billing/reportes/exportar'
 import { carteraVencida, ivaDelPeriodo } from '#billing/reportes/reportes'
 
@@ -478,6 +478,37 @@ test.group('billing · reportes', (group) => {
         for (const f of facturas) await procesar('factura.emitida', 'factura_id', f.id)
         await procesar('servicio.estado_cambiado', 'servicio_id', datos.servicioId)
         await procesar('pago.registrado', 'pago_id', pago.id)
+        // el consumidor solo marca: el refresco va una vez por lote, después de los eventos
+        const marcado = await leer()
+        assert.equal(marcado.hoy.cobrado, inicial.hoy.cobrado)
+        const antesDelLote = (await db
+            .from('billing.resumenes_refrescos')
+            .select('vista', 'refrescos', 'pendiente')) as Array<{
+            vista: string
+            refrescos: number
+            pendiente: boolean
+        }>
+        assert.isTrue(antesDelLote.find((r) => r.vista === 'resumen_cartera')!.pendiente)
+        assert.deepEqual(await refrescarPendientes(), [])
+        const trasElLote = (await db
+            .from('billing.resumenes_refrescos')
+            .select('vista', 'refrescos')) as Array<{
+            vista: string
+            refrescos: number
+        }>
+        // varias facturas, el corte y el pago: cada vista se rehízo una sola vez
+        for (const vista of [
+            'resumen_mensual',
+            'resumen_cartera',
+            'resumen_cobros_diarios',
+            'resumen_servicios',
+        ]) {
+            assert.equal(
+                trasElLote.find((r) => r.vista === vista)!.refrescos,
+                antesDelLote.find((r) => r.vista === vista)!.refrescos + 1,
+                vista,
+            )
+        }
         const conEvento = await leer()
         assert.equal(conEvento.hoy.cobrado, aTexto(dec(inicial.hoy.cobrado).plus('150.00')))
         assert.equal(conEvento.hoy.pagos, inicial.hoy.pagos + 1)
@@ -494,6 +525,7 @@ test.group('billing · reportes', (group) => {
 
         // el mismo evento otra vez: mismo resultado
         await procesar('pago.registrado', 'pago_id', pago.id)
+        await refrescarPendientes()
         const repetido = await leer()
         assert.equal(repetido.hoy.cobrado, conEvento.hoy.cobrado)
         assert.equal(repetido.mes.cobrado, conEvento.mes.cobrado)
@@ -508,5 +540,29 @@ test.group('billing · reportes', (group) => {
 
         // un evento ajeno no se acepta
         assert.isFalse(consumidor.acepta('notificacion.enviada'))
+    })
+
+    test('dashboard: con otra copia refrescando la vista no se encola otro REFRESH ni se pierde la marca', async ({
+        assert,
+    }) => {
+        const consumidor = new ConsumidorResumenes()
+        await consumidor.procesar({ id: 1, evento: 'promesa.creada', payload: {} })
+        const leerFila = () =>
+            db.from('billing.resumenes_refrescos').where('vista', 'resumen_promesas').firstOrFail()
+        const antes = await leerFila()
+        await db.transaction(async (trx) => {
+            // otra copia del worker tiene el candado de la vista
+            await trx.rawQuery(
+                `SELECT pg_advisory_xact_lock(hashtext('billing.resumenes'), hashtext('resumen_promesas'))`,
+            )
+            assert.include(await refrescarPendientes(), 'resumen_promesas')
+            const durante = await leerFila()
+            assert.isTrue(durante.pendiente)
+            assert.equal(durante.refrescos, antes.refrescos)
+        })
+        assert.deepEqual(await refrescarPendientes(), [])
+        const despues = await leerFila()
+        assert.isFalse(despues.pendiente)
+        assert.equal(despues.refrescos, antes.refrescos + 1)
     })
 })

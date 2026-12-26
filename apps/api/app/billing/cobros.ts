@@ -151,7 +151,7 @@ async function acreditadaSinCobro(trx: TransactionClientContract, facturaId: num
                 AND NOT EXISTS (SELECT 1 FROM fiscal.dte d
                                  WHERE d.documento_id = f.id
                                    AND d.documento_tipo = CASE WHEN f.tipo = 'mora' THEN 'nota_debito' ELSE 'factura' END
-                                   AND d.estado IN ('pendiente', 'error_temporal', 'contingencia', 'certificado', 'anulacion_pendiente'))
+                                   AND d.estado IN ('pendiente', 'enviando', 'error_temporal', 'contingencia', 'certificado', 'anulacion_pendiente'))
                 AS aviso_sin_dte,
                 coalesce((SELECT sum(a.monto) FROM billing.pagos_aplicaciones a JOIN billing.pagos p ON p.id = a.pago_id
                            WHERE a.factura_id = f.id AND p.estado = 'registrado'), 0)
