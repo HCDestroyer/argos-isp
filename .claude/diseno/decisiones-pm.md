@@ -1734,7 +1734,9 @@ Pantallas de lo que A1 (NUC-3), A6 (INF-7) y A2 (RADIUS-9) dejaron en la API (`d
 - **Eventos de red de tipo `radius`:** etiqueta «RADIUS» (`shield-x`) y el resultado escrito: «Rechazado: el cliente no es de este router» (rojo), «Registrado: el cliente entró por otro router» (ámbar, modo `registrar`) o «Ignorado: el paquete decía ser de otro router» (rojo). En la ficha del router no cuentan como «Un comando reciente falló».
 - **Pendiente de diseño: tarjeta «Clientes que entran por otro router»** (`NasDistintosTarjeta`, `GET /red/nas-distintos?dias=7`). Sin tablero: se siguió el patrón de `RoutersDuplicadosAviso`. Va en Red › Routers, debajo de los contadores y antes de la lista, siempre (el modo es de toda la instalación): el modo vigente como etiqueta («Solo se registra» ámbar o «Solo desde su router» verde), «N clientes entran por otro router · últimos 7 días» y una fila por router con los NAS por los que entraron, cuándo fue el último y «Ver servicios» (`/servicios?router=`). Con `registrar` y la lista vacía, aviso verde «Ya se puede activar el bloqueo: cambia `RADIUS_NAS_MODO=rechazar` y corre `argosisp levantar`». En la ficha del router aparece solo si ese router tiene clientes que entraron por otro. Si la lectura falla, el error con «Reintentar». Falta que el PM apruebe el lugar y los textos.
 
-## Directorio de clientes (propuesta 26 dic, pendiente de aprobar)
+## Directorio de clientes (aprobado 26 dic)
+
+**Aprobado por el PM el 26 dic 2026** («Apruebo el diseño»), con las recomendaciones de abajo: 1) buscador en Día a día y en Ctrl K; 2) Ajustes con una sola entrada y tres pestañas; 3) se crea la pantalla de Zonas; 4) municipio en texto libre; 5) aviso en la campana (◆ 1, se construye); 6) `/conectar` dice «en Horus o en otro Argos»; 7) un solo «Buscando…» para toda la búsqueda (sin goteo por ahora, ◆ 3 queda para después). ◆ 2, ◆ 4 y ◆ 5 quedan opcionales con el sustituto dibujado.
 
 Pantallas para buscar a un cliente en todos los servidores Argos a la vez (contrato Iris §16, API ya en `main`). Generador `generadores/directorio_1226.py`, tableros `Dir*` (escritorio y `*Movil`), imágenes en `capturas/directorio-1226/`.
 

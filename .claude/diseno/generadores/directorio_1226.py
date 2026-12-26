@@ -880,7 +880,7 @@ tab_d('DirZonasMovil.dc.html', 'Zonas en el teléfono: lista con municipio y edi
 
 
 # =====================================================================================
-# canvas.json: página «Directorio de clientes (propuesta 26 dic, pendiente de aprobar)»
+# canvas.json: página «Directorio de clientes (aprobado 26 dic)»
 # =====================================================================================
 def registrar_canvas():
     ruta = os.path.join(SALIDA, 'canvas.json')
@@ -890,7 +890,7 @@ def registrar_canvas():
         d = json.load(f)
     pid = 'directorio_1226'
     if not any(p_.get('id') == pid for p_ in d['pages']):
-        d['pages'].append({'id': pid, 'name': 'Directorio de clientes (propuesta 26 dic, pendiente de aprobar)'})
+        d['pages'].append({'id': pid, 'name': 'Directorio de clientes (aprobado 26 dic)'})
     d['notes']['tituloDirectorio1226'] = {'kind': 'title1', 'maxW': 1800, 'page': pid, 'text': 'Directorio de clientes entre varios Argos · propuesta (26 dic): buscador, servidores, quién puede buscar, compartir y zonas con municipio', 'w': 240, 'x': 0, 'y': -300}
     if 'tituloDirectorio1226' not in d['noteOrder']:
         d['noteOrder'].append('tituloDirectorio1226')
