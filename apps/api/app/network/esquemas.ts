@@ -15,6 +15,7 @@ import {
     type EsquemaJson,
 } from '#shared/openapi/esquemas'
 import { TIPOS_PLAN } from '#network/tipos_plan'
+import { ESTADOS_SERVICIO } from '#shared/eventos'
 import { COMPONENTES_SERVICIO, TIPOS_SERVICIO } from '#core/tipos_servicio'
 import { APLICACIONES, PADRES, TIPOS_CONEXION, TIPOS_COLA } from '#network/estrategia_velocidad'
 import { MOTIVOS_API } from '#network/diagnostico_routeros'
@@ -973,30 +974,47 @@ export const PlanEfectivo = definirEsquema(
 
 export const Sesion = definirEsquema(
     'Sesion',
-    objeto({
-        id,
-        servicio_id: nulable(id),
-        router_id: nulable(id),
-        nas_ip: {
-            ...nulable(texto),
-            description: 'IP del NAS; null solo en una sesión de sondeo de un router sin RADIUS y sin nas_ip',
+    objeto(
+        {
+            id,
+            servicio_id: nulable(id),
+            router_id: nulable(id),
+            nas_ip: {
+                ...nulable(texto),
+                description:
+                    'IP del NAS; null solo en una sesión de sondeo de un router sin RADIUS y sin nas_ip',
+            },
+            acct_session_id: texto,
+            user_ppp: texto,
+            ipv4: nulable(texto),
+            prefijo_enlace_v6: nulable(texto),
+            prefijo_delegado_v6: nulable(texto),
+            inicio: instante,
+            fin: nulable(instante),
+            bytes_in: entero,
+            bytes_out: entero,
+            causa_fin: nulable(texto),
+            origen: {
+                ...enumerado(['accounting', 'sondeo']),
+                description:
+                    '`accounting`: RADIUS (con contadores). `sondeo`: router sin RADIUS, abierta y cerrada por el sondeo de /ppp/active, sin consumo (bytes en 0)',
+            },
+            cliente_nombre: {
+                ...nulable(texto),
+                description: 'Cliente del servicio de la sesión; null si la sesión no tiene servicio',
+            },
+            plan_nombre: {
+                ...nulable(texto),
+                description: 'Plan del servicio; null si la sesión no tiene servicio',
+            },
+            estado_servicio: {
+                ...nulable(enumerado([...ESTADOS_SERVICIO])),
+                description: 'Estado actual del servicio; null si la sesión no tiene servicio',
+            },
         },
-        acct_session_id: texto,
-        user_ppp: texto,
-        ipv4: nulable(texto),
-        prefijo_enlace_v6: nulable(texto),
-        prefijo_delegado_v6: nulable(texto),
-        inicio: instante,
-        fin: nulable(instante),
-        bytes_in: entero,
-        bytes_out: entero,
-        causa_fin: nulable(texto),
-        origen: {
-            ...enumerado(['accounting', 'sondeo']),
-            description:
-                '`accounting`: RADIUS (con contadores). `sondeo`: router sin RADIUS, abierta y cerrada por el sondeo de /ppp/active, sin consumo (bytes en 0)',
-        },
-    }),
+        // Opcionales en el OpenAPI hasta que las fixtures del panel los traigan (A4); la API siempre los manda.
+        ['cliente_nombre', 'plan_nombre', 'estado_servicio'],
+    ),
 )
 
 /** Fecha de migración del router al nuevo `aaa` (`GET /routers/:id/migracion-aaa`). */

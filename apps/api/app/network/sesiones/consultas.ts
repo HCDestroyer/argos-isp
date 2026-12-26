@@ -36,6 +36,10 @@ export interface SesionVista {
     causa_fin: string | null
     /** `accounting` (RADIUS) o `sondeo` (router sin RADIUS: sin contadores, `contratos/pppoe-local.md`) */
     origen: 'accounting' | 'sondeo'
+    /** Del servicio de la sesión (null si la sesión no tiene servicio): evitan un `GET /servicios/:id` por fila */
+    cliente_nombre: string | null
+    plan_nombre: string | null
+    estado_servicio: string | null
 }
 
 export interface FiltrosSesiones extends OpcionesPaginacion {
@@ -65,7 +69,18 @@ function columnas(cliente: QueryClientContract) {
         cliente.raw('ses.bytes_out::float8 AS bytes_out'),
         'ses.causa_fin',
         'ses.origen',
+        'c_v.nombre as cliente_nombre',
+        'p_v.nombre as plan_nombre',
+        's_v.estado as estado_servicio',
     ]
+}
+
+/** Servicio, cliente y plan de la sesión para `columnas` (LEFT JOIN por llave primaria). */
+function conServicio<Q extends { leftJoin: (...args: any[]) => Q }>(consulta: Q): Q {
+    return consulta
+        .leftJoin('core.servicios as s_v', 's_v.id', 'ses.servicio_id')
+        .leftJoin('core.clientes as c_v', 'c_v.id', 's_v.cliente_id')
+        .leftJoin('network.planes as p_v', 'p_v.id', 's_v.plan_id')
 }
 
 export const dimensionesSesion: FiltrosDimension = {
@@ -87,7 +102,7 @@ export async function listarSesiones(
     empresas: number[] | null = null,
 ): Promise<Pagina<SesionVista>> {
     const cliente = db.connection()
-    const consulta = cliente.from('network.sesiones as ses').select(columnas(cliente))
+    const consulta = conServicio(cliente.from('network.sesiones as ses')).select(columnas(cliente))
     if (filtros.servicio_id !== undefined) consulta.where('ses.servicio_id', filtros.servicio_id)
     if (filtros.router_id !== undefined) consulta.where('ses.router_id', filtros.router_id)
     if (filtros.activa === true) consulta.whereNull('ses.fin')
@@ -107,8 +122,7 @@ export async function verSesion(
     id: number,
     cliente: QueryClientContract = db.connection(),
 ): Promise<SesionVista> {
-    const fila = (await cliente
-        .from('network.sesiones as ses')
+    const fila = (await conServicio(cliente.from('network.sesiones as ses'))
         .where('ses.id', id)
         .select(columnas(cliente))
         .first()) as SesionVista | null

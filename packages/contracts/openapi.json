@@ -201548,6 +201548,34 @@
               "sondeo"
             ],
             "description": "`accounting`: RADIUS (con contadores). `sondeo`: router sin RADIUS, abierta y cerrada por el sondeo de /ppp/active, sin consumo (bytes en 0)"
+          },
+          "cliente_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cliente del servicio de la sesión; null si la sesión no tiene servicio"
+          },
+          "plan_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plan del servicio; null si la sesión no tiene servicio"
+          },
+          "estado_servicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pendiente_instalacion",
+              "activo",
+              "limitado",
+              "suspendido",
+              "retirado"
+            ],
+            "description": "Estado actual del servicio; null si la sesión no tiene servicio"
           }
         }
       },

@@ -34859,6 +34859,15 @@ export interface components {
              * @enum {string}
              */
             origen: "accounting" | "sondeo";
+            /** @description Cliente del servicio de la sesión; null si la sesión no tiene servicio */
+            cliente_nombre?: string | null;
+            /** @description Plan del servicio; null si la sesión no tiene servicio */
+            plan_nombre?: string | null;
+            /**
+             * @description Estado actual del servicio; null si la sesión no tiene servicio
+             * @enum {string|null}
+             */
+            estado_servicio?: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado" | null;
         };
         SesionIniciada: {
             /** @description Token Bearer opaco */
