@@ -28,6 +28,8 @@ import {
     FORMATO_TOKEN_IRIS,
     RUTA_RECEPTOR_IRIS,
     bloquearConectorIris,
+    compararSemver,
+    contratoArgos,
     conectorIrisEnUso,
     errorUrlIris,
     guardarConectorIris,
@@ -153,6 +155,9 @@ export async function empresasDelAlcance(
  *   (o null si no lo manda: un Iris anterior, que no recibe los webhooks nuevos) y responde
  *   `version_argos` y `contrato` (la versión de Argos y la del contrato que habla). En una
  *   repetición salen con el valor actual, no el guardado.
+ * - Contrato 0.20.1: negociación hacia abajo (`contratoNegociado`). Si Iris informa una versión mayor que
+ *   la de Argos, el conector guarda la de Argos (que es también la que responde `contrato`) y las
+ *   capacidades se calculan con ella.
  * - Contrato 0.6.2: guarda `receptor_argos` (si Iris guardó el receptor de Argos; ausente → null).
  * - Contrato 0.6.3: el canje queda **pendiente de confirmar** (`canje_confirmado_en = null`) hasta
  *   el primer uso autenticado del `atk_`; sin uso en 24 h, el cron `iris_canjes_sin_uso` lo revoca.
@@ -246,7 +251,7 @@ export default class CanjearEnlaceIris extends DomainAction<
                 ...(await versionesIris()),
                 capacidades: await capacidadesIris(t.trx, {
                     ...(guardada.empresas ? { empresas: guardada.empresas.map((e) => e.id) } : {}),
-                    contratoIris: input.contrato ?? null,
+                    contratoIris: contratoNegociado(input.contrato),
                 }),
             }
             if (completa.empresas) return completa
@@ -291,7 +296,7 @@ export default class CanjearEnlaceIris extends DomainAction<
                 webhook_salida_url: input.webhook.url,
                 webhook_salida_secreto: input.webhook.secreto,
                 webhook_entrada_secreto: secretoEntrada,
-                contrato: input.contrato ?? null,
+                contrato: contratoNegociado(input.contrato),
                 receptor_argos: input.receptor_argos ?? null,
                 token_portal: input.token_portal ?? null,
             }
@@ -313,7 +318,7 @@ export default class CanjearEnlaceIris extends DomainAction<
                 webhook_entrada_secreto_cifrado: cifrar(secretoEntrada),
                 token_argos_id: Number(emitido.datos.id),
                 conectado_por_enlace_en: t.trx.knexRawQuery('now()'),
-                contrato: input.contrato ?? null,
+                contrato: contratoNegociado(input.contrato),
                 receptor_argos: input.receptor_argos ?? null,
                 // 0.6.3: pendiente de confirmar hasta el primer uso del atk_
                 canje_confirmado_en: null,
@@ -334,7 +339,7 @@ export default class CanjearEnlaceIris extends DomainAction<
             // 0.14.3 §4.3: `equipos` por empresa del token nuevo, con el contrato que informa este canje
             capacidades: await capacidadesIris(t.trx, {
                 empresas: alcance.empresas.map((e) => e.id),
-                contratoIris: input.contrato ?? null,
+                contratoIris: contratoNegociado(input.contrato),
             }),
         }
         await t.trx
@@ -347,6 +352,19 @@ export default class CanjearEnlaceIris extends DomainAction<
             })
         return salida
     }
+}
+
+/**
+ * Negociación hacia abajo (contrato Iris 0.20.1): el conector guarda la **menor** entre la versión que
+ * informa Iris y la que habla Argos (`contratoArgos()`, `CONTRATO_IRIS`). Un Iris más nuevo que se conecta
+ * queda en la versión de Argos, en lugar de guardar una que Argos no habla y rechazar después todo con
+ * 422 o 409. Sin versión (o una que no es semver, que la validación ya rechaza) queda tal cual.
+ */
+export function contratoNegociado(contratoIris: string | null | undefined): string | null {
+    if (!contratoIris) return null
+    const argos = contratoArgos()
+    const comparacion = compararSemver(contratoIris, argos)
+    return comparacion !== null && comparacion > 0 ? argos : contratoIris
 }
 
 interface FilaEnlaceIris {

@@ -12,6 +12,7 @@ import {
     type FilaDueno,
 } from '#core/directorio/dueno'
 import {
+    ClienteFueraDeEmpresaDirectorio,
     ClienteNoEncontradoDirectorio,
     NIVEL_TOPE_API,
     RechazoDirectorio,
@@ -25,6 +26,8 @@ import {
 } from '#core/directorio/errores'
 import type { PersonaDirectorio } from '#core/directorio/persona'
 import { contratoCompatible, servidoresVivos, type FilaServidor } from '#core/directorio/servidores'
+import { CONTRATO_DIRECTORIO_FUERA_DE_EMPRESA } from '#core/directorio/ajustes'
+import { contratoAdmite } from '#integraciones/iris/configuracion'
 
 /**
  * Búsqueda y lectura repartidas del Argos directorio (contrato Iris 0.20.0 §16.4, §16.5 y §16.9). No
@@ -183,6 +186,12 @@ function tipoProblema(cuerpo: unknown): string | null {
 
 interface Clasificada extends EstadoConsulta {
     marca?: MarcaServidor
+    /**
+     * Un `4xx` de negocio del dueño (`404 cliente_no_encontrado`, `403 empresa_no_permitida`, `422
+     * validacion`…): el dueño respondió, así que para el circuito es una respuesta sana (§16.9). Quien llama
+     * decide qué hacer con el cuerpo.
+     */
+    negocio?: true
 }
 
 /** Estado de un servidor según la respuesta (§16.9); `ok` solo con `200` y el uid guardado. */
@@ -216,10 +225,11 @@ export function clasificarRespuesta(servidor: FilaServidor, r: RespuestaDueno): 
         }
     }
     if (r.status === 429) return { estado: 'sin_respuesta', motivo: 'limite' }
-    if (r.status !== 200) {
-        // un 4xx de negocio (403 empresa_no_permitida, 404…) lo resuelve quien llama; aquí es un error
-        return { estado: 'sin_respuesta', motivo: 'error' }
+    if (r.status >= 400 && r.status < 500) {
+        // 4xx de negocio (403 empresa_no_permitida, 404…): lo resuelve quien llama; el dueño sí respondió
+        return { estado: 'sin_respuesta', motivo: 'error', negocio: true }
     }
+    if (r.status !== 200) return { estado: 'sin_respuesta', motivo: 'error' }
     const cuerpoUid = (r.cuerpo as { servidor_uid?: unknown } | null)?.servidor_uid
     const cabeceraUid = r.cabeceras['x-directorio-servidor-uid']
     const esperado = servidor.servidor_uid
@@ -274,7 +284,8 @@ async function llamarYClasificar(
             motivo: error instanceof FalloConexion && error.tipo === 'timeout' ? 'timeout' : 'error',
         }
     }
-    await registrarResultado(servidor.id, clasificada.estado).catch(() => {})
+    // §16.9: solo cuentan como fallo sin conexión, timeout, 5xx y 429; un 4xx de negocio cierra el circuito
+    await registrarResultado(servidor.id, clasificada.negocio ? 'ok' : clasificada.estado).catch(() => {})
     return { clasificada, respuesta }
 }
 
@@ -701,7 +712,8 @@ export async function leerEnDirectorio(
             nivel: peticion.nivel,
             empresasCliente: empresas,
         })
-        if (!ficha) return { ...vacio, error: new ClienteNoEncontradoDirectorio() }
+        if (ficha === 'no_encontrado') return { ...vacio, error: new ClienteNoEncontradoDirectorio() }
+        if (ficha === 'fuera_de_empresa') return { ...vacio, error: new ClienteFueraDeEmpresaDirectorio() }
         return {
             ...vacio,
             error: null,
@@ -746,10 +758,23 @@ export async function leerEnDirectorio(
             }
         }
         if (respuesta.status === 404 && tipo === 'cliente_no_encontrado') {
+            // un dueño < 1.1.0 no distingue los dos códigos: decir `fuera_de_empresa` hace que Iris conserve
+            // su copia (más vale no borrar que borrar de más; contrato 0.20.1 §16.5 y §16.9)
+            const contrato = respuesta.cabeceras['x-directorio-contrato'] ?? servidor.contrato_directorio
+            const distingue = contratoAdmite(contrato, CONTRATO_DIRECTORIO_FUERA_DE_EMPRESA)
             return {
                 ...vacio,
                 estado: { estado: 'ok', motivo: null },
-                error: new ClienteNoEncontradoDirectorio(),
+                error: distingue
+                    ? new ClienteNoEncontradoDirectorio()
+                    : new ClienteFueraDeEmpresaDirectorio(),
+            }
+        }
+        if (respuesta.status === 404 && tipo === 'cliente_fuera_de_empresa') {
+            return {
+                ...vacio,
+                estado: { estado: 'ok', motivo: null },
+                error: new ClienteFueraDeEmpresaDirectorio(),
             }
         }
     }

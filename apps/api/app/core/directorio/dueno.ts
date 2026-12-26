@@ -241,9 +241,7 @@ export async function leerComoDueno(
         empresasCliente: number[]
     },
     cliente: QueryClientContract = db.connection(),
-): Promise<FichaDueno | null> {
-    const [empresa] = await empresasActivas([entrada.empresa_id], cliente)
-    if (!empresa) return null
+): Promise<FichaDueno | 'no_encontrado' | 'fuera_de_empresa'> {
     const fila = (await cliente
         .from('core.clientes as c')
         .leftJoin('core.zonas as z', 'z.id', 'c.zona_id')
@@ -276,7 +274,10 @@ export async function leerComoDueno(
         zona_nombre: string | null
         municipio: string | null
     } | null
-    if (!fila) return null
+    if (!fila) return 'no_encontrado'
+    // el cliente existe: sin presencia en esa empresa es `fuera_de_empresa` (0.20.1), nunca a cuál pasó
+    const [empresa] = await empresasActivas([entrada.empresa_id], cliente)
+    if (!empresa) return 'fuera_de_empresa'
     const servicios = (await cliente
         .from('core.servicios as s')
         .join('network.planes as p', 'p.id', 's.plan_id')
@@ -306,7 +307,7 @@ export async function leerComoDueno(
         desde: string
     }>
     const enEmpresa = servicios.filter((s) => Number(s.empresa_id) === empresa.id)
-    if (servicios.length > 0 && enEmpresa.length === 0) return null
+    if (servicios.length > 0 && enEmpresa.length === 0) return 'fuera_de_empresa'
     const ficha: FichaDueno = {
         empresa,
         nivel: entrada.nivel,

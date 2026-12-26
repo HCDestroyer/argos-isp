@@ -60,6 +60,10 @@ export class DuenoSimulado {
     ]
     nivel: 'resultado' | 'basica' | 'servicios' = 'servicios'
     peticiones: Array<{ ruta: string; cuerpo: any; firmaValida: boolean }> = []
+    /** `contrato_directorio` que informa (1.1.0 distingue `cliente_fuera_de_empresa`) */
+    contrato = '1.1.0'
+    /** `empresa:cliente` que existen en el dueño pero ya no están en esa empresa (0.20.1) */
+    fueraDeEmpresa = new Set<string>()
     private servidor: http.Server | null = null
     puerto = 0
 
@@ -99,7 +103,7 @@ export class DuenoSimulado {
         res.writeHead(status, {
             'content-type': status >= 400 ? 'application/problem+json' : 'application/json',
             'x-directorio-servidor-uid': uid,
-            'x-directorio-contrato': this.modo === 'otra_version' ? '2.0.0' : '1.0.0',
+            'x-directorio-contrato': this.modo === 'otra_version' ? '2.0.0' : this.contrato,
         })
         res.end(cuerpo === undefined ? '' : JSON.stringify(cuerpo))
     }
@@ -125,7 +129,7 @@ export class DuenoSimulado {
                     servidor_uid: this.uid,
                     nombre: this.nombre,
                     version_argos: '1.50.0',
-                    contrato_directorio: '1.0.0',
+                    contrato_directorio: this.contrato,
                 },
                 empresas: this.empresas,
                 nivel_maximo: this.nivel,
@@ -168,7 +172,7 @@ export class DuenoSimulado {
                 200,
                 {
                     servidor_uid: uid,
-                    contrato_directorio: '1.0.0',
+                    contrato_directorio: this.contrato,
                     version_argos: '1.50.0',
                     expone: true,
                     huella_versiones: [],
@@ -203,7 +207,9 @@ export class DuenoSimulado {
             if (!this.empresas.some((e) => e.id === cuerpo?.empresa_id)) {
                 return this.problema(res, 403, 'empresa_no_permitida')
             }
-            const ficha = this.fichas.get(`${cuerpo?.empresa_id}:${cuerpo?.cliente_id}`)
+            const clave = `${cuerpo?.empresa_id}:${cuerpo?.cliente_id}`
+            if (this.fueraDeEmpresa.has(clave)) return this.problema(res, 404, 'cliente_fuera_de_empresa')
+            const ficha = this.fichas.get(clave)
             if (!ficha) return this.problema(res, 404, 'cliente_no_encontrado')
             return this.responder(
                 res,

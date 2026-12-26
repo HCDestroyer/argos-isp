@@ -4016,7 +4016,7 @@ export interface paths {
         put?: never;
         /**
          * Leer la ficha de un cliente de un servidor del directorio (§16.5)
-         * @description Lleva uno de `servidor_uid` (el que se guarda) o `servidor_id` (el de la sesión); sin ninguno o con los dos, `422 validacion` (`uno_de_dos`). `nivel`: basica | servicios. Con el token de Iris: `X-Iris-Actor: usuario:<id en Iris>` obligatorio (`X-Iris-Conversacion` opcional) y decide el usuario de Argos vinculado; errores en el orden de §16.3: `400 cabecera_iris_requerida`, `403 actor_ia_no_permitido`, `403 actor_no_permitido`, `409 iris_apagado`, `403 actor_sin_vinculo`, `403 actor_inactivo`, `403 actor_sin_permiso`, `403 sin_alcance_directorio`, `422 capacidad_no_disponible`. Además `403 fuera_de_alcance`, `403 nivel_no_permitido`, `404 cliente_no_encontrado`, `429 limite_busquedas` y `503 servidor_no_disponible` (`extensions.servidor`).
+         * @description Lleva uno de `servidor_uid` (el que se guarda) o `servidor_id` (el de la sesión); sin ninguno o con los dos, `422 validacion` (`uno_de_dos`). `nivel`: basica | servicios. Con el token de Iris: `X-Iris-Actor: usuario:<id en Iris>` obligatorio (`X-Iris-Conversacion` opcional) y decide el usuario de Argos vinculado; errores en el orden de §16.3: `400 cabecera_iris_requerida`, `403 actor_ia_no_permitido`, `403 actor_no_permitido`, `409 iris_apagado`, `403 actor_sin_vinculo`, `403 actor_inactivo`, `403 actor_sin_permiso`, `403 sin_alcance_directorio`, `422 capacidad_no_disponible`. Además `403 fuera_de_alcance`, `403 nivel_no_permitido`, `404 cliente_no_encontrado` (no existe en ese servidor), `404 cliente_fuera_de_empresa` (existe pero ya no está en esa empresa; 0.20.1), `429 limite_busquedas` y `503 servidor_no_disponible` (`extensions.servidor`).
          */
         post: operations["directorioLeerCliente"];
         delete?: never;
@@ -4216,7 +4216,7 @@ export interface paths {
         put?: never;
         /**
          * Ficha que pide otro Argos, recortada al nivel máximo de la credencial
-         * @description `403 empresa_no_permitida`, `403 nivel_no_permitido`, `404 cliente_no_encontrado` y los de la firma.
+         * @description `403 empresa_no_permitida`, `403 nivel_no_permitido`, `404 cliente_no_encontrado`, `404 cliente_fuera_de_empresa` (0.20.1) y los de la firma.
          */
         post: operations["directorioServidorLeer"];
         delete?: never;

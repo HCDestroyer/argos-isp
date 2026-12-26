@@ -3,6 +3,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { MASCARA } from '#shared/enmascarar'
 import { CONTRATO_DIRECTORIO, estadoUidInstalacion, leerAjustesDirectorio } from '#core/directorio/ajustes'
 import { servidoresVivos, vistaServidor } from '#core/directorio/servidores'
+import { UNION_ALCANCE_SERVIDOR_VIVO } from '#core/directorio/alcance'
 import { versionInstalada } from '#monitoreo/version'
 
 /** Lecturas de administración del directorio (panel de A4): sin secretos ni datos de clientes. */
@@ -25,24 +26,35 @@ export async function verAlcanceSujeto(
         .where({ sujeto_tipo: sujetoTipo, sujeto_id: sujetoId })
         .select('excluir_propio', 'version')
         .first()) as { excluir_propio: boolean | null; version: number } | null
-    const pares = (await cliente
-        .from('core.directorio_alcances')
-        .where({ sujeto_tipo: sujetoTipo, sujeto_id: sujetoId })
-        .orderBy(['servidor_id', 'empresa_id'])
-        .select('servidor_id', 'empresa_id', 'nivel')) as Array<{
+    // 0.20.1: el par se muestra con la conexión viva del mismo `servidor_uid` (reconectar lo devuelve);
+    // sin conexión viva con ese uid, con la conexión con la que se dio
+    const filas = (await cliente
+        .from('core.directorio_alcances as a')
+        .joinRaw(`LEFT ${UNION_ALCANCE_SERVIDOR_VIVO}`)
+        .where({ 'a.sujeto_tipo': sujetoTipo, 'a.sujeto_id': sujetoId })
+        .orderByRaw('(a.servidor_id = s.id) ASC NULLS FIRST, a.id ASC')
+        .select(
+            cliente.raw('coalesce(s.id, a.servidor_id) AS servidor_id'),
+            'a.empresa_id',
+            'a.nivel',
+        )) as Array<{
         servidor_id: number
         empresa_id: number
         nivel: string
     }>
+    const porPar = new Map<string, { servidor_id: number; empresa_id: number; nivel: string }>()
+    for (const f of filas) {
+        const par = { servidor_id: Number(f.servidor_id), empresa_id: Number(f.empresa_id), nivel: f.nivel }
+        porPar.set(`${par.servidor_id}:${par.empresa_id}`, par)
+    }
+    const pares = [...porPar.values()].sort(
+        (a, b) => a.servidor_id - b.servidor_id || a.empresa_id - b.empresa_id,
+    )
     return {
         sujeto_tipo: sujetoTipo,
         sujeto_id: sujetoId,
         excluir_propio: opciones?.excluir_propio ?? null,
-        pares: pares.map((p) => ({
-            servidor_id: Number(p.servidor_id),
-            empresa_id: Number(p.empresa_id),
-            nivel: p.nivel,
-        })),
+        pares,
         version: opciones?.version ?? 0,
     }
 }

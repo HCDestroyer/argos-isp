@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
 import { contextoPrueba, estado, soloEmpresaPrincipal, unico } from '#tests/ayudas'
-import { crearEmpresaFila, crearZonaFila } from '#tests/core/fabricas'
+import { crearClienteFila, crearEmpresaFila, crearZonaFila } from '#tests/core/fabricas'
 import {
     BASE_API,
     adminDirectorio,
@@ -160,7 +160,7 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         assert.equal(ok.cabeceras['x-directorio-servidor-uid'], await uidInstalacion())
         assert.include(ok.cuerpo as object, {
             servidor_uid: await uidInstalacion(),
-            contrato_directorio: '1.0.0',
+            contrato_directorio: '1.1.0',
             expone: true,
         })
 
@@ -338,6 +338,47 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
             .where('resultado', 'error')
             .count('* as n')
         assert.isAbove(Number(errores[0]!.n), 0)
+    })
+
+    test('0.20.1 · leer: cliente_no_encontrado solo si no existe; cliente_fuera_de_empresa si ya no está en esa empresa', async ({
+        client,
+        assert,
+    }) => {
+        const otra = await crearEmpresaFila()
+        const cred = await credencialReal(client, { empresas: [1], nivel_maximo: 'servicios' })
+        const nombre = unico('Movido')
+        const movido = await clienteConServicio({ nombre, direccion: 'Calle 9' }, otra)
+        const fuera = await llamar('/servidor/clientes/leer', cred, {
+            empresa_id: 1,
+            cliente_id: movido,
+            nivel: 'servicios',
+            actor,
+        })
+        assert.equal(fuera.status, 404)
+        assert.equal(tipo(fuera), 'cliente_fuera_de_empresa')
+        // nunca a qué empresa pasó ni datos del cliente
+        for (const campo of ['cliente', 'empresa', 'servicios', 'extensions']) {
+            assert.notProperty(fuera.cuerpo as object, campo)
+        }
+        assert.notInclude(JSON.stringify(fuera.cuerpo), nombre)
+        assert.notInclude(JSON.stringify(fuera.cuerpo), 'Calle 9')
+        const noExiste = await llamar('/servidor/clientes/leer', cred, {
+            empresa_id: 1,
+            cliente_id: 987654321,
+            nivel: 'basica',
+            actor,
+        })
+        assert.equal(noExiste.status, 404)
+        assert.equal(tipo(noExiste), 'cliente_no_encontrado')
+        // un cliente sin servicios sigue presente en la empresa
+        const sinServicios = await crearClienteFila({ nombre: unico('Sin servicios') })
+        const presente = await llamar('/servidor/clientes/leer', cred, {
+            empresa_id: 1,
+            cliente_id: sinServicios,
+            nivel: 'basica',
+            actor,
+        })
+        assert.equal(presente.status, 200)
     })
 
     test('exposición apagada → 403 directorio_no_expuesto; la versión dice expone false', async ({
