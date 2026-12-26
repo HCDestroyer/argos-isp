@@ -1,6 +1,6 @@
 # Propuesta: §16 de `iris.md` · Directorio de clientes entre varios Argos (0.20.0)
 
-**Estado: PROPUESTA** (A1, 26 dic 2026, fase F0 de `directorio-de-clientes.md` §10). No cambia el texto vigente de `iris.md`: ese contrato es espejo de `HCDestroyer/iris` y solo se cambia con PRs enlazadas en los dos repositorios, que coordina el líder. La versión vigente en `main` es la 0.18.0; la 0.19.0 (firma v2, PR #525) va en camino, así que esta es la **0.20.0**. Si la 0.19.0 no entra antes, esta sección solo depende de ella en la firma entre servidores (§16.9), que usa el formato v2 de `propuesta-firma-v2.md`.
+**Estado: ACORDADA (26 dic 2026; espejo iris#452). El texto vive en `iris.md` §16.** Antes: PROPUESTA (A1, 26 dic 2026, fase F0 de `directorio-de-clientes.md` §10). No cambia el texto vigente de `iris.md`: ese contrato es espejo de `HCDestroyer/iris` y solo se cambia con PRs enlazadas en los dos repositorios, que coordina el líder. La versión vigente en `main` es la 0.18.0; la 0.19.0 (firma v2, PR #525) va en camino, así que esta es la **0.20.0**. Si la 0.19.0 no entra antes, esta sección solo depende de ella en la firma entre servidores (§16.9), que usa el formato v2 de `propuesta-firma-v2.md`.
 
 Abajo va primero el texto literal de la sección, listo para pegar al final de `iris.md`, y después las líneas que hay que sumar en «Gobierno», §1.1 y §4.
 
