@@ -32957,6 +32957,69 @@
         "x-implementado": true
       }
     },
+    "/api/v1/directorio/avisos": {
+      "get": {
+        "operationId": "directorioAvisos",
+        "summary": "Avisos de la campana: servidores conectados sin acceso o con versión incompatible",
+        "description": "Uno por servidor y por cambio de estado (id estable mientras dure); desaparece cuando el servidor vuelve a responder. Sin consultar a ningún dueño y sin auditoría (es una lectura). Vacío con el directorio apagado.",
+        "tags": [
+          "directorio"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Avisos abiertos, el más reciente primero",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AvisoDirectorio"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso directorio.conexiones",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "directorio.conexiones",
+        "x-implementado": true
+      }
+    },
     "/api/v1/directorio/buscar": {
       "post": {
         "operationId": "directorioBuscar",
@@ -138594,6 +138657,58 @@
           }
         }
       },
+      "AvisoDirectorio": {
+        "type": "object",
+        "required": [
+          "id",
+          "servidor_id",
+          "servidor_nombre",
+          "estado",
+          "motivo",
+          "contrato_directorio",
+          "desde"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Estable mientras dure el mismo estado: `directorio:<servidor_id>:<estado>:<motivo>:<desde>`. Un cambio de estado da otro id; cuando el servidor vuelve a responder, el aviso desaparece"
+          },
+          "servidor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "servidor_nombre": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "sin_acceso",
+              "incompatible"
+            ]
+          },
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "credencial_revocada",
+              "no_expuesto",
+              "uid_cambiado",
+              "version"
+            ]
+          },
+          "contrato_directorio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Versión del contrato que informó el dueño (solo con `incompatible`)"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "AvisoPagoWhatsapp": {
         "type": "object",
         "required": [
@@ -149569,6 +149684,7 @@
           "limite_por_minuto",
           "sin_acceso_motivo",
           "sin_acceso_desde",
+          "incompatible_desde",
           "uid_rechazado",
           "dado_de_baja_en",
           "version",
@@ -149684,6 +149800,14 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "incompatible_desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)"
           },
           "uid_rechazado": {
             "type": [
@@ -154168,9 +154292,27 @@
           "empresas": {
             "type": "array",
             "items": {
-              "type": "integer",
-              "minimum": 1
-            }
+              "type": "object",
+              "required": [
+                "id",
+                "nombre",
+                "es_demo"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Id de la empresa en ese servidor"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "es_demo": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Empresas que comparte la credencial, con el nombre que tienen en este servidor"
           },
           "nivel_maximo": {
             "type": "string",
