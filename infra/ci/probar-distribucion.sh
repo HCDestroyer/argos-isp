@@ -294,6 +294,11 @@ done
 [ -n "$ip_vista" ] || fallar "quien-soy por el portal no devolvió ip"
 echo "    red $SUBRED_V4 en el .env; quien-soy ve $ip_vista (no Caddy ni el portal)"
 cli estado > /dev/null
+# Marca por máquina del directorio de clientes (Q10): instalar.sh + levantar la dejan con el
+# servidor_uid de la base, 0644, y `argosisp servidor-uid` la ve confirmada
+sudo test -s /etc/argosisp/instalacion || fallar "la instalación no escribió la marca /etc/argosisp/instalacion"
+[ "$(sudo stat -c %a /etc/argosisp/instalacion)" = 644 ] || fallar "la marca de la instalación no es 644"
+cli servidor-uid | grep -qx 'estado: confirmado' || fallar "argosisp servidor-uid no dice «estado: confirmado» tras instalar"
 # Clientes de FreeRADIUS por evento (contratos/conexion-routers.md §6.4): la imagen trae recargar.sh
 # y es el PID 1 del contenedor (el FIFO .recargar lo crea aaa con el primer cambio de clientes)
 cli compose exec -T freeradius sh -c 'test -x /usr/local/bin/argosisp-recargar.sh &&
@@ -497,6 +502,7 @@ for puerto in $ELEGIDOS; do
 done
 if sudo test -e "$DIR" || sudo test -e "$DIR_NODO"; then fallar "quedó la carpeta de la instalación"; fi
 [ ! -e /usr/local/bin/argosisp ] || fallar "quedó /usr/local/bin/argosisp"
+if sudo test -e /etc/argosisp/instalacion; then fallar "quedó la marca /etc/argosisp/instalacion"; fi
 [ ! -e /etc/systemd/system/argosisp-actualizar.timer ] || fallar "quedó el timer de systemd"
 
 paso "listo: instalar → actualizar → reversión automática → revertir → nodo portal"

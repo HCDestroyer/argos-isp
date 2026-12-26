@@ -42,6 +42,7 @@
 # CIDR del proxy de delante, p. ej. Nginx Proxy Manager: docs/runbooks/detras-de-proxy.md),
 # ARGOSISP_IPS_SERVIDOR (IPs del servidor que nunca identifican a un cliente en /corte; por defecto las
 # de sus interfaces, la de ARGOSISP_WG_ENDPOINT si es una IP y las de ARGOSISP_PROXIES_CONFIABLES),
+# ARGOSISP_MARCA_DIR (carpeta de la marca por máquina del directorio de clientes, /etc/argosisp),
 # ARGOSISP_WG_RED, ARGOSISP_WG_PUERTO y ARGOSISP_WG_ENDPOINT (túnel WireGuard: red, puerto UDP y
 # nombre o IP pública para los routers; infra/wireguard/README.md), y para un nodo portal de prueba
 # ARGOSISP_NODO_CENTRAL_DIRECCION (host:puerto al que se conecta) y ARGOSISP_NODO_CENTRAL_TLS=inseguro.
@@ -61,6 +62,8 @@ REPO="${ARGOSISP_REPO:-HCDestroyer/argos-isp}"
 REGISTRO="${ARGOSISP_REGISTRO:-ghcr.io/hcdestroyer}"
 FUENTE="${ARGOSISP_FUENTE:-}"
 DIR="${ARGOSISP_DIR:-/opt/argosisp}"
+# Carpeta de la marca por máquina del directorio de clientes (contrato Iris §16.9)
+MARCA_DIR="${ARGOSISP_MARCA_DIR:-/etc/argosisp}"
 DOMINIO=""
 CORREO=""
 VERSION=""
@@ -528,6 +531,10 @@ PROXY_TLS_GLOBAL="$tls_global"
 # HSTS del portal en segundos: súbelo a 31536000 cuando el certificado funcione
 PORTAL_HSTS_MAX_AGE=300
 
+# Marca de esta máquina para el directorio de clientes (servidor_uid; no es un secreto). La API la
+# lee de solo lectura; la escriben instalar.sh y argosisp (levantar, actualizar, restaurar, servidor-uid)
+ARGOSISP_MARCA_DIR=$MARCA_DIR
+
 # API del portal: un segundo proceso de la misma API (misma imagen, base y Redis) que atiende
 # /api/v1/portal/** para que el tráfico de los clientes no frene el panel. no = todo a "api".
 # Después de cambiarlo: argosisp levantar
@@ -714,7 +721,23 @@ if [ "${ARGOSISP_SIN_DESCARGA:-0}" != 1 ]; then
     log "descargando imágenes de $REGISTRO (versión $VERSION)"
     "${compose[@]}" pull --quiet < /dev/null
 fi
+# Marca por máquina del directorio de clientes: carpeta de root (0755, la API la monta de solo
+# lectura). Una marca que ya esté es de una instalación anterior de esta máquina (la base de ahora es
+# nueva o es la misma que dejó `desinstalar` sin --borrar-datos): se descarta y `argosisp levantar`
+# escribe la de esta base con `directorio:servidor_uid --adoptar` (auditado), cuando la migración ya
+# generó el servidor_uid.
+if [ "$ROL" != portal ]; then
+    install -d -m 0755 -o root -g root "$MARCA_DIR"
+    if [ -s "$MARCA_DIR/instalacion" ]; then
+        aviso "había una marca de instalación anterior en $MARCA_DIR/instalacion ($(head -c 64 "$MARCA_DIR/instalacion" | tr -d '[:space:]')): la reemplaza la de esta instalación"
+        rm -f "$MARCA_DIR/instalacion"
+    fi
+fi
 "$DIR/actual/argosisp" levantar < /dev/null || morir "ArgosIsp no quedó sano. Revisa: argosisp logs   (el .env queda en $DIR/.env)"
+if [ "$ROL" != portal ]; then
+    [ -s "$MARCA_DIR/instalacion" ] ||
+        aviso "no quedó la marca de la instalación en $MARCA_DIR/instalacion: créala con argosisp servidor-uid --adoptar"
+fi
 
 if [ "$ROL" = portal ]; then
     cat << EOF
