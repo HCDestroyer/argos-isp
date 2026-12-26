@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.49.0](https://github.com/HCDestroyer/argos-isp/compare/v1.48.0...v1.49.0) (2026-12-26)
+
+
+### Funcionalidades
+
+* **core:** F1 directorio de clientes entre varios Argos (contrato Iris 0.20.0) ([#529](https://github.com/HCDestroyer/argos-isp/issues/529)) ([e14c2e4](https://github.com/HCDestroyer/argos-isp/commit/e14c2e4ee2776b47e8df683d3a430e7cfa01ca3e))
+* **integraciones:** firma v2 de webhooks, contrato Iris 0.19.0 ([#525](https://github.com/HCDestroyer/argos-isp/issues/525)) ([c13a6f7](https://github.com/HCDestroyer/argos-isp/commit/c13a6f75f1615bb7b568447aa9885df0f0df5dc1))
+
+
+### Correcciones
+
+* **infra:** seguridad 3.ª ronda — INF-5, INF-6, INF-10 e INF-15 ([#523](https://github.com/HCDestroyer/argos-isp/issues/523)) ([ec31c0e](https://github.com/HCDestroyer/argos-isp/commit/ec31c0e774354004cc794137e073ee9a72ba50f9))
+* **integraciones:** resolver DNS al conectar en destino_seguro (INF-17) ([#527](https://github.com/HCDestroyer/argos-isp/issues/527)) ([736a8bd](https://github.com/HCDestroyer/argos-isp/commit/736a8bd993da3df9a1245e74d3ee1759a6daeb6d))
+* **portal:** seguridad 3.ª ronda — PORTAL-5, PORTAL-6 y cabeceras de la API ([#522](https://github.com/HCDestroyer/argos-isp/issues/522)) ([bf8a45b](https://github.com/HCDestroyer/argos-isp/commit/bf8a45b3c939e9f3f6e596a61ee46711eaeef791))
+
 ## [1.48.0](https://github.com/HCDestroyer/argos-isp/compare/v1.47.1...v1.48.0) (2026-12-25)
 
 
