@@ -11,6 +11,7 @@ import * as z from 'zod'
  * servidor está por confirmar, no comparte hasta que el técnico lo resuelva.
  */
 const toast = useToast()
+const { puede } = usePermisos()
 const { empresas: misEmpresas } = useEmpresaActiva()
 const { esDemo } = useEmpresasDemo()
 const exposicion = useDirectorioExposicion()
@@ -23,7 +24,13 @@ const cargando = ref(true)
 async function cargar() {
     cargando.value = true
     problema.value = null
-    const [a, c] = await Promise.all([useDirectorioServidores().ajustes(), exposicion.credenciales()])
+    // `GET /directorio/ajustes` acepta `directorio.conexiones`, `directorio.exponer` o `directorio.alcance`
+    // (permisos alternos de la API): con el `directorio.exponer` de esta pestaña basta.
+    const puedeAjustes = puede('directorio.exponer') || puede('directorio.conexiones')
+    const [a, c] = await Promise.all([
+        puedeAjustes ? useDirectorioServidores().ajustes() : Promise.resolve(sinPermisoDirectorio('directorio.exponer')),
+        exposicion.credenciales(),
+    ])
     cargando.value = false
     if (!a.ok || !c.ok) {
         problema.value = [a, c].flatMap(x => (x.ok ? [] : [x.problema]))[0] ?? null
@@ -191,7 +198,7 @@ function revocar(): Promise<Resultado<null>> {
 
 const resumenRevocar = computed<ResumenConfirmacion[]>(() => (aRevocar.value
     ? [
-            { etiqueta: 'Empresas', valor: nombresEmpresas(aRevocar.value.empresas, conocidas.value) },
+            { etiqueta: 'Empresas', valor: aRevocar.value.empresas.map(e => e.nombre).join(' · ') },
             { etiqueta: 'Hasta', valor: NIVELES[aRevocar.value.nivel_maximo].etiqueta },
             { etiqueta: 'Conectado', valor: `desde el ${formatearFecha(aRevocar.value.created_at)}` },
         ]
@@ -311,7 +318,7 @@ function alRevocar() {
                             <div class="flex min-w-0 flex-col">
                                 <span class="truncate font-semibold text-highlighted">{{ credencial.directorio_nombre }}</span>
                                 <span class="truncate font-mono text-xs text-muted">{{ credencial.directorio_url_base }}</span>
-                                <span class="truncate text-xs text-muted">{{ nombresEmpresas(credencial.empresas, conocidas) }}</span>
+                                <span class="truncate text-xs text-muted">{{ credencial.empresas.map(e => e.nombre).join(' · ') }}</span>
                             </div>
                             <div class="row-start-2 flex flex-col text-xs sm:row-start-auto">
                                 <span class="text-[0.8125rem] font-semibold text-default">{{ NIVELES[credencial.nivel_maximo].etiqueta }}</span>

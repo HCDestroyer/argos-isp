@@ -30,6 +30,16 @@ function vivas(): Schema<'ConexionDirectorio'>[] {
     return bd.directorio.conexiones.filter(c => !c.dado_de_baja_en)
 }
 
+/**
+ * Los servidores del alcance de la persona de los fixtures (como en el tablero: Norte, Sur, Oriente y
+ * Altiplano). Costa, Petén y Occidente están conectados pero fuera de su alcance.
+ */
+const ALCANCE_FIXTURE = [1, 2, 3, 4]
+
+function delAlcance(): Schema<'ConexionDirectorio'>[] {
+    return vivas().filter(c => ALCANCE_FIXTURE.includes(c.id) || !bd.directorio.estados[c.id])
+}
+
 /** Estado de una conexión al consultarla: lo guardado (`sin_acceso`) manda; Oriente responde al reintentar. */
 function consultar(conexion: Schema<'ConexionDirectorio'>): { estado: Schema<'PruebaConexionDirectorio'>['estado'], motivo: Schema<'PruebaConexionDirectorio'>['motivo'] } {
     if (conexion.sin_acceso_motivo) {
@@ -97,7 +107,7 @@ export const rutasDirectorio: RutasFixture = {
             return datosInvalidos([{ field: 'q', message: 'Escribe de 3 a 100 caracteres', rule: 'length' }])
         }
         const pedidos = Array.isArray(cuerpo.servidores) ? cuerpo.servidores.filter((id): id is number => typeof id === 'number') : null
-        const conexiones = vivas().filter(c => !pedidos || pedidos.includes(c.id))
+        const conexiones = delAlcance().filter(c => !pedidos || pedidos.includes(c.id))
         bd.directorio.busquedas++
         const data: Schema<'FilaDirectorio'>[] = []
         const servidores = conexiones.map((conexion) => {
@@ -153,7 +163,7 @@ export const rutasDirectorio: RutasFixture = {
     'GET /api/v1/directorio/servidores': conPermiso('directorio.buscar', solicitud => exigirEncendido(solicitud, () => ({
         status: 200,
         cuerpo: {
-            data: vivas().filter(c => !c.sin_acceso_motivo || c.sin_acceso_motivo !== 'uid_cambiado').map(c => ({
+            data: delAlcance().map(c => ({
                 id: c.id,
                 servidor_uid: c.servidor_uid,
                 nombre: c.nombre,
@@ -163,6 +173,24 @@ export const rutasDirectorio: RutasFixture = {
             })),
         } satisfies Schema<'ServidoresDirectorio'>,
     }))),
+
+    /** Campana: sin acceso (también `uid_cambiado`) o versión incompatible; vacío con el directorio apagado. */
+    'GET /api/v1/directorio/avisos': conPermiso('directorio.conexiones', () => ({
+        status: 200,
+        cuerpo: {
+            data: bd.directorio.ajustes.activo
+                ? vivas().filter(c => !c.propio).flatMap((c): Schema<'AvisoDirectorio'>[] => {
+                        if (c.sin_acceso_motivo) {
+                            return [{ id: `directorio:${c.id}:sin_acceso:${c.sin_acceso_motivo}:${c.sin_acceso_desde ?? ''}`, servidor_id: c.id, servidor_nombre: c.nombre, estado: 'sin_acceso', motivo: c.sin_acceso_motivo, contrato_directorio: null, desde: c.sin_acceso_desde ?? c.created_at }]
+                        }
+                        if (c.incompatible_desde) {
+                            return [{ id: `directorio:${c.id}:incompatible:version:${c.incompatible_desde}`, servidor_id: c.id, servidor_nombre: c.nombre, estado: 'incompatible', motivo: 'version', contrato_directorio: c.contrato_directorio, desde: c.incompatible_desde }]
+                        }
+                        return []
+                    })
+                : [],
+        },
+    })),
 
     'GET /api/v1/directorio/ajustes': conAlguno(['directorio.conexiones', 'directorio.exponer', 'directorio.alcance'], () => ({ status: 200, cuerpo: bd.directorio.ajustes })),
 
@@ -227,6 +255,7 @@ export const rutasDirectorio: RutasFixture = {
             limite_por_minuto: 600,
             sin_acceso_motivo: null,
             sin_acceso_desde: null,
+            incompatible_desde: null,
             uid_rechazado: null,
             dado_de_baja_en: null,
             version: 1,

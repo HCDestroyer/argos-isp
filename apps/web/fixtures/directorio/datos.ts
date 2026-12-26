@@ -38,6 +38,7 @@ function conexion(datos: Pick<Conexion, 'id' | 'nombre' | 'url_base' | 'servidor
         limite_por_minuto: 600,
         sin_acceso_motivo: null,
         sin_acceso_desde: null,
+        incompatible_desde: null,
         uid_rechazado: null,
         dado_de_baja_en: null,
         version: 1,
@@ -63,7 +64,7 @@ export const conexionesDirectorio: Conexion[] = [
     conexion({ id: 3, nombre: 'Oriente', url_base: 'https://oriente.redesdelvalle.gt', servidor_uid: '0193f5a0-3c21-7d55-8b21-4d6e8f9a0b12', version_argos: '1.48.0', contrato_directorio: '1.0.0', empresas: [{ id: 1, nombre: 'Oriente Fibra', es_demo: false }], nivel_maximo: 'basica' }),
     conexion({ id: 4, nombre: 'Altiplano', url_base: 'https://altiplano.redesdelvalle.gt', servidor_uid: '0193f5a0-4d32-7e66-9c32-5e7f9a0b1c23', empresas: [{ id: 1, nombre: 'Altiplano Net', es_demo: false }], nivel_maximo: 'servicios' }),
     conexion({ id: 5, nombre: 'Costa', url_base: 'https://costa.redesdelvalle.gt', servidor_uid: '0193f5a0-5e43-7f77-8d43-6f8a0b1c2d34', version_argos: '1.49.0', empresas: [{ id: 1, nombre: 'Costa Sur', es_demo: false }], nivel_maximo: 'resultado', sin_acceso_motivo: 'credencial_revocada', sin_acceso_desde: '2026-12-22T15:00:00.000Z' }),
-    conexion({ id: 6, nombre: 'Petén', url_base: 'https://peten.redesdelvalle.gt', servidor_uid: '0193f5a0-6f54-7a88-9e54-7a9b1c2d3e45', version_argos: '2.0.0', contrato_directorio: '2.0.0', empresas: [{ id: 1, nombre: 'Petén Wifi', es_demo: false }], nivel_maximo: 'basica' }),
+    conexion({ id: 6, nombre: 'Petén', url_base: 'https://peten.redesdelvalle.gt', servidor_uid: '0193f5a0-6f54-7a88-9e54-7a9b1c2d3e45', version_argos: '2.0.0', contrato_directorio: '2.0.0', empresas: [{ id: 1, nombre: 'Petén Wifi', es_demo: false }], nivel_maximo: 'basica', incompatible_desde: '2026-12-20T15:00:00.000Z' }),
     conexion({ id: 7, nombre: 'Occidente', url_base: 'https://occidente.redesdelvalle.gt', servidor_uid: '0193f5a0-7a65-7b99-8f65-8bac2d3e4f56', empresas: [{ id: 1, nombre: 'Occidente Net', es_demo: false }], nivel_maximo: 'servicios', sin_acceso_motivo: 'uid_cambiado', sin_acceso_desde: '2026-12-24T18:00:00.000Z', uid_rechazado: '0193f5a0-ffff-7b99-8f65-000000000000' }),
 ]
 
@@ -161,10 +162,10 @@ export const alcancesDirectorio: Record<string, Schema<'AlcanceDirectorio'>> = {
 }
 
 export const credencialesDirectorio: Schema<'CredencialDirectorio'>[] = [
-    { id: 1, usuario_id: 40, directorio_nombre: 'Central (con Iris)', directorio_url_base: 'https://central.redesdelvalle.gt', directorio_version_argos: '1.49.1', directorio_contrato: '1.1.0', empresas: [1, 2], nivel_maximo: 'servicios', limite_por_minuto: 600, credencial: '***', secreto_firma: '***', revocada_en: null, motivo_revocacion: null, created_at: creado },
-    { id: 2, usuario_id: 41, directorio_nombre: 'Sucursal Sur', directorio_url_base: 'https://sur.redesdelvalle.gt', directorio_version_argos: '1.49.1', directorio_contrato: '1.1.0', empresas: [1], nivel_maximo: 'resultado', limite_por_minuto: 120, credencial: '***', secreto_firma: '***', revocada_en: null, motivo_revocacion: null, created_at: '2026-11-18T16:00:00.000Z' },
-    { id: 3, usuario_id: 42, directorio_nombre: 'Prueba de laboratorio', directorio_url_base: 'https://lab.redesdelvalle.gt', directorio_version_argos: '1.48.0', directorio_contrato: '1.0.0', empresas: [2], nivel_maximo: 'basica', limite_por_minuto: 600, credencial: '***', secreto_firma: '***', revocada_en: '2026-11-20T16:00:00.000Z', motivo_revocacion: 'directorio', created_at: '2026-11-02T16:00:00.000Z' },
-    { id: 4, usuario_id: 43, directorio_nombre: 'Central (antes)', directorio_url_base: 'https://central.redesdelvalle.gt', directorio_version_argos: '1.47.0', directorio_contrato: '1.0.0', empresas: [1], nivel_maximo: 'servicios', limite_por_minuto: 600, credencial: '***', secreto_firma: '***', revocada_en: '2026-12-01T16:00:00.000Z', motivo_revocacion: 'dueno', created_at: '2026-10-20T16:00:00.000Z' },
+    { id: 1, usuario_id: 40, directorio_nombre: 'Central (con Iris)', directorio_url_base: 'https://central.redesdelvalle.gt', directorio_version_argos: '1.49.1', directorio_contrato: '1.1.0', empresas: [{ id: 1, nombre: 'ArgosNet', es_demo: false }, { id: 2, nombre: 'Fibra del Sur', es_demo: false }], nivel_maximo: 'servicios', limite_por_minuto: 600, credencial: '***', secreto_firma: '***', revocada_en: null, motivo_revocacion: null, created_at: creado },
+    { id: 2, usuario_id: 41, directorio_nombre: 'Sucursal Sur', directorio_url_base: 'https://sur.redesdelvalle.gt', directorio_version_argos: '1.49.1', directorio_contrato: '1.1.0', empresas: [{ id: 1, nombre: 'ArgosNet', es_demo: false }], nivel_maximo: 'resultado', limite_por_minuto: 120, credencial: '***', secreto_firma: '***', revocada_en: null, motivo_revocacion: null, created_at: '2026-11-18T16:00:00.000Z' },
+    { id: 3, usuario_id: 42, directorio_nombre: 'Prueba de laboratorio', directorio_url_base: 'https://lab.redesdelvalle.gt', directorio_version_argos: '1.48.0', directorio_contrato: '1.0.0', empresas: [{ id: 2, nombre: 'Fibra del Sur', es_demo: false }], nivel_maximo: 'basica', limite_por_minuto: 600, credencial: '***', secreto_firma: '***', revocada_en: '2026-11-20T16:00:00.000Z', motivo_revocacion: 'directorio', created_at: '2026-11-02T16:00:00.000Z' },
+    { id: 4, usuario_id: 43, directorio_nombre: 'Central (antes)', directorio_url_base: 'https://central.redesdelvalle.gt', directorio_version_argos: '1.47.0', directorio_contrato: '1.0.0', empresas: [{ id: 1, nombre: 'ArgosNet', es_demo: false }], nivel_maximo: 'servicios', limite_por_minuto: 600, credencial: '***', secreto_firma: '***', revocada_en: '2026-12-01T16:00:00.000Z', motivo_revocacion: 'dueno', created_at: '2026-10-20T16:00:00.000Z' },
 ]
 
 export interface DirectorioFixtures {

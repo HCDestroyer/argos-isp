@@ -9,8 +9,8 @@ import * as z from 'zod'
  * en palabras), la lista de servidores con su estado (ícono + texto + color y debajo qué pasó y qué
  * hacer), «Probar» y «Dar de baja» con resumen (nivel 1).
  *
- * El estado de cada servidor sale de lo último que se sabe: la marca `sin_acceso` guardada en la
- * conexión, el último estado de `GET /directorio/servidores` (si la persona puede buscar) y lo que
+ * El estado de cada servidor sale de lo último que se sabe: las marcas `sin_acceso` e
+ * `incompatible_desde` guardadas en la conexión, el último estado de `GET /directorio/servidores` (si la persona puede buscar) y lo que
  * respondió «Probar» en esta pantalla. Sin nada de eso, «Sin probar»: nunca se inventa «Responde».
  */
 const toast = useToast()
@@ -59,6 +59,9 @@ function estadoDe(conexion: ConexionDirectorio): EstadoServidor {
         return estadoServidor('sin_acceso', conexion.sin_acceso_motivo)
     }
     const conocido = estados.value[conexion.id]
+    if (conexion.incompatible_desde && !conocido) {
+        return 'incompatible'
+    }
     return estadoServidor(conocido?.estado ?? null, conocido?.motivo ?? null)
 }
 

@@ -9,11 +9,6 @@
  */
 import type { Problem } from '@argosisp/contracts'
 
-/** Término que deja Ctrl K para la siguiente visita a `/directorio` (nunca va en la URL, §16.4). */
-export function useTerminoDirectorioPendiente() {
-    return useState<string | null>('directorio:termino-pendiente', () => null)
-}
-
 export function useBuscadorDirectorio() {
     const directorio = useDirectorio()
 

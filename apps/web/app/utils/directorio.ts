@@ -297,13 +297,7 @@ export function tipoErrorBuscador(problema: Problem): ErrorBuscador {
     return 'otro'
 }
 
-/** El texto buscado vale para la API: de 3 a 100 caracteres sin los espacios de los lados. */
-export function textoBuscable(q: string): boolean {
-    const limpio = q.trim()
-    return limpio.length >= 3 && limpio.length <= 100
-}
-
-/** «Redes del Valle · Fibra Norte», o con «1 empresa más» si alguna no la ve el panel (◆ 4). */
+/** «Redes del Valle · Fibra Norte» de una lista de ids (las del código recién generado); las que el panel no ve, «1 empresa más». */
 export function nombresEmpresas(ids: readonly number[], conocidas: readonly { id: number, nombre: string }[]): string {
     const nombres = ids.map(id => conocidas.find(e => e.id === id)?.nombre ?? null)
     const vistas = nombres.filter((n): n is string => n !== null)
@@ -323,4 +317,9 @@ export function estadoCredencial(credencial: Pick<CredencialDirectorio, 'revocad
         return { etiqueta: 'Revocada al cambiar el identificador', color: 'error', icono: 'i-lucide-fingerprint' }
     }
     return { etiqueta: 'Revocada aquí', color: 'error', icono: 'i-lucide-circle-x' }
+}
+
+/** Resultado sin pedir nada a la API cuando la persona no tiene el permiso de lo que haría falta leer. */
+export function sinPermisoDirectorio(permiso: string): { ok: false, problema: Problem } {
+    return { ok: false, problema: { type: 'about:blank', title: 'Sin permiso', status: 403, detail: `Para ver esto hace falta el permiso ${permiso}.` } }
 }

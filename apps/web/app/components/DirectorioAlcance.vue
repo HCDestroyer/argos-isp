@@ -33,7 +33,14 @@ const cargandoUsuarios = ref(false)
 async function cargar() {
     cargando.value = true
     problema.value = null
-    const [c, a, r] = await Promise.all([useDirectorioServidores().conexiones(), useDirectorioServidores().ajustes(), useRoles().listar()])
+    // Conexiones y ajustes aceptan `directorio.alcance` como permiso alterno de `directorio.conexiones`.
+    // Elegir por rol necesita leer los roles (`roles.ver`): sin él se dice, no se adivina.
+    const puedeLeerDirectorio = puede('directorio.alcance') || puede('directorio.conexiones')
+    const [c, a, r] = await Promise.all([
+        puedeLeerDirectorio ? useDirectorioServidores().conexiones() : Promise.resolve(sinPermisoDirectorio('directorio.alcance')),
+        puedeLeerDirectorio ? useDirectorioServidores().ajustes() : Promise.resolve(sinPermisoDirectorio('directorio.alcance')),
+        puede('roles.ver') ? useRoles().listar() : Promise.resolve(sinPermisoDirectorio('roles.ver')),
+    ])
     if (!c.ok || !a.ok || !r.ok) {
         cargando.value = false
         problema.value = [c, a, r].flatMap(x => (x.ok ? [] : [x.problema]))[0] ?? null
@@ -52,7 +59,7 @@ async function cargar() {
     }
     alcancesRoles.value = Object.fromEntries(leidos.flatMap(x => (x.ok ? [[x.data.sujeto_id, x.data]] : [])))
     if (!sujeto.value && roles.value[0]) {
-        void elegir('rol', roles.value[0].id)
+        void elegir('rol', roles.value[0].id, false)
     }
 }
 onMounted(() => void cargar())
@@ -60,7 +67,7 @@ onMounted(() => void cargar())
 async function cargarUsuarios() {
     cargandoUsuarios.value = true
     problemaUsuarios.value = null
-    const r = await useUsuarios().listar()
+    const r = puede('usuarios.ver') ? await useUsuarios().listar() : sinPermisoDirectorio('usuarios.ver')
     cargandoUsuarios.value = false
     if (!r.ok) {
         problemaUsuarios.value = r.problema
@@ -151,14 +158,15 @@ const control = useCambiosIsla({
     vigilar: () => [valores.value, excluir.value],
 })
 
-async function elegir(tipo: SujetoAlcance, id: number) {
+/** `abrir`: en el teléfono pasa al detalle (no al elegir el primero solo al cargar). */
+async function elegir(tipo: SujetoAlcance, id: number, abrir = true) {
     if (control.cantidad > 0) {
         control.sacudidas++
         control.avisoSalir = true
         return
     }
     sujeto.value = { tipo, id }
-    detalleMovil.value = true
+    detalleMovil.value = abrir
     cargandoSujeto.value = true
     problemaSujeto.value = null
     const r = tipo === 'rol' && alcancesRoles.value[id] ? { ok: true as const, data: alcancesRoles.value[id] } : await alcance.ver(tipo, id)
@@ -243,7 +251,10 @@ function textoFila(servidor: ConexionDirectorio, empresa: ConexionDirectorio['em
 }
 
 function estadoConexion(servidor: ConexionDirectorio): EstadoServidor | null {
-    return servidor.sin_acceso_motivo ? estadoServidor('sin_acceso', servidor.sin_acceso_motivo) : null
+    if (servidor.sin_acceso_motivo) {
+        return estadoServidor('sin_acceso', servidor.sin_acceso_motivo)
+    }
+    return servidor.incompatible_desde ? 'incompatible' : null
 }
 
 function nombreRol(nombre: string): string {
