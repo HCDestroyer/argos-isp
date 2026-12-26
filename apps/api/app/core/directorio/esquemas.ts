@@ -182,6 +182,11 @@ export const ConexionDirectorio = definirEsquema(
         limite_por_minuto: nulable(entero),
         sin_acceso_motivo: nulable(enumerado(['credencial_revocada', 'no_expuesto', 'uid_cambiado'])),
         sin_acceso_desde: nulable(instante),
+        incompatible_desde: {
+            ...nulable(instante),
+            description:
+                'Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)',
+        },
         uid_rechazado: {
             ...nulable(texto),
             description: 'Uid con que respondió el dueño cuando no era el guardado',
@@ -189,6 +194,27 @@ export const ConexionDirectorio = definirEsquema(
         dado_de_baja_en: nulable(instante),
         version: entero,
         created_at: instante,
+    }),
+)
+
+export const AvisoDirectorio = definirEsquema(
+    'AvisoDirectorio',
+    objeto({
+        id: {
+            ...texto,
+            description:
+                'Estable mientras dure el mismo estado: `directorio:<servidor_id>:<estado>:<motivo>:<desde>`. ' +
+                'Un cambio de estado da otro id; cuando el servidor vuelve a responder, el aviso desaparece',
+        },
+        servidor_id: id,
+        servidor_nombre: texto,
+        estado: enumerado(['sin_acceso', 'incompatible']),
+        motivo: enumerado(['credencial_revocada', 'no_expuesto', 'uid_cambiado', 'version']),
+        contrato_directorio: {
+            ...nulable(texto),
+            description: 'Versión del contrato que informó el dueño (solo con `incompatible`)',
+        },
+        desde: instante,
     }),
 )
 
@@ -248,7 +274,10 @@ export const CredencialDirectorio = definirEsquema(
         directorio_url_base: texto,
         directorio_version_argos: nulable(texto),
         directorio_contrato: nulable(texto),
-        empresas: lista(id),
+        empresas: {
+            ...lista(EmpresaDirectorio),
+            description: 'Empresas que comparte la credencial, con el nombre que tienen en este servidor',
+        },
         nivel_maximo: enumerado(NIVELES),
         limite_por_minuto: entero,
         credencial: enumerado(['***']),

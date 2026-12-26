@@ -252,10 +252,12 @@ export function claveTelefono(valor: string): string {
     return digitos.length === 8 ? `502${digitos}` : digitos
 }
 
-/** La misma `claveTelefono` en SQL sobre una columna. */
+/**
+ * La misma `claveTelefono` en SQL sobre una columna: `core.clave_telefono` (migración
+ * `directorio_indices_busqueda`), con índice de expresión en `core.clientes.telefono` y `movil`.
+ */
 export function sqlClaveTelefono(columna: string): string {
-    const d = `regexp_replace(coalesce(${columna}, ''), '\\D', '', 'g')`
-    return `(CASE WHEN ${d} LIKE '00%' THEN substr(${d}, 3) WHEN length(${d}) = 8 THEN '502' || ${d} ELSE ${d} END)`
+    return `core.clave_telefono(${columna})`
 }
 
 /** Servicio no retirado del cliente `c` cuyo contacto en sitio tiene esa clave (y empresas, si hay). */
