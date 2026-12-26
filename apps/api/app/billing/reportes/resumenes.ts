@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { ConsumidorEventos, EventoEntrante } from '#shared/eventos_bus'
 import { aTexto, dec } from '#ledger/dinero'
 import { ZONA_NEGOCIO, hoyGuatemala } from '#ledger/fechas'
@@ -39,6 +40,8 @@ export async function refrescarResumenes(
     vistas: readonly VistaResumen[] = VISTAS_RESUMEN,
     eventoId: number | null = null,
 ): Promise<void> {
+    // el primer evento de un mes deja calculado el cierre del anterior (y los invalidados)
+    if (vistas.includes('resumen_cartera')) await asegurarCierresCartera()
     for (const vista of new Set(vistas)) {
         await db.rawQuery('SELECT billing.refrescar_resumen(?)', [vista])
         await db.rawQuery(
@@ -103,37 +106,141 @@ export interface ResumenDashboard {
     actualizado_en: Record<VistaResumen, string | null>
 }
 
+/** Candado consultivo de `billing.cartera_cierres` (compartido al invalidar, exclusivo al recalcular). */
+const CANDADO_CIERRES = "hashtext('billing.cartera_cierres')"
+
+type Consultor = QueryClientContract
+
 /**
- * Cartera vencida al último día de cada mes de `meses` (primer día de cada mes, ya terminados), con la
- * misma regla que el reporte de cartera a un corte pasado (B6, `fuenteCarteraHistorica`): el saldo CxC
- * del auxiliar a esa fecha repartido entre las facturas vigentes; vencido = días de atraso > 0. Lo que
- * ninguna factura explica (sin factura) no tiene antigüedad y no cuenta como vencido.
- *
- * Es una lectura del libro, no una caché: los meses cerrados solo cambian con un asiento con fecha
- * pasada, y entonces la lectura siguiente ya lo trae (sin TTL ni invalidación que olvidar).
+ * Vencido al último día de `mes` por empresa (todas las empresas de una vez), con la misma regla que
+ * el reporte de cartera a un corte pasado (B6, `fuenteCarteraHistorica`): el saldo CxC del auxiliar a
+ * esa fecha repartido entre las facturas vigentes; vencido = días de atraso > 0. Lo que ninguna
+ * factura explica (sin factura) no tiene antigüedad y no cuenta como vencido.
  */
-async function vencidoAlCierre(meses: string[], empresas: number[] | null): Promise<string[]> {
-    return Promise.all(
-        meses.map(async (mes) => {
-            const corte = DateTime.fromISO(mes, { zone: ZONA_NEGOCIO }).endOf('month').toISODate()!
-            const fila = (await db
-                // knex acepta una subconsulta cruda con alias; el tipo de Lucid solo declara el nombre
-                .from(fuenteCarteraHistorica(corte, { empresas, consolidado: false }) as unknown as string)
-                .select(
-                    db.raw(
-                        'coalesce(sum(f.pendiente) filter (where ?::date - f.vence_en > 0), 0)::text as vencido',
-                        [corte],
-                    ),
-                )
-                .first()) as { vencido: string } | null
-            return aTexto(fila?.vencido ?? '0')
-        }),
+async function calcularVencidoAlCierre(
+    consultor: Consultor,
+    mes: string,
+    empresas: number[] | null,
+): Promise<Array<{ empresa_id: number; vencido: string }>> {
+    const corte = DateTime.fromISO(mes, { zone: ZONA_NEGOCIO }).endOf('month').toISODate()!
+    return (
+        (await consultor
+            // knex acepta una subconsulta cruda con alias; el tipo de Lucid solo declara el nombre
+            .from(fuenteCarteraHistorica(corte, { empresas, consolidado: false }) as unknown as string)
+            .groupBy('f.empresa_id')
+            .select(
+                'f.empresa_id',
+                db.raw(
+                    'coalesce(sum(f.pendiente) filter (where ?::date - f.vence_en > 0), 0)::text as vencido',
+                    [corte],
+                ),
+            )) as Array<{ empresa_id: number; vencido: string }>
     )
 }
 
 /**
+ * Recalcula y guarda los cierres de `meses` (ya terminados) que no estén vigentes en
+ * `billing.cartera_cierres`. Cada mes en su propia transacción con el candado exclusivo
+ * `CANDADO_CIERRES`, tomado sin esperar: si un asiento con fecha atrasada (que toma el compartido al
+ * invalidar) está en curso, o si otra copia ya está recalculando, no se guarda nada y quien lee
+ * calcula en vivo. Con el candado, la foto del cálculo ya incluye todo asiento que invalidó ese mes.
+ *
+ * Lo llaman el dashboard (lectura) y el refresco de resúmenes por evento (`refrescarResumenes`), que
+ * así deja calculado el mes recién cerrado con el primer evento del mes siguiente.
+ */
+export async function asegurarCierresCartera(meses?: string[]): Promise<void> {
+    const limite = await inicioMesEnCurso()
+    const cerrados = (meses ?? ultimosMesesCerrados(limite, 11)).filter((m) => m < limite)
+    if (cerrados.length === 0) return
+    const vigentes = new Set(
+        (
+            (await db
+                .from('billing.cartera_cierres_meses')
+                .whereIn('mes', cerrados)
+                .where('vigente', true)
+                .select(db.raw(`to_char(mes, 'YYYY-MM-DD') as mes`))) as Array<{ mes: string }>
+        ).map((f) => f.mes),
+    )
+    for (const mes of cerrados.filter((m) => !vigentes.has(m))) {
+        const guardado = await db.transaction(async (trx) => {
+            const candado = await trx.rawQuery(`SELECT pg_try_advisory_xact_lock(${CANDADO_CIERRES}) AS ok`)
+            if (!candado.rows[0]?.ok) return false
+            const fila = await trx.from('billing.cartera_cierres_meses').where('mes', mes).first()
+            if (fila?.vigente) return true
+            const porEmpresa = await calcularVencidoAlCierre(trx, mes, null)
+            await trx.rawQuery(
+                `INSERT INTO billing.cartera_cierres_meses (mes, vigente, calculado_en) VALUES (?, true, now())
+                 ON CONFLICT (mes) DO UPDATE SET vigente = true, calculado_en = now()`,
+                [mes],
+            )
+            await trx.from('billing.cartera_cierres').where('mes', mes).delete()
+            if (porEmpresa.length > 0) {
+                await trx
+                    .table('billing.cartera_cierres')
+                    .multiInsert(
+                        porEmpresa.map((f) => ({ mes, empresa_id: f.empresa_id, vencido: f.vencido })),
+                    )
+            }
+            return true
+        })
+        if (!guardado) return
+    }
+}
+
+/** Primer día del mes en curso de Guatemala según la base (el mismo reloj que los disparadores). */
+async function inicioMesEnCurso(): Promise<string> {
+    const r = await db.rawQuery(
+        `SELECT to_char(date_trunc('month', now() AT TIME ZONE '${ZONA_NEGOCIO}'), 'YYYY-MM-DD') AS mes`,
+    )
+    return r.rows[0].mes as string
+}
+
+function ultimosMesesCerrados(inicioMes: string, cantidad: number): string[] {
+    const base = DateTime.fromISO(inicioMes, { zone: ZONA_NEGOCIO })
+    return Array.from({ length: cantidad }, (_, i) => base.minus({ months: cantidad - i }).toISODate()!)
+}
+
+/**
+ * Cartera vencida al último día de cada mes de `meses` (primer día de cada mes, ya terminados).
+ *
+ * Los meses cerrados se leen de `billing.cartera_cierres` (calculados una vez e invalidados por los
+ * disparadores de `ledger.asientos` y `billing.facturas` cuando entra algo con fecha de ese mes o
+ * anterior; sin TTL). Solo se calcula en vivo un mes que aún no termina según el reloj de la base o
+ * uno que no se pudo guardar porque había un asiento atrasado en curso.
+ */
+async function vencidoAlCierre(meses: string[], empresas: number[] | null): Promise<string[]> {
+    if (meses.length === 0) return []
+    await asegurarCierresCartera(meses)
+    const guardados = (await db
+        .from('billing.cartera_cierres_meses as cm')
+        .leftJoin('billing.cartera_cierres as c', (j) => {
+            j.on('c.mes', 'cm.mes')
+            if (empresas !== null) j.onIn('c.empresa_id', empresas)
+        })
+        .whereIn('cm.mes', meses)
+        .where('cm.vigente', true)
+        .groupBy('cm.mes')
+        .select(
+            db.raw(`to_char(cm.mes, 'YYYY-MM-DD') as mes`),
+            db.raw('coalesce(sum(c.vencido), 0)::text as vencido'),
+        )) as Array<{ mes: string; vencido: string }>
+    const resultado: string[] = []
+    for (const mes of meses) {
+        const fila = guardados.find((g) => g.mes === mes)
+        if (fila) {
+            resultado.push(aTexto(fila.vencido))
+            continue
+        }
+        const enVivo = await calcularVencidoAlCierre(db.connection(), mes, empresas)
+        resultado.push(aTexto(enVivo.reduce((t, f) => t.plus(f.vencido), dec('0'))))
+    }
+    return resultado
+}
+
+/**
  * Lee las vistas materializadas (lo que muestran es lo del último evento); la tendencia de cartera
- * (`series[].vencido` de los meses cerrados y `cartera_vencida.mes_anterior`) se lee del libro.
+ * (`series[].vencido` de los meses cerrados y `cartera_vencida.mes_anterior`) se lee de los cierres
+ * guardados en `billing.cartera_cierres` (calculados desde el libro, `asegurarCierresCartera`).
  * Multiempresa: las vistas van por empresa; se suman las de `empresas` (null = todas, el
  * consolidado). Un cliente con servicios en dos empresas cuenta en cada una.
  */
