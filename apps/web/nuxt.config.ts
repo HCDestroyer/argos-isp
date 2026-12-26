@@ -70,6 +70,21 @@ export default defineNuxtConfig({
         typeCheck: false,
     },
 
+    hooks: {
+        /**
+         * Los fixtures (`fixtures/index.ts`) se cargan con `import()` solo en modo fixtures
+         * (`plugins/api.ts`): sin esto, el HTML los pediría como `prefetch` también en producción.
+         */
+        'build:manifest': (manifest) => {
+            for (const recurso of Object.values(manifest)) {
+                if (recurso.src?.endsWith('fixtures/index.ts')) {
+                    recurso.prefetch = false
+                    recurso.preload = false
+                }
+            }
+        },
+    },
+
     eslint: {
         config: {
             stylistic: {

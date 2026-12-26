@@ -32,11 +32,11 @@ describe('Ajustes · catálogo único', () => {
         useUsuarioActual().value = null
     })
 
-    it('ocho grupos con los nombres aprobados y 29 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig; Avisos junta dos y Ajustes agrupados reúne 5 en 3, 13 dic; Cuentas de ingreso, 16 dic), cada una una sola vez', () => {
+    it('ocho grupos con los nombres aprobados y 29 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig; Avisos junta dos y Ajustes agrupados reúne 5 en 3, 13 dic; Cuentas de ingreso, 16 dic; Zonas y Directorio de clientes, 26 dic), cada una una sola vez', () => {
         expect(SECCIONES_CONFIGURACION.map(seccion => seccion.etiqueta)).toEqual(['Empresa y fiscal', 'Facturación y cobro', 'Clientes y portal', 'Red y equipos', 'Comunicación e integraciones', 'Usuarios y seguridad', 'Apariencia y reportes', 'Sistema'])
-        expect(PAGINAS_AJUSTES).toHaveLength(29)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(29)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(29)
+        expect(PAGINAS_AJUSTES).toHaveLength(31)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(31)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(31)
         expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).toEqual(expect.arrayContaining(['Empresas', 'Datos de la empresa', 'Régimen e impuestos', 'Conceptos y adicionales', 'Corte, caídas y retiro', 'Avisos', 'Registro de fallos']))
         // «Canales de aviso» y «Plantillas de avisos» ya no son entradas: sus rutas llevan a Avisos (PM, 13 dic 2026).
         expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).not.toContain('Canales de aviso')
@@ -138,14 +138,15 @@ describe('Ajustes · catálogo único', () => {
         expect(resaltar('Régimen', 'regi')).toEqual([{ texto: 'Régi', marca: true }, { texto: 'men', marca: false }])
     })
 
-    it('Ajustes agrupados: tres entradas «Todo junto» con sus pestañas y los id viejos apuntando a ellas', () => {
+    it('Ajustes agrupados: las entradas con pestañas (tres «Todo junto» y Directorio de clientes) y los id viejos apuntando a ellas', () => {
         const entradas = PAGINAS_AJUSTES.filter(p => p.pestanas)
         expect(entradas.map(p => [p.id, p.etiqueta, p.ruta, p.destacada])).toEqual([
             ['bancos', 'Bancos', '/configuracion/bancos', 'Todo junto'],
             ['portal-cliente', 'Portal del cliente', '/configuracion/portal-cliente', 'Todo junto'],
+            ['directorio-ajustes', 'Directorio de clientes', '/configuracion/directorio', 'Nuevo'],
             ['respaldos', 'Respaldos e importación', '/configuracion/respaldos', 'Todo junto'],
         ])
-        expect(entradas.map(p => p.frase)).toEqual(['Cuentas propias · Bancos de origen', 'Contraseña · Nodos en otros servidores', 'Respaldos · Importar · Exportar'])
+        expect(entradas.map(p => p.frase)).toEqual(['Cuentas propias · Bancos de origen', 'Contraseña · Nodos en otros servidores', 'Servidores · Quién puede buscar · Este servidor comparte', 'Respaldos · Importar · Exportar'])
         // Bancos ya no es una sección de cada empresa: sale en la lista también para quien entra por Empresas.
         expect(PAGINAS_AJUSTES.find(p => p.id === 'bancos')?.enEmpresa).toBeUndefined()
         expect(ubicacionConfiguracion('/configuracion/respaldos')?.seccion.id).toBe('config-sistema')

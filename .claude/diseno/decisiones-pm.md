@@ -1733,3 +1733,86 @@ Pantallas de lo que A1 (NUC-3), A6 (INF-7) y A2 (RADIUS-9) dejaron en la API (`d
 - **Router:** en «Editar», bajo el secreto RADIUS, la casilla «Permitir clientes de otros NAS» con la ayuda de A2. Solo con RADIUS.
 - **Eventos de red de tipo `radius`:** etiqueta «RADIUS» (`shield-x`) y el resultado escrito: «Rechazado: el cliente no es de este router» (rojo), «Registrado: el cliente entró por otro router» (ámbar, modo `registrar`) o «Ignorado: el paquete decía ser de otro router» (rojo). En la ficha del router no cuentan como «Un comando reciente falló».
 - **Pendiente de diseño: tarjeta «Clientes que entran por otro router»** (`NasDistintosTarjeta`, `GET /red/nas-distintos?dias=7`). Sin tablero: se siguió el patrón de `RoutersDuplicadosAviso`. Va en Red › Routers, debajo de los contadores y antes de la lista, siempre (el modo es de toda la instalación): el modo vigente como etiqueta («Solo se registra» ámbar o «Solo desde su router» verde), «N clientes entran por otro router · últimos 7 días» y una fila por router con los NAS por los que entraron, cuándo fue el último y «Ver servicios» (`/servicios?router=`). Con `registrar` y la lista vacía, aviso verde «Ya se puede activar el bloqueo: cambia `RADIUS_NAS_MODO=rechazar` y corre `argosisp levantar`». En la ficha del router aparece solo si ese router tiene clientes que entraron por otro. Si la lectura falla, el error con «Reintentar». Falta que el PM apruebe el lugar y los textos.
+
+## Directorio de clientes (aprobado 26 dic)
+
+**Aprobado por el PM el 26 dic 2026** («Apruebo el diseño»), con las recomendaciones de abajo: 1) buscador en Día a día y en Ctrl K; 2) Ajustes con una sola entrada y tres pestañas; 3) se crea la pantalla de Zonas; 4) municipio en texto libre; 5) aviso en la campana (◆ 1, se construye); 6) `/conectar` dice «en Horus o en otro Argos»; 7) un solo «Buscando…» para toda la búsqueda (sin goteo por ahora, ◆ 3 queda para después). ◆ 2, ◆ 4 y ◆ 5 quedan opcionales con el sustituto dibujado.
+
+Pantallas para buscar a un cliente en todos los servidores Argos a la vez (contrato Iris §16, API ya en `main`). Generador `generadores/directorio_1226.py`, tableros `Dir*` (escritorio y `*Movil`), imágenes en `capturas/directorio-1226/`.
+
+### Dónde va cada pantalla
+
+| Pantalla | Lugar en el menú | Ruta | Permiso |
+| --- | --- | --- | --- |
+| Buscador | **Día a día › Directorio**, debajo de Clientes. También en Buscar (Ctrl K): «Buscar en todos los servidores» | `/directorio` | `directorio.buscar` (y el directorio encendido) |
+| Servidores | **Ajustes › Comunicación e integraciones › Directorio de clientes**, pestaña «Servidores» | `/configuracion/directorio/servidores` | `directorio.conexiones` |
+| Quién puede buscar | Misma entrada, pestaña «Quién puede buscar» | `/configuracion/directorio/alcances` | `directorio.alcance` |
+| Este servidor comparte | Misma entrada, pestaña «Este servidor comparte» | `/configuracion/directorio/compartir` | `directorio.exponer` |
+| Zonas (con Municipio) | **Ajustes › Clientes y portal › Zonas** (pantalla nueva: hoy no existe) | `/configuracion/zonas` | `zonas.ver`, `zonas.crear`, `zonas.editar` |
+
+Es una sola entrada en Ajustes con tres pestañas, como «Portal del cliente»: cada pestaña aparece solo con su permiso, y la entrada aparece si se tiene cualquiera de los tres.
+
+### Textos
+
+- **Niveles:** «Ninguno» (no busca ahí), «Resultado» (ve nombre, zona, estado y cuántos servicios), «Básica» (ve además teléfono, correo y dirección), «Servicios» (ve además sus servicios con plan y estado).
+- **Estado de un servidor** (ícono + texto + color, y debajo qué pasó y qué hacer): «Responde» (verde), «No responde» (ámbar, tardó más de 2 s o dio error), «Sin acceso» (rojo: el otro servidor revocó la conexión o dejó de compartir), «Versión incompatible» (ámbar: actualizar el que esté atrás), «En pausa» (gris: no respondió 3 veces, se vuelve a probar solo en 30 s), «Identificador cambiado» (rojo: respondió otra máquina; hace falta un enlace nuevo) y «Sin probar» (gris).
+- **Estado del cliente:** los colores fijos del servicio: Activo verde, Limitado ámbar, Suspendido rojo, Retirado gris, Por instalar celeste, Sin servicios gris.
+- **Búsqueda:** «Búsqueda completa. Respondieron los 4 servidores» (verde) o «Faltan servidores: Oriente y Altiplano. Lo que ves llegó de Norte y Sur» con «Reintentar los que faltan» (ámbar). Con servidores sin responder nunca se dice «no existe».
+- **Rótulo del grupo:** «Misma ficha · grupo 1» (celeste): el mismo cliente en dos empresas del mismo servidor.
+- **Siempre visible:** «Nunca por NIT ni DPI» en el buscador y «Sin saldos ni documentos: eso se ve en el panel de su servidor» en la vista rápida.
+- **Regla de arriba en «Quién puede buscar»:** «Por defecto nadie busca, ni el administrador».
+
+### Decisiones tomadas
+
+1. El buscador busca **solo al pulsar** «Buscar» o Enter: cada búsqueda pregunta a todos los servidores y cuenta para el tope por minuto.
+2. Resultados **agrupados por servidor**, cada grupo con su estado, cuántos resultados dio y hasta qué nivel ve la persona ahí. Un servidor que no respondió queda con su aviso y su «Reintentar», nunca como «0 resultados».
+3. **Vista rápida al lado de la lista** (sin quitarle la lista), con dos pestañas: Básica y Servicios. Si el alcance no llega a Servicios, la pestaña lo explica. «Abrir ficha» solo en el servidor propio; en los otros, «Copiar código» (abrir en el otro servidor es de la fase F4).
+4. **El enlace de conexión se ve una sola vez**, con «Copiar», el vencimiento contando (15 min) y «Ya lo copié».
+5. «Dar de baja» un servidor, «Revocar» un directorio y apagar el directorio o la exposición: **confirmación con resumen y botón rojo** (nivel 1). La API no recibe motivo.
+6. «Quién puede buscar» se elige **por rol y por persona**. Por persona, cada fila dice lo que da su rol y la primera opción es «Como su rol». Lo que el otro servidor no permite aparece apagado con su explicación. Las empresas demo van marcadas y en «Ninguno».
+7. Si el rol no tiene el permiso «Buscar en el directorio», un aviso ámbar con «Abrir Roles y permisos».
+8. En Zonas, **Municipio es opcional y texto libre**; una lista avisa cuántas zonas no lo tienen.
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿El buscador va en Día a día?** Recomiendo que sí, debajo de Clientes, y además en Buscar (Ctrl K).
+2. **¿Ajustes con una sola entrada y tres pestañas?** Recomiendo que sí, como «Portal del cliente».
+3. **Zonas no tiene pantalla hoy.** Recomiendo crearla en Ajustes › Clientes y portal con nombre, municipio y empresa sugerida.
+4. **¿Municipio libre o de una lista?** Recomiendo texto libre ahora; la lista de los 340 municipios queda para después si hay errores de escritura.
+5. **¿Avisar en la campana cuando un servidor queda «Sin acceso» o con «Identificador cambiado»?** Recomiendo que sí (◆ 1).
+6. **La página que abre el enlace `/conectar` en el navegador** hoy dice «se pega en Horus». Recomiendo cambiarla a «se pega en Horus o en otro Argos (Directorio de clientes)».
+7. **Resultados que van llegando de a poco** (pedido L1 del plan). La API responde todo junto en 2,5 s como mucho. Recomiendo mostrar «Buscando…» por servidor y dejar el goteo para después (◆ 3).
+
+### API que falta (◆)
+
+| ◆ | Qué falta | Dónde se ve | Dueño |
+| --- | --- | --- | --- |
+| 1 | Aviso en la campana para quien tiene `directorio.conexiones` cuando un servidor pasa a `sin_acceso` (incluido `uid_cambiado`); hoy solo sale el evento interno `directorio.conexion_cambiada` | `DirServidores` (pregunta 5) | A1 / notify |
+| 2 | «Último uso» de cada credencial que este servidor dio (`CredencialDirectorio.ultimo_uso_en`) y `motivo` al revocar, si el PM lo pide | `DirCompartir` | A1 |
+| 3 | Resultados por goteo (cada servidor apenas responde): hoy `POST /directorio/buscar` responde todo junto | `DirBuscador` | A1 |
+| 4 | `CredencialDirectorio.empresas` trae solo ids: el panel resuelve los nombres con las empresas que ve; si una no la ve, se muestra «1 empresa más» | `DirCompartir` | A1 (opcional) |
+| 5 | Cuántas personas buscan en un servidor (para el resumen de «Dar de baja» y «Apagar») | `DirServidores` | A1 (opcional; sin él, el resumen omite esa línea) |
+
+### Construido en el panel (A4, 26 dic) y diferencias con los tableros
+
+Ajustes de texto pedidos por Iris (comparó con lo que ve la persona allá), ya aplicados en el panel:
+
+1. **Quién puede buscar, nivel «Resultado»:** «Resultado: ve nombre, zona, estado y cuántos servicios. No alcanza para abrirle un ticket desde Iris» (el tablero decía solo la primera frase).
+2. **Junto a la regla de quién puede buscar**, una línea más: «Para buscar desde Iris, además: su permiso en Iris y su usuario de Argos vinculado».
+3. **Servidores:** la etiqueta «Iris ve el buscador» pasa a «Disponible para Iris», con debajo «Puede tardar hasta 6 horas en aparecer. Para verlo ya: en Iris, Integraciones › Argos › Revisar ahora».
+4. **«Excluir este servidor»** lleva la nota «En Iris el servidor propio nunca aparece en "otros Argos"».
+5. **Rótulos iguales a Iris:** «Por instalar» pasa a «Pendiente de instalación»; el rótulo del grupo `misma_ficha` pasa de «Misma ficha · grupo 1» a «Mismo cliente en otra empresa», sin número.
+6. **Servidores:** un servidor con `contrato_directorio` 1.0.x lleva una marca ámbar «Conviene actualizar» aunque responda.
+
+Diferencias del panel con los tableros (para corregir el tablero o la API, no calladas):
+
+- **Rutas de Ajustes:** las pestañas van en `/configuracion/directorio?pestana=servidores|alcances|compartir`, como las demás entradas agrupadas (Bancos, Portal del cliente); `/configuracion/directorio/servidores`, `/alcances` y `/compartir` redirigen a su pestaña.
+- **Título y migas:** como en el resto de Ajustes, «Directorio de clientes» y su frase van encima de la tarjeta (no dentro) y las migas terminan en la entrada, sin la pestaña. En el buscador las migas son «Inicio › Día a día › Directorio» y el menú dice «Directorio».
+- **Estado de cada servidor en Servidores:** la API no da el último estado de una conexión (pedido a A1 en `a4.md`). El panel muestra «Sin probar» hasta pulsar «Probar» (o el último estado que da `GET /directorio/servidores` si la persona puede buscar), «Sin acceso» e «Identificador cambiado» con su fecha; nunca un «Responde» inventado. En «Quién puede buscar» el encabezado de cada servidor lleva solo los estados guardados (sin acceso, identificador cambiado).
+- **Resultado de conectar, probar y guardar:** avisos de la esquina (toast) en lugar de la isla dibujada; la isla queda para «N cambios sin guardar» en Quién puede buscar.
+- **Quién puede buscar:** la lista de roles dice «N servidores · hasta X» o «Nadie busca»; la de personas, solo sus roles (sin «ajustada aquí / como su rol», que pediría leer el alcance de cada persona). El encabezado del rol dice «Lo que elijas vale para todas las personas con este rol» sin el número de personas. Las opciones que pasan del tope del servidor quedan apagadas; la explicación va en el encabezado del servidor («Este servidor te deja ver hasta …»), no en un globo por opción. Necesita además `roles.ver` y `usuarios.ver` para listar.
+- **Dar de baja y Apagar:** el resumen omite «Quién busca ahí» (◆ 5).
+- **Tope de búsquedas:** «Llegaste al tope de búsquedas por minuto. Espera un momento…» sin «en 40 segundos» (el `Retry-After` va en la cabecera).
+- **Teléfono:** la vista rápida y el detalle del rol o la persona van a pantalla completa con «‹ Volver» dentro de la tarjeta; la cabecera del teléfono es la del marco del panel (marca y botones), no «‹ Directorio / Buscar en todos los servidores».
+- **Campana:** sin avisos del directorio sigue siendo el enlace a Comprobantes; con alguno abre un menú con cada aviso («Sin acceso a Costa», «Occidente cambió de identificador», «Petén: versión incompatible») que lleva a Servidores.
+- **Zonas:** el menú «⋯» de cada zona trae solo «Editar» (sin desactivar ni borrar); las desactivadas se ven en gris con «Desactivada».
