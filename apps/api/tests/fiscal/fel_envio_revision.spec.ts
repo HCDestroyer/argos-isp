@@ -14,7 +14,7 @@ import {
 import { errorDe } from '#tests/contabilidad/ayudas_contabilidad'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import { controlFelFalso } from '#fiscal/fel/falso'
-import { PrepararEnvioDte } from '#fiscal/actions/certificar_dte'
+import CertificarDte, { PrepararEnvioDte } from '#fiscal/actions/certificar_dte'
 import AnularFactura from '#billing/actions/anular_factura'
 import AnularPago from '#billing/actions/anular_pago'
 import RegistrarPago from '#billing/actions/registrar_pago'
@@ -238,5 +238,30 @@ test.group('FEL · revisión del envío en tres pasos', (group) => {
         assert.equal(error.codigo, 'dte_en_proceso')
         assert.equal(await factura(f.id).then((r) => r.estado), 'por_certificar')
         assert.equal(await estadoDte(f.id), 'enviando')
+    })
+
+    test('H4: el paso 1 respeta la espera del reintento y el tope agotado (proximo_intento)', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        await sinPendientesAjenos(e)
+        const s = await servicioFel(e, 'emitir', '150.00', await crearClienteFila(datosNit()))
+        const f = s.facturas[0]!
+        controlFelFalso.siguiente.push('error_temporal')
+        await cola(e)
+        const [dte] = await dtesDe('factura', f.id)
+        assert.equal(dte!.estado, 'error_temporal')
+        // una corrida que lo tenía en su lista (o una llamada directa) antes de que venza la espera
+        const antes = await new CertificarDte().execute({ dte_id: Number(dte!.id) }, e.ctx)
+        assert.equal(antes.omitido, 'espera_reintento')
+        // tope agotado: sin proximo_intento no se reintenta solo
+        await db.rawQuery('UPDATE fiscal.dte SET proximo_intento = NULL WHERE id = ?', [dte!.id])
+        const agotado = await new CertificarDte().execute({ dte_id: Number(dte!.id) }, e.ctx)
+        assert.equal(agotado.omitido, 'espera_reintento')
+        assert.equal(controlFelFalso.llamadas.certificar, 1)
+        // vencida la espera, se envía
+        await adelantarReintento(Number(dte!.id))
+        const despues = await new CertificarDte().execute({ dte_id: Number(dte!.id) }, e.ctx)
+        assert.equal(despues.estado, 'certificado')
     })
 })

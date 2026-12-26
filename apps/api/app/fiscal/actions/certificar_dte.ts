@@ -189,15 +189,21 @@ export class PrepararEnvioDte extends DomainAction<EntradaCertificarDte, Prepara
         t.fijarEntidad('dte', input.dte_id)
         const fin = (resultado: ResultadoCertificarDte): Preparacion => ({ tipo: 'fin', resultado })
         const { rows: tomado } = (await t.trx.rawQuery(
-            `SELECT id, (estado = 'enviando' AND (proximo_intento IS NULL OR proximo_intento > now())) AS ocupado
+            `SELECT id,
+                    (estado = 'enviando' AND (proximo_intento IS NULL OR proximo_intento > now())) AS ocupado,
+                    (estado IN ('pendiente', 'error_temporal')
+                        AND (proximo_intento IS NULL OR proximo_intento > now())) AS espera
                FROM fiscal.dte WHERE id = ? FOR NO KEY UPDATE SKIP LOCKED`,
             [input.dte_id],
-        )) as { rows: Array<{ ocupado: boolean }> }
+        )) as { rows: Array<{ ocupado: boolean; espera: boolean }> }
         if (tomado.length === 0) return fin({ dte_id: input.dte_id, estado: null, omitido: 'en_proceso' })
         const dte = await verDte(input.dte_id, t.trx)
         t.fijarEmpresa(dte.empresa_id)
         // otra copia lo está enviando (plazo vigente)
         if (tomado[0]!.ocupado) return fin({ dte_id: dte.id, estado: dte.estado, omitido: 'en_proceso' })
+        // aún no le toca: la espera del reintento (o el tope agotado, sin `proximo_intento`) se respeta
+        // aunque lo pida una corrida con la lista vieja; la contingencia no tiene espera
+        if (tomado[0]!.espera) return fin({ dte_id: dte.id, estado: dte.estado, omitido: 'espera_reintento' })
         if (!['pendiente', 'error_temporal', 'contingencia', 'enviando'].includes(dte.estado)) {
             return fin({ dte_id: dte.id, estado: dte.estado, omitido: dte.estado })
         }
