@@ -1,14 +1,18 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { ReglaNegocio, ValidacionFallida } from '#shared/errores'
 import { cifrar } from '#shared/cifrado'
-import { errorUrl, origenHorus } from '#integraciones/horus/configuracion'
+import { errorUrl, origenHorus, permiteHttp } from '#integraciones/horus/configuracion'
 import { generarSecretoWebhook } from '#integraciones/horus/firma'
 import { bloquearConector, guardarConector } from '#integraciones/horus/escritura'
 import { RUTA_RECEPTOR, vistaDeFila, type VistaConector } from '#integraciones/horus/panel'
 import { HorusRespondioError } from '#integraciones/horus/errores'
 import { emisorTokenHorus } from '#integraciones/horus/token_argos'
 import { validarDatosDeHorus } from '#integraciones/horus/actions/canjear_enlace_horus'
+
+/** `fetch` con el destino validado por DNS y la conexión fijada (INF-16) */
+const fetchDestino = crearFetchSeguro(permiteHttp)
 
 export const RUTA_CANJE_HORUS = '/api/v1/integrations/argosisp/conexion/canjear'
 export const TIMEOUT_CANJE_MS = 10_000
@@ -78,7 +82,7 @@ export default class ConectarConEnlaceHorus extends DomainAction<EntradaConectar
 
         let respuesta: Response
         try {
-            respuesta = await fetch(`${urlHorus}${RUTA_CANJE_HORUS}`, {
+            respuesta = await fetchDestino(`${urlHorus}${RUTA_CANJE_HORUS}`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', accept: 'application/json' },
                 body: JSON.stringify({

@@ -1,10 +1,14 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import { randomUUID } from 'node:crypto'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
-import { desdeFila, TABLA_CONECTOR, type FilaConector } from '#integraciones/horus/configuracion'
+import { desdeFila, TABLA_CONECTOR, type FilaConector, permiteHttp } from '#integraciones/horus/configuracion'
 import { ErrorHorus, llamarHorus } from '#integraciones/horus/cliente'
 import { cabecerasFirmadas } from '#integraciones/horus/firma'
 import { TIMEOUT_ENVIO_MS } from '#integraciones/horus/envios'
+
+/** `fetch` con el destino validado por DNS y la conexión fijada (INF-16) */
+const fetchDestino = crearFetchSeguro(permiteHttp)
 
 export interface ResultadoPruebaHorus {
     ok: boolean
@@ -59,7 +63,7 @@ export default class ProbarHorus extends DomainAction<Record<string, never>, Res
                 payload: {},
             })
             try {
-                const respuesta = await fetch(config.webhookSalidaUrl, {
+                const respuesta = await fetchDestino(config.webhookSalidaUrl, {
                     method: 'POST',
                     headers: cabecerasFirmadas(config.webhookSalidaSecreto, id, cuerpo),
                     body: cuerpo,

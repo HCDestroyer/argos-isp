@@ -1,6 +1,7 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import logger from '@adonisjs/core/services/logger'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
-import { configIris, contratoAdmite, leerFilaIris } from '#integraciones/iris/configuracion'
+import { configIris, contratoAdmite, leerFilaIris, permiteHttpIris } from '#integraciones/iris/configuracion'
 import { mensajeriaIrisDe, type CanalMensajeriaIris } from '#integraciones/iris/capacidades_iris'
 import { ConectorIrisNoDisponible, IrisRespondioError } from '#integraciones/iris/errores'
 import { rutaPlantillaIrisValida } from '#integraciones/iris/actions/abrir_en_iris'
@@ -129,11 +130,13 @@ export class IrisSinRespuesta extends Problema {
     }
 }
 
-let fetchPlantillas: typeof fetch = (...args) => fetch(...args)
+/** destino validado con DNS y conexión fijada (INF-16, `#integraciones/destino_seguro`) */
+const fetchPlantillasSeguro = crearFetchSeguro(permiteHttpIris)
+let fetchPlantillas: typeof fetch = fetchPlantillasSeguro
 
 /** Las pruebas reemplazan `fetch` (Iris falso); sin argumento, el real. */
 export function fijarFetchPlantillasWhatsappIris(fn?: typeof fetch): void {
-    fetchPlantillas = fn ?? ((...args) => fetch(...args))
+    fetchPlantillas = fn ?? fetchPlantillasSeguro
 }
 
 function textoONull(valor: unknown, max: number): string | null {

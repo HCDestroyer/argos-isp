@@ -1,9 +1,13 @@
+import { crearFetchSeguro } from '#integraciones/destino_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { usuarioDelActor } from '#shared/contexto'
 import { ValidacionFallida, type ErrorCampo } from '#shared/errores'
-import { configIris, errorUrlIris } from '#integraciones/iris/configuracion'
+import { configIris, errorUrlIris, permiteHttpIris } from '#integraciones/iris/configuracion'
 import { ConectorIrisNoDisponible, IrisRechazoDestino, IrisRespondioError } from '#integraciones/iris/errores'
+
+/** `fetch` con el destino validado por DNS y la conexión fijada (INF-16) */
+const fetchDestino = crearFetchSeguro(permiteHttpIris)
 
 /** Ruta de tickets de autologin en Iris (contrato Iris §1.3: `<prefijo>` = `integraciones/argosisp`). */
 export const RUTA_TICKETS_IRIS = '/api/v1/integraciones/argosisp/sso/tickets'
@@ -75,7 +79,7 @@ export default class AbrirEnIris extends DomainAction<EntradaAbrirEnIris, Salida
 
         let respuesta: Response
         try {
-            respuesta = await fetch(`${config.urlBase}${RUTA_TICKETS_IRIS}`, {
+            respuesta = await fetchDestino(`${config.urlBase}${RUTA_TICKETS_IRIS}`, {
                 method: 'POST',
                 headers: {
                     authorization: `Bearer ${config.token}`,
