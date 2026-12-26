@@ -8,6 +8,7 @@ import {
     crearServicio,
     crearSesion,
     nitAleatorio,
+    procesarCodigosEncolados,
     usarEnviadorCodigo,
 } from '#tests/portal/ayudas_portal'
 import { mascararCorreo } from '#portal/acceso/codigos'
@@ -68,6 +69,9 @@ test.group('Portal: acceso por código', (group) => {
         )
         assert.equal(pedido.body().destino, null)
         assert.match(pedido.body().solicitud, /^[0-9a-f-]{36}$/)
+        // PORTAL-6: la petición solo encola; el envío lo hace el worker.
+        assert.lengthOf(enviador.mensajes, 0)
+        await procesarCodigosEncolados(pedido.body().solicitud)
         assert.lengthOf(enviador.mensajes, 1)
         assert.equal(enviador.mensajes[0]!.canal, 'correo')
         assert.equal(enviador.mensajes[0]!.destino, 'cliente.uno@example.com')
@@ -150,13 +154,14 @@ test.group('Portal: acceso por código', (group) => {
 
     test('por usuario PPPoE también identifica al cliente', async ({ client, assert }) => {
         const s = await crearServicio({ nit: nitAleatorio() })
-        await estado(
+        const pedido = await estado(
             client
                 .post('/api/v1/portal/codigo')
                 .header('X-Forwarded-For', ipNueva())
                 .json({ identificador: s.userPpp }),
             202,
         )
+        await procesarCodigosEncolados(pedido.body().solicitud)
         assert.lengthOf(enviador.mensajes, 1)
     })
 
@@ -177,6 +182,7 @@ test.group('Portal: acceso por código', (group) => {
             )
             assert.deepEqual(Object.keys(respuesta.body()).sort(), ['destino', 'expira_en', 'solicitud'])
             assert.isNull(respuesta.body().destino)
+            assert.deepEqual(await procesarCodigosEncolados(respuesta.body().solicitud), [])
 
             const intento = await estado(
                 client
@@ -196,13 +202,14 @@ test.group('Portal: acceso por código', (group) => {
     }) => {
         const nit = nitAleatorio()
         await crearServicio({ nit, email: 'registrado@example.com' })
-        await estado(
+        const pedido = await estado(
             client
                 .post('/api/v1/portal/codigo')
                 .header('X-Forwarded-For', ipNueva())
                 .json({ identificador: nit, email: 'atacante@example.com', destino: 'atacante@example.com' }),
             202,
         )
+        await procesarCodigosEncolados(pedido.body().solicitud)
         assert.equal(enviador.mensajes[0]!.destino, 'registrado@example.com')
     })
 
@@ -212,17 +219,19 @@ test.group('Portal: acceso por código', (group) => {
         const sinCanalTelegram = nitAleatorio()
         await crearServicio({ nit: sinCanalTelegram, telegram: '777002', canal: 'telegram' })
 
-        await client
+        const uno = await client
             .post('/api/v1/portal/codigo')
             .header('X-Forwarded-For', ipNueva())
             .json({ identificador: conTelegram })
+        await procesarCodigosEncolados(uno.body().solicitud)
         assert.deepInclude(enviador.mensajes[0], { canal: 'telegram', destino: '777001' })
 
         enviador.canales = ['correo']
-        await client
+        const dos = await client
             .post('/api/v1/portal/codigo')
             .header('X-Forwarded-For', ipNueva())
             .json({ identificador: sinCanalTelegram })
+        await procesarCodigosEncolados(dos.body().solicitud)
         assert.deepInclude(enviador.mensajes[1], { canal: 'correo', destino: 'maria@example.com' })
     })
 
@@ -276,6 +285,7 @@ test.group('Portal: acceso por código', (group) => {
             client.post('/api/v1/portal/codigo').header('X-Forwarded-For', ip).json({ identificador: nit }),
             202,
         )
+        await procesarCodigosEncolados(pedido.body().solicitud)
         const codigo = enviador.ultimoCodigo()
         const malo = codigo === '000000' ? '111111' : '000000'
         const solicitud = pedido.body().solicitud
@@ -327,14 +337,17 @@ test.group('Portal: acceso por código', (group) => {
         const nit = nitAleatorio()
         await crearServicio({ nit })
         const ip = ipNueva()
-        const pedir = () =>
-            estado(
+        const pedir = async () => {
+            const pedido = await estado(
                 client
                     .post('/api/v1/portal/codigo')
                     .header('X-Forwarded-For', ip)
                     .json({ identificador: nit }),
                 202,
             )
+            await procesarCodigosEncolados(pedido.body().solicitud)
+            return pedido
+        }
         const verificar = (solicitud: string, codigo: string, status: number) =>
             estado(
                 client
@@ -372,23 +385,27 @@ test.group('Portal: acceso por código', (group) => {
         const s = await crearServicio({ nit })
         await crearSesion(s, { ipv4: '198.51.100.80' })
         for (let i = 0; i < 2; i += 1) {
-            await estado(
+            const pedido = await estado(
                 client
                     .post('/api/v1/portal/codigo')
                     .header('X-Forwarded-For', ipNueva())
                     .json({ identificador: nit }),
                 202,
             )
+            await procesarCodigosEncolados(pedido.body().solicitud)
         }
         assert.lengthOf(enviador.mensajes, 2)
 
-        await estado(
+        const tercero = await estado(
             client
                 .post('/api/v1/portal/codigo')
                 .header('X-Forwarded-For', ipNueva())
                 .json({ identificador: nit }),
             202,
         )
+        // El worker lo descarta por el límite y lo audita; la respuesta no cambió.
+        const [procesado] = await procesarCodigosEncolados(tercero.body().solicitud)
+        assert.deepEqual(procesado!.resultado, { resultado: 'limite' })
         assert.lengthOf(enviador.mensajes, 2)
 
         const porIp = await estado(
@@ -401,18 +418,27 @@ test.group('Portal: acceso por código', (group) => {
         assert.isAbove(Number(porIp.header('retry-after')), 0)
     })
 
-    test('si el canal falla responde 503 y el código no queda guardado', async ({ client, assert }) => {
+    test('si el canal falla: 202 igual, el fallo queda en el worker y el código no queda guardado', async ({
+        client,
+        assert,
+    }) => {
         const nit = nitAleatorio()
         const s = await crearServicio({ nit })
         enviador.fallar = true
+        // PORTAL-6: antes respondía 503 (y así se sabía que el NIT era de un cliente).
         const respuesta = await estado(
             client
                 .post('/api/v1/portal/codigo')
                 .header('X-Forwarded-For', ipNueva())
                 .json({ identificador: nit }),
-            503,
+            202,
         )
-        assert.equal(respuesta.body().type, 'urn:argosisp:problema:envio_codigo_fallido')
+        assert.isNull(respuesta.body().destino)
+        const [procesado] = await procesarCodigosEncolados(respuesta.body().solicitud)
+        assert.equal(
+            (procesado!.error as { tipo?: string }).tipo,
+            'urn:argosisp:problema:envio_codigo_fallido',
+        )
         const codigos = await db.from('core.portal_codigos').where('cliente_id', s.clienteId).count('* as n')
         assert.equal(Number(codigos[0].n), 0)
         // El intento fallido queda en notify.envios (transacción propia de EnviarMensajeDirecto)
@@ -423,6 +449,14 @@ test.group('Portal: acceso por código', (group) => {
             .firstOrFail()
         assert.equal(envio.estado, 'fallido')
         assert.include(envio.error, 'SMTP caído')
+        // y en la auditoría del envío, como error
+        const auditado = await db
+            .from('audit.acciones')
+            .where('accion', 'portal.enviar_codigo')
+            .where('entidad_id', s.clienteId)
+            .select('resultado')
+            .firstOrFail()
+        assert.equal(auditado.resultado, 'error')
     })
 
     test('sin canal configurado (ni correo ni Telegram) por IP: 422 sin_destino y nada enviado', async ({
@@ -451,6 +485,7 @@ async function entrar(client: ApiClient, nit: string): Promise<string> {
         .post('/api/v1/portal/codigo')
         .header('X-Forwarded-For', ip)
         .json({ identificador: nit })
+    await procesarCodigosEncolados(pedido.body().solicitud)
     const verificado = await client
         .post('/api/v1/portal/verificar')
         .header('X-Forwarded-For', ip)

@@ -11,7 +11,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { setup, url, useTestContext } from '@nuxt/test-utils/e2e'
 import { SONDAS } from '../../server/utils/portalCautivo'
-import { hashScript, scriptsEnLinea } from '../../server/utils/cabecerasSeguridad'
+import { scriptsEnLinea } from '../../server/utils/cabecerasSeguridad'
 import { BUILD_PRUEBAS, RAIZ_PORTAL, levantarApiFalsa, pedir, servidorCon, type Respuesta } from './ayudas'
 import { EMPRESA_FIXTURE } from '../../fixtures/empresa'
 
@@ -205,18 +205,24 @@ describe('seguridad (semana 3, tarea 3)', () => {
 
     const HOST = 'portal.argosisp.example'
 
-    it.each(['/corte', '/entrar', '/cuenta', '/contacto'])('%s: CSP con el hash de cada script en línea, sin iframes ni X-Powered-By', async (ruta) => {
+    it.each(['/corte', '/entrar', '/cuenta', '/contacto'])('%s: CSP con el nonce de la petición en cada script de Nuxt, sin iframes ni X-Powered-By', async (ruta) => {
         const respuesta = await pedir(ruta, { host: HOST })
         expect(respuesta.status).toBe(200)
         const csp = String(respuesta.headers['content-security-policy'])
         expect(csp).toContain('frame-ancestors \'none\'')
         expect(csp).not.toMatch(/script-src[^;]*unsafe-(inline|eval)/)
         expect(csp).not.toMatch(/https?:\/\//)
+        const nonce = /script-src 'self' 'nonce-([\w+/=]+)';/.exec(csp)?.[1]
+        expect(nonce).toBeTruthy()
+        // PORTAL-5: el importmap, el modo de color y `window.__NUXT__`, todos con el nonce.
         const scripts = scriptsEnLinea(respuesta.cuerpo)
-        expect(scripts.length).toBeGreaterThan(0)
+        expect(scripts.length).toBeGreaterThanOrEqual(3)
         for (const script of scripts) {
-            expect(csp).toContain(hashScript(script))
+            expect(script.nonce, script.contenido.slice(0, 60)).toBe(nonce)
         }
+        // Uno nuevo en cada petición.
+        const otra = await pedir(ruta, { host: HOST })
+        expect(String(otra.headers['content-security-policy'])).not.toContain(`'nonce-${nonce}'`)
         expect(respuesta.headers['x-frame-options']).toBe('DENY')
         expect(respuesta.headers['x-content-type-options']).toBe('nosniff')
         expect(respuesta.headers['referrer-policy']).toBe('same-origin')

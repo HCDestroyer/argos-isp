@@ -246,3 +246,30 @@ export async function sesionDirecta(clienteId: number): Promise<{ cookie: string
         .returning('id')
     return { cookie: `argos_portal=${token}`, sesionId: Number(fila.id) }
 }
+
+/**
+ * PORTAL-6: `POST /portal/codigo` por identificador encola el envío en `portal-codigos`. Las pruebas
+ * hacen aquí lo que hace el worker de `notify:worker` (en este mismo proceso, con el enviador falso):
+ * procesa los jobs pendientes de la cola y los quita. Con `solicitud`, solo el de esa solicitud.
+ * Devuelve el resultado (o el error) de cada uno.
+ */
+export async function procesarCodigosEncolados(
+    solicitud?: string,
+): Promise<{ solicitud: string; resultado?: unknown; error?: unknown }[]> {
+    const { colaCodigosPortal, jobIdCodigo, procesarEnvioCodigo } = await import('#portal/cola_codigos')
+    const cola = colaCodigosPortal()
+    const jobs = solicitud
+        ? [await cola.getJob(jobIdCodigo(solicitud))].filter((j) => j !== undefined)
+        : await cola.getJobs(['waiting', 'delayed', 'prioritized'])
+    const salida: { solicitud: string; resultado?: unknown; error?: unknown }[] = []
+    for (const job of jobs) {
+        const datos = job.data as Parameters<typeof procesarEnvioCodigo>[0]
+        try {
+            salida.push({ solicitud: datos.solicitud, resultado: await procesarEnvioCodigo(datos) })
+        } catch (error) {
+            salida.push({ solicitud: datos.solicitud, error })
+        }
+        await job.remove()
+    }
+    return salida
+}

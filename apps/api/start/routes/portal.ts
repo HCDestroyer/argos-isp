@@ -443,8 +443,9 @@ const publicas: Ruta[] = [
         descripcion:
             'Con `identificador` (NIT/CUI o usuario PPPoE) o `por_ip: true` (desde /corte). El código ' +
             '(6 dígitos, `PORTAL_CODIGO_VIGENCIA_S`) va SIEMPRE al destino registrado del cliente. Por ' +
-            'identificador responde igual exista o no el cliente; por IP responde 422 `no_identificado` ' +
-            'o `sin_destino`. Máximo `PORTAL_CODIGO_MAX_HORA` códigos por cliente por hora; 503 si el ' +
+            'identificador responde igual exista o no el cliente (mismo cuerpo y status: el envío se ' +
+            'encola y nunca responde 503 por el canal); por IP responde 422 `no_identificado` ' +
+            'o `sin_destino`. Máximo `PORTAL_CODIGO_MAX_HORA` códigos por cliente por hora; por IP, 503 si el ' +
             `canal no acepta el mensaje. ${SOBRE_LA_IP}`,
         etiqueta: 'portal',
         seguridad: 'publico',
@@ -454,7 +455,7 @@ const publicas: Ruta[] = [
         cuerpo: solicitarCodigoValidator,
         respuesta: {
             status: 202,
-            descripcion: 'Código enviado (o solicitud ciega)',
+            descripcion: 'Código enviado por IP, o solicitud ciega por identificador (envío encolado)',
             esquema: PortalSolicitudCodigo,
         },
         handler: async (ctx, { cuerpo }) => {

@@ -30,8 +30,8 @@ suspendidos, que solo ven el walled garden). Atacantes considerados:
 | PORTAL-2 | Media | `GET /portal/destino-corte` entrega el código de corte a una IP identificada solo por asignación (sin PPPoE), y con ese código «Ver mi cuenta» abre la sesión que por IP se negaba | Corregido (2.ª ronda) |
 | PORTAL-3 | Baja | Las plantillas de documentos podían sacar datos sin escapar cambiando los delimitadores de Mustache (`{{=<% %>=}}<%& x %>`) | Corregido (mejorado) |
 | PORTAL-4 | Alta (diseño) | Contraseña por defecto común a todos los clientes de una empresa + documento = entrar como otro cliente que no la cambió, y fijarle una contraseña | Corregido (2.ª ronda) |
-| PORTAL-5 | Baja | La CSP del portal calcula el hash de **todos** los scripts en línea del HTML, así que no protege contra una inyección de HTML | Pendiente (recomendación) |
-| PORTAL-6 | Baja | `POST /portal/codigo` por identificador: el tiempo de respuesta (y un 503 si el canal falla) dice si el NIT o usuario PPPoE existe | Pendiente (recomendación) |
+| PORTAL-5 | Baja | La CSP del portal calcula el hash de **todos** los scripts en línea del HTML, así que no protege contra una inyección de HTML | Corregido (3.ª ronda) |
+| PORTAL-6 | Baja | `POST /portal/codigo` por identificador: el tiempo de respuesta (y un 503 si el canal falla) dice si el NIT o usuario PPPoE existe | Corregido (3.ª ronda) |
 | PORTAL-7 | Baja | `POST /portal/anuncios/:id/eventos` acepta cualquier `visitante`: con 30 peticiones por minuto por IP se inflan vistas y clics | Aceptado |
 | PORTAL-8 | Baja | Si `PORTAL_PROXIES_CONFIABLES` se solapa con la red de los clientes, un cliente escribe su `X-Forwarded-For` y suplanta otra IP | Pendiente (recomendación, A6) |
 | PORTAL-9 | Baja (doc) | `docs/seguridad/portal.md` decía que HSTS, el límite antes del validador, la `Idempotency-Key` acotada y el actor `cliente` estaban abiertos; ya estaban hechos | Corregido |
@@ -194,7 +194,7 @@ la acertada no suma fallos; límite de códigos; la sesión de `/corte` no fija 
 `acceso_contrasena.spec.ts` actualizado. Portal: `tests/nuxt/contrasena.test.ts` y `tests/e2e/acceso.spec.ts`
 (paso del código y caso sin canal, 390 y 1280 px, claro y oscuro, axe).
 
-### PORTAL-5 · Baja · Pendiente (recomendación)
+### PORTAL-5 · Baja · Corregido (3.ª ronda)
 
 `apps/portal/server/utils/cabecerasSeguridad.ts` (`cspDeHtml`) calcula el hash de cada `<script>` en línea
 del HTML ya renderizado, venga de Nuxt o no. Hoy no hay inyección posible (Vue escapa todo y no hay
@@ -204,12 +204,52 @@ Recomendación: hashear solo los scripts que emite Nuxt (estado, modo de color, 
 sus atributos o su contenido fijo, o pasar a `nonce`; necesita una prueba en navegador de las cuatro
 páginas, por eso no va en esta tanda.
 
-### PORTAL-6 · Baja · Pendiente (recomendación)
+**Arreglo (3.ª ronda, rama `agente/a5-seguridad-3`).** `nonce` por petición (128 bits de `randomBytes`). El
+plugin `server/plugins/seguridad.ts` lo pone en el hook `render:html` solo en las partes que arma Nuxt
+(`head`: modo de color e importmap; `bodyAppend`: `window.__NUXT__.config` y el payload) con
+`marcarScriptsDeNuxt`, y `render:response` manda `script-src 'self' 'nonce-…'`. Lo que renderizan los
+componentes (`body`, con `#teleports`) y los teleports a `body` (`bodyPrepend`) nunca reciben el nonce: un
+`<script>` inyectado ahí no corre. `cspDeHtml` y los hashes desaparecen. Nuxt reconoce ese nonce en el
+`head` (`extractCspNonce`) y lo reutiliza en sus scripts de streaming. `docs/seguridad/portal.md` corregido.
+
+**Prueba.** `apps/portal/tests/nuxt/seguridad.test.ts` (PORTAL-5: un `<script>` ajeno en el cuerpo o en un
+teleport no recibe el nonce y la CSP no tiene ni su hash ni `unsafe-inline`; con el código anterior ese
+script entraba por su hash), `tests/servidor/portal.test.ts` (servidor de producción: cada script de
+`/corte`, `/entrar`, `/cuenta` y `/contacto` lleva el nonce de la cabecera y cambia en cada petición) y
+`tests/e2e/csp.spec.ts` (`pnpm test:e2e:csp`, servidor de producción en Chromium: entrada, código, corte y
+cuenta, 390 y 1280 px, claro y oscuro, sin evento `securitypolicyviolation` ni mensaje de CSP en consola, la
+página hidrata y el modo de color se aplica). Sin el nonce en `head` la prueba de navegador falla (el
+importmap queda bloqueado y la página no hidrata).
+
+### PORTAL-6 · Baja · Corregido (3.ª ronda)
 
 `POST /portal/codigo` con `identificador`: si el cliente no existe responde al instante con la respuesta
 ciega; si existe, envía el correo o el Telegram dentro de la petición (cientos de ms) y responde 503 si el
 canal falla (`actions/solicitar_codigo.ts`). Con el límite por IP (30 por minuto) se puede confirmar si un
 NIT o usuario PPPoE es cliente. Recomendación: encolar el envío y responder igual en los dos casos.
+
+**Arreglo (3.ª ronda, rama `agente/a5-seguridad-3`).** Por identificador, `portal.solicitar_codigo` solo
+busca al cliente y, si existe, encola el job `enviar` en la cola BullMQ `portal-codigos`
+(`app/portal/cola_codigos.ts`: `jobId = codigo-<solicitud>`, sin el código, 3 intentos con backoff); si no
+existe, hace la misma ida y vuelta a esa cola sin encolar. Responde siempre 202 con la solicitud ciega
+(mismo cuerpo, mismo status, tiempo parecido) y nunca 503 por el canal; si Redis falla tampoco cambia la
+respuesta (queda en el log y como `envio: no_encolado` en la auditoría). El worker (dentro de
+`node ace notify:worker`, que ya carga los canales) corre la acción nueva `portal.enviar_codigo`
+(`actions/enviar_codigo.ts`): genera el código, guarda el hash con esa solicitud y lo envía al destino
+registrado; es idempotente por `solicitud` (UNIQUE), no envía una solicitud vencida, respeta
+`PORTAL_CODIGO_MAX_HORA` y, si el canal falla, audita el error y no deja código (el fallo queda en la cola
+y en `audit.acciones`). Las dos filas de auditoría comparten el `request_id` de la petición. Por IP y en la
+primera entrada con la contraseña de la empresa el envío sigue en la petición: ahí el cliente ya está
+identificado y la respuesta lo dice a propósito.
+
+**Prueba.** `apps/api/tests/portal/seguridad_auditoria_3.spec.ts`: con el canal caído, cliente existente e
+inexistente dan la misma respuesta (status, cabecera, claves, destino, vigencia), el error queda en
+`portal.enviar_codigo` con el `request_id` de la petición y no hay código; el job existe solo para el
+cliente existente y no lleva el código, la petición no envía nada ni escribe en `notify.envios`; procesar
+dos veces envía una sola vez; encolar dos veces deja un job; vencida no se envía; la mediana de tiempo de
+los dos casos difiere menos de 150 ms. Sin el arreglo fallan 2 de las 4 (503 contra 202 y sin job).
+`acceso.spec.ts` y las demás suites que piden código por identificador procesan la cola con
+`procesarCodigosEncolados()`.
 
 ### PORTAL-7 · Baja · Aceptado
 
@@ -229,7 +269,38 @@ para A6: que el diagnóstico de corte avise si alguna red de `network.redes_ipv4
 `docs/seguridad/portal.md` actualizado: HSTS (Caddy), límite antes del validador, `Idempotency-Key`
 acotada, actor `cliente` y la regla nueva de PORTAL-1.
 
+### Páginas HTML de la API (pendiente del índice y de NUC-4) · Corregido (3.ª ronda)
+
+`apps/api` no ponía `X-Frame-Options` ni `frame-ancestors`: en un despliegue sin el Caddy del instalador (el
+Caddyfile de producción sí pone `X-Frame-Options: DENY` en el dominio de la API) la página de la pasarela de
+prueba (`GET /pasarela/falsa/:cobro`, la única respuesta HTML de la API) y los PDF (aviso de cobro, recibo,
+nota de crédito) podían meterse en un iframe ajeno. Se revisó quién los muestra en un iframe: el panel
+muestra los PDF y los comprobantes desde una URL `blob:` (`FacturaImpresion`, `ComprobanteArchivo`,
+plantillas, libros) y el portal no usa iframes, así que `DENY` no rompe nada.
+
+**Arreglo.** `app/shared/cabeceras_seguridad.ts` (el middleware de NUC-4) pone en toda respuesta
+`X-Frame-Options: DENY` y `Content-Security-Policy: frame-ancestors 'none'` (si el handler pone su propia CSP,
+como los logos SVG y los adjuntos con `sandbox`, se respeta), y al terminar el handler, si la respuesta es
+`text/html`, cambia la CSP por `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;
+base-uri 'none'; frame-ancestors 'none'` (sin scripts ni recursos; sin `form-action` porque el formulario de
+la pasarela de prueba termina en un 303 al portal y Chrome aplica `form-action` a esa redirección). Los PDF
+solo llevan `frame-ancestors` para no tocar el visor del navegador.
+
+**Prueba.** `tests/portal/seguridad_auditoria_3.spec.ts`, grupo «páginas HTML de la API»: la pasarela de
+prueba (CSP HTML completa y el formulario sigue ahí), el PDF del aviso de cobro del portal y del panel, un
+JSON del portal y un 404 llevan `DENY` y `frame-ancestors 'none'`. Sin el arreglo fallan las dos. Se
+corrieron sin cambios las suites que miran cabeceras propias: `core/seguridad_nucleo`, `core/empresas`,
+`core/apariencia`, `portal/marca_empresas`, `portal/soporte_iris`, `portal/anuncios`, `billing/pasarela` y
+`portal/documentos`.
+
 ## Verificación automática
+
+`apps/api/tests/portal/seguridad_auditoria_3.spec.ts` corre en CI con `tests/portal`: falla si la respuesta
+de `POST /portal/codigo` por identificador vuelve a depender de si el cliente existe o si una respuesta de la
+API pierde `X-Frame-Options`. En el portal, `tests/nuxt/seguridad.test.ts` y `tests/servidor/portal.test.ts`
+(CI) fallan si un script que no es de Nuxt recibe el nonce o si la CSP vuelve a hashes;
+`pnpm test:e2e:csp` revisa las cuatro páginas en el navegador (no está en CI: los e2e del portal no corren
+ahí).
 
 `apps/api/tests/portal/seguridad_auditoria.spec.ts` corre en CI con el resto de `tests/portal`: si una ruta
 vuelve a dejar cambiar los canales con la sesión de `/corte`, o una plantilla vuelve a admitir delimitadores

@@ -445,6 +445,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'pasarela.procesar_webhook': 'Aviso de la pasarela de pago procesado',
     'pasarela.conciliar': 'Pasarela de pago conciliada',
     'portal.solicitar_codigo': 'Código de acceso al portal solicitado',
+    'portal.enviar_codigo': 'Código de acceso al portal enviado',
     'portal.verificar_codigo': 'Acceso al portal verificado',
     'portal.cerrar_sesion': 'Sesión del portal cerrada',
     'portal.editar_contacto': 'Contacto editado desde el portal',
