@@ -47,6 +47,8 @@ export async function autenticarWebhookIris(
         cuerpo,
         timestamp: cabeceras.timestamp,
         firma: cabeceras.firma,
+        // v2 (Iris 0.19.0) firma también el id
+        id: cabeceras.id,
     })
     if (!verificacion.ok) throw new FirmaInvalida(verificacion.motivo)
 

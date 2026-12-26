@@ -1,13 +1,14 @@
 import db from '@adonisjs/lucid/services/db'
 import { limpiarErroresEnValor, limpiarTextoError, mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
-import { cabecerasFirmadas } from '#integraciones/horus/firma'
+import { cabecerasFirmadas, type ModoFirma } from '#integraciones/horus/firma'
 import { esHistoriaDemo } from '#shared/empresa_demo'
 
 /**
  * Motor de webhooks firmados Argos → otro sistema (A6). Lo comparten el conector Horus
  * (`contratos/horus.md` §1.3) y el conector Iris (`contratos/iris.md` §1.3 y §2.3): mismas
- * cabeceras (`X-Webhook-Id`, `X-Webhook-Timestamp`, `X-Webhook-Signature: v1=…`), mismo cuerpo
+ * cabeceras (`X-Webhook-Id`, `X-Webhook-Timestamp`, `X-Webhook-Signature: v1=…`; a Iris también `v2=…`
+ * si declara `firma_v2`, contrato 0.19.0), mismo cuerpo
  * `{ id, evento, ocurrido_en, payload }` y mismos reintentos. Cada sistema tiene su tabla de envíos
  * (`integraciones.<sistema>_envios`, mismas columnas) y su destino.
  *
@@ -40,6 +41,8 @@ export interface ResultadoEntrega {
 export interface DestinoWebhook {
     url: string
     secreto: string
+    /** firmas que se mandan (firma v2, contrato Iris 0.19.0); sin valor, solo `v1` */
+    modoFirma?: ModoFirma
 }
 
 /** Un sistema que recibe webhooks de Argos. */
@@ -200,7 +203,13 @@ async function entregarUno(
         try {
             const respuesta = await canal.fetch()(destino.url, {
                 method: 'POST',
-                headers: cabecerasFirmadas(destino.secreto, envio.evento_id, envio.cuerpo),
+                headers: cabecerasFirmadas(
+                    destino.secreto,
+                    envio.evento_id,
+                    envio.cuerpo,
+                    new Date(),
+                    destino.modoFirma ?? 'v1',
+                ),
                 body: envio.cuerpo,
                 signal: AbortSignal.timeout(TIMEOUT_ENVIO_MS),
                 redirect: 'error',

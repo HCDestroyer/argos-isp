@@ -15,7 +15,7 @@ import {
     permiteHttpIris,
 } from '#integraciones/iris/configuracion'
 import { ocultarDocumentoIris } from '#integraciones/iris/atencion'
-import { CONTRATO_MARCAS_0150, irisDeclara } from '#integraciones/iris/capacidades_iris'
+import { CONTRATO_MARCAS_0150, irisDeclara, modoFirmaIris } from '#integraciones/iris/capacidades_iris'
 import { CAUSAS_CORTE_MANUAL, causaParaIris } from '#integraciones/equipos/cortes_manuales'
 import { COMPONENTES_SERVICIO, esTipoServicio, type ComponenteServicio } from '#core/tipos_servicio'
 import { pendienteDe, verFactura, type FacturaFila } from '#billing/facturas'
@@ -1459,7 +1459,10 @@ const CANAL_IRIS: CanalWebhooks = {
     tabla: TABLA_ENVIOS_IRIS,
     destino: async () => {
         const destino = await destinoWebhooksIris()
-        return destino ? { url: destino.url, secreto: destino.secreto } : null
+        // firma v2 (0.19.0): `v1=…,v2=…` solo si Iris declara `firma_v2` en sus capacidades
+        return destino
+            ? { url: destino.url, secreto: destino.secreto, modoFirma: await modoFirmaIris() }
+            : null
     },
     motivoDescarte: 'Conector Iris apagado o sin receptor configurado',
     fetch: () => fetchEnvios,

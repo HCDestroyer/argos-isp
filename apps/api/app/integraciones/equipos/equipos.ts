@@ -58,6 +58,11 @@ export interface CapacidadesIris {
      * que escribió el técnico.
      */
     iptv: Array<{ empresa_id: number; entrega_credenciales: EntregaCredencialesIptv }>
+    /**
+     * Contrato Iris 0.19.0 §1.3: Argos acepta la firma v2 en los webhooks Iris → Argos (siempre `true`
+     * desde Argos con contrato 0.19.0). Iris manda `v1=…,v2=…` cuando la ve.
+     */
+    firma_v2: true
 }
 
 /**
@@ -98,6 +103,7 @@ export async function capacidadesIris(
             empresa_id: empresaId,
             entrega_credenciales: entregas.get(empresaId) ?? 'ninguno',
         })),
+        firma_v2: true,
     }
 }
 

@@ -54,7 +54,11 @@ export const FORMATO_TOKEN_IRIS = /^iris_pat_[A-Za-z0-9]{16,}$/
 // los equipos), 0.16.1 (`ruta` y destino `plantilla_whatsapp`), 0.16.2 (causas del ACS), 0.17.0 (paso Nodo y
 // `capacidades.iptv`) y 0.18.0 (`es_demo` y `GET /integraciones/iris/empresas`). Iris puede informar
 // cualquier versión hasta 0.18.0; una mayor sigue en `422 contrato_no_soportado`.
-export const CONTRATO_IRIS = '0.18.0'
+// 0.19.0 (A6, 26 dic): firma v2 de los webhooks (`contratos/propuesta-firma-v2.md`, INF-5). Argos acepta `v2`
+// de Iris, Horus y Nodo (`verificarFirma`: con alguna `v2`, las `v1` ya no cuentan), declara
+// `capacidades.firma_v2` y manda `v1=…,v2=…` a un Iris que declara `firma_v2` (`modoFirmaIris`). Todavía no
+// deja `v1`. Iris puede informar cualquier versión hasta 0.19.0 (0.18.0 incluida).
+export const CONTRATO_IRIS = '0.19.0'
 
 /**
  * Contrato que habla este Argos ahora: `CONTRATO_IRIS`, salvo en las pruebas, que pueden hablar otro

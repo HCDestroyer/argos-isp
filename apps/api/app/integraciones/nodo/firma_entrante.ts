@@ -19,6 +19,10 @@ import { configNodo } from '#integraciones/nodo/configuracion'
  *
  * El cuerpo firmado es el crudo (`request.raw()`), vacío en un GET.
  *
+ * Firma v2 (aceptada por Argos con el contrato Iris 0.19.0, `contratos/propuesta-firma-v2.md`): Argos ya
+ * acepta `v2=<hex HMAC-SHA256 de "id.timestamp.cuerpo">` con `id` = `X-Webhook-Id` (sin "."). Si llega alguna
+ * `v2`, al menos una tiene que ser válida y las `v1` ya no cuentan (401 `firma_invalida`); sin `v2`, rige v1.
+ *
  * Repetición (auditoría 2026-12, INF-6; el id es recomendado en 0.4.x y obligatorio en la versión
  * siguiente del contrato, §3): en un POST, PUT, PATCH o DELETE que trae `X-Webhook-Id`,
  * - el id debe ser texto ASCII visible de 1 a 200 caracteres (400 `webhook_id_invalido`). Sin
@@ -70,6 +74,8 @@ export async function exigirFirmaNodo(ctx: HttpContext): Promise<void> {
         cuerpo: ctx.request.raw() ?? '',
         timestamp: ctx.request.header('x-webhook-timestamp'),
         firma: ctx.request.header('x-webhook-signature'),
+        // v2 (`propuesta-firma-v2.md`) firma también el id
+        id: ctx.request.header('x-webhook-id'),
     })
     if (!r.ok) throw new FirmaNodoInvalida(r.motivo)
     await registrarIdWebhook(ctx, empresaId)
