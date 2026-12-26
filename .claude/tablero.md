@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-26 · Líder (#522, #523, #525 y #526 fusionadas; en cola #527 y #528; luego 1.49.0).
+Última actualización: 2026-12-26 · Líder (1.49.0 publicada; 0.20.1 en camino para la 1.49.1).
 
 ## Sesiones que trabajan en Argos
 
@@ -153,3 +153,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 > 25 dic, 22:40: ronda 3 de seguridad terminada por los agentes. **#522** (A5: PORTAL-5 nonce, PORTAL-6 en cola, cabeceras anti-iframe de la API; el líder cambió la prueba de tiempos por una que no depende del reloj) y **#523** (A6: INF-5, INF-6, INF-10 firma minisign, INF-15 `argosisp firewall-lan`) en cola. Firma v2 de webhooks enviada a Iris como propuesta (Horus y Nodo después). Pendiente del PM: el par de claves minisign y el secreto `ARGOSISP_MINISIGN_KEY`; luego el líder pone la clave pública en `instalar.sh` y `argosisp`.
 
 > 26 dic, 05:40: **#523** (A6 ronda 3) y **#522** (A5 ronda 3) fusionadas. **#525** (firma v2, contrato Iris 0.19.0) fusionada después de que el líder corrigiera una prueba con la hora fija; espejo iris#453. **Directorio de clientes entre varios Argos:** F0 acordado con Iris; **#526** (§16 de iris.md, contrato 0.20.0; plan `directorio-de-clientes.md` con C1–C6, `servidor_uid`, `GET /directorio/servidores`) fusionada; espejo iris#452. F1 (Argos) en lista, después de la próxima versión; Iris empieza F2 contra un simulado. En cola: **#527** (A6: INF-17, SSRF por DNS en `destino_seguro`, resolver y fijar la IP al conectar) y **#528** (0.19.0 espejada y etiqueta `v1`/`v2` exacta). Después de las dos sale la 1.49.0. Pendientes: Q2 (teléfonos viejos sin normalizar), Q10 (`core.instalacion` para `servidor_uid`, con A6) y la clave minisign del PM.
+
+> 26 dic, 12:00: #527 (INF-17), #528 (0.19.0 espejada y etiqueta exacta) y **#529 (F1 del directorio, contrato 0.20.0)** fusionadas. **Versión 1.49.0 publicada y verificada** (sha256, VERSION, instalar.sh, imágenes). Iris probó la F1 y encontró fallos; los arregló A1 en `agente/a1-directorio-0201` (circuito con 4xx de negocio, alcances por `servidor_uid`, contrato 0.20.1 con `cliente_fuera_de_empresa`, y `iris.md` igualado al espejo). PR después de que Iris termine su prueba y fusione iris#459; sale en la 1.49.1. Pendientes: pantallas del directorio (diseño para el PM, luego A4), Q10 con A6 y la clave minisign del PM.
