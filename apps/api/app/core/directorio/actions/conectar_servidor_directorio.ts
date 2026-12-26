@@ -68,7 +68,7 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
             codigo,
             directorio: {
                 nombre: ajustes.nombre_servidor,
-                url_base: urlPublicaApi() ?? '',
+                url_base: urlPublicaApi(),
                 version_argos: (await versionInstalada()).version,
                 contrato_directorio: CONTRATO_DIRECTORIO,
             },

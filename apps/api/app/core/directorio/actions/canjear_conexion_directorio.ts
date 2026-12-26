@@ -19,7 +19,7 @@ export interface EntradaCanjearConexion {
     codigo_sha256: string
     directorio: {
         nombre: string
-        url_base: string
+        url_base?: string | null
         version_argos?: string | null
         contrato_directorio: string
     }
@@ -127,7 +127,7 @@ export default class CanjearConexionDirectorio extends DomainAction<EntradaCanje
                 token_api_id: token.datos.id,
                 secreto_firma_cifrado: cifrar(secreto),
                 directorio_nombre: input.directorio.nombre,
-                directorio_url_base: input.directorio.url_base,
+                directorio_url_base: input.directorio.url_base ?? '',
                 directorio_version_argos: input.directorio.version_argos ?? null,
                 directorio_contrato: input.directorio.contrato_directorio,
                 empresas: `{${ids.join(',')}}`,

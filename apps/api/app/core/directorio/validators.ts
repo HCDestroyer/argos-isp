@@ -76,7 +76,9 @@ export const canjearConexionValidator = vine.compile(
         codigo: vine.string().trim().minLength(16).maxLength(200),
         directorio: vine.object({
             nombre: vine.string().trim().minLength(1).maxLength(80),
-            url_base: vine.string().trim().maxLength(500),
+            url_base: vine.string().trim().maxLength(500).nullable().optional().meta({
+                description: 'URL pública del Argos directorio (informativa; null si no la tiene configurada)',
+            }),
             version_argos: vine.string().trim().maxLength(50).nullable().optional(),
             contrato_directorio: vine.string().trim().maxLength(20),
         }),
