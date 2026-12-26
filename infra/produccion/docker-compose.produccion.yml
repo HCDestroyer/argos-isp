@@ -53,6 +53,10 @@ x-api-env: &api-env
   CORS_ORIGINS: https://${DOMINIO_PANEL}
   HORUS_PERMITIR_HTTP: 'false'
   ARGOSISP_IRIS_ORIGENES: ${ARGOSISP_IRIS_ORIGENES:-}
+  # Marca por máquina del directorio de clientes (contrato Iris §16.9): la carpeta del host
+  # ARGOSISP_MARCA_DIR (por defecto /etc/argosisp) va montada de solo lectura en api y api-portal.
+  # La escriben instalar.sh y `argosisp` (levantar, actualizar, restaurar, servidor-uid)
+  ARGOSISP_MARCA_INSTALACION: /etc/argosisp/instalacion
   DB_HOST: postgres
   DB_PORT: '5432'
   DB_USER: ${DB_APP_USER:-argosisp_api}
@@ -353,6 +357,7 @@ services:
     environment: *api-env
     volumes:
       - comprobantes:/comprobantes
+      - ${ARGOSISP_MARCA_DIR:-/etc/argosisp}:/etc/argosisp:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -387,6 +392,7 @@ services:
       REDIS_PASSWORD: ${API_PORTAL_REDIS_PASSWORD:-${REDIS_PASSWORD:-}}
     volumes:
       - comprobantes:/comprobantes
+      - ${ARGOSISP_MARCA_DIR:-/etc/argosisp}:/etc/argosisp:ro
     depends_on:
       # Después de `api`: la siembra de arranque (notify) corre primero en un solo proceso.
       api:

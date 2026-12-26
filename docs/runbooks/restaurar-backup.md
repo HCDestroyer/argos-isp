@@ -72,6 +72,18 @@ sudo argosisp restaurar argosisp-<marca>.dump.age    # uno concreto de /opt/argo
 
 Pasos que hace, y por qué se detiene si alguno falla: (1) comprueba que el respaldo existe, que `AAA_PPP_KEY` está en el `.env` y, si es `.age`, que está `age.key`; (2) pide confirmar, escribiendo `restaurar`; (3) detiene la aplicación; (4) `restaurar.sh` lee el `.meta` y **se niega** si el respaldo es de una versión más nueva que la instalada o si la huella de `AAA_PPP_KEY` no coincide; **respalda la base actual** en `respaldos/previos/` antes de borrarla; restaura y verifica sha256, filas y comprobantes; (5) corre las migraciones; (6) corre `contabilidad:verificar` (Debe = Haber, auxiliar de clientes, cartera, cadena de sellos): el informe queda en `/opt/argosisp/registros/restauracion-contabilidad-<marca>.md` y, si algo no cuadra, **el sistema no se abre**; (7) levanta, repuebla la caché de RADIUS y regenera los clientes de FreeRADIUS. Con una versión instalada más nueva que la del respaldo corre las migraciones; con una más vieja se niega (instala antes la versión del respaldo).
 
+#### ¿Copia o el mismo servidor? (directorio de clientes)
+
+Cada máquina guarda en `/etc/argosisp/instalacion` (una línea, root, `0644`; no es un secreto) el `servidor_uid` con el que otros Argos la reconocen en el directorio de clientes (contrato Iris §16.9). Después de las migraciones y del libro, y antes de abrir, el asistente compara esa marca con el `servidor_uid` de la base restaurada. Si coinciden (respaldo de este mismo servidor) no pregunta nada. Si no coinciden, o la máquina no tiene marca, pregunta:
+
+- **c) Es una copia** de otro servidor que sigue funcionando (pruebas, clon): `directorio:servidor_uid --regenerar`. Uid nuevo y se revocan las credenciales de directorio; los Argos que consultaban esta base tienen que conectarse de nuevo.
+- **m) Es el mismo servidor** movido a esta máquina (el anterior ya no funciona): `directorio:servidor_uid --adoptar`. La marca toma el uid de la base y las conexiones siguen.
+- **d) Decidir después.**
+
+Sin preguntar: `sudo argosisp restaurar <archivo> --si --copia` o `--si --mismo-servidor`. Con `--si` y sin ninguna de las dos (o sin terminal, o si el comando falla) la marca queda **por confirmar**: el sistema abre normal y solo el directorio responde `503 uid_por_confirmar` hasta que decidas con `sudo argosisp servidor-uid --regenerar` o `--adoptar`. `sudo argosisp servidor-uid` sin opción muestra el uid de la base, la marca y el estado. Cada decisión queda auditada como `directorio.confirmar_servidor_uid` (actor sistema, canal consola).
+
+Un respaldo anterior al directorio no trae `servidor_uid`: la migración genera uno nuevo y la pregunta aparece aunque sea el mismo servidor. Responde `m` y vuelve a conectar desde los Argos que lo consultaban (ven `uid_cambiado`).
+
 ### Servidor nuevo (el anterior se perdió)
 
 1. Instala **la misma versión** que tenía el servidor perdido (o una más nueva, nunca más vieja): `instalar.sh --version X.Y.Z` ([Instalar](./instalacion.md)).

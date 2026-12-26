@@ -34,6 +34,12 @@ Qué hace, en orden, y qué pasa si falla cada paso:
 
 La aplicación no atiende entre el paso 3 y el 5 (unos minutos, la mayor parte el respaldo). RADIUS también se detiene: las sesiones PPPoE ya establecidas siguen, pero los routers no autentican conexiones nuevas hasta que vuelve (usar una ventana de mantenimiento; con failover a secrets locales del MikroTik, ver `aaa-caido.md`).
 
+Cuando la versión nueva queda sana, si la máquina no tiene la marca del directorio de clientes (`/etc/argosisp/instalacion`, instalaciones anteriores a ella) la crea con el `servidor_uid` de la base (`directorio:servidor_uid --adoptar`, auditado): es el mismo servidor, así que no cambia nada para quien ya estaba conectado. Si la marca existe y no coincide, no decide: avisa y espera `argosisp servidor-uid --regenerar | --adoptar` ([¿copia o el mismo servidor?](./restaurar-backup.md#copia-o-el-mismo-servidor-directorio-de-clientes)). La primera actualización a esta versión corre todavía el `argosisp` anterior, así que la marca aparece en el siguiente `argosisp levantar` o `actualizar`; mientras tanto la API toma el uid de la base y el directorio funciona igual.
+
+### Orden con el directorio de clientes (varios Argos)
+
+Si varios servidores Argos comparten el directorio de clientes, actualiza **primero los Argos dueños** (los que exponen sus clientes) y **después el Argos conectado a Iris** (el directorio). El directorio sabe hablar con dueños de contrato anterior, pero un dueño más nuevo que el directorio es lo que se prueba; al revés, el directorio podría pedir algo que el dueño aún no responde.
+
 Cada corrida deja su registro en `/opt/argosisp/registros/actualizar-<fecha>.log`. Solo una operación a la vez (bloqueo en `/opt/argosisp/.bloqueo`).
 
 ## API del portal y nodos portal

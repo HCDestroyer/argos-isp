@@ -17,9 +17,17 @@
 #                                         y muestra la privada UNA vez (guárdala fuera del servidor);
 #                                         `cargar` agrega una pública hecha en otra máquina. Sin clave,
 #                                         los respaldos no se copian al remoto ni se descargan del panel
-#   argosisp restaurar [archivo] [--si]   asistente: elige un respaldo (o el que digas), lo verifica,
+#   argosisp restaurar [archivo] [--si] [--copia | --mismo-servidor]
+#                                         asistente: elige un respaldo (o el que digas), lo verifica,
 #                                         respalda antes la base actual, restaura, migra, comprueba claves
-#                                         y consistencia del libro, y solo entonces abre el sistema
+#                                         y consistencia del libro, y solo entonces abre el sistema. Si el
+#                                         servidor_uid de la base no es el de la marca de esta máquina,
+#                                         pregunta si es una copia (--copia) o el mismo servidor movido
+#                                         (--mismo-servidor); sin respuesta queda por confirmar
+#   argosisp servidor-uid [--regenerar | --adoptar]
+#                                         uid del directorio de clientes: el de la base, la marca de esta
+#                                         máquina (/etc/argosisp/instalacion) y su estado; --regenerar = es
+#                                         una copia (uid nuevo), --adoptar = es el mismo servidor movido
 #   argosisp levantar                     levanta la versión instalada y espera a que esté sana (si la
 #                                         red de compose no coincide con el .env, la rehace antes)
 #   argosisp reparar-red [--si]           baja todo el proyecto (sin tocar volúmenes), borra la red de
@@ -1254,6 +1262,7 @@ cmd_levantar() {
         [ -z "$remoto" ] || log "$remoto"
     fi
     levantar_version "$(version_instalada)" || morir "la versión $(version_instalada) no quedó sana (argosisp logs)"
+    asegurar_marca_instalacion
     log "ArgosIsp $(version_instalada) arriba y sano"
 }
 
@@ -1383,6 +1392,7 @@ cmd_actualizar() {
     if levantar_version "$objetivo"; then
         mv -f "$ESTADO_DIR/en-curso" "$ESTADO_DIR/ultima-actualizacion"
         limpiar_versiones
+        asegurar_marca_instalacion
         log "ArgosIsp actualizado a $objetivo"
         return 0
     fi
@@ -1441,6 +1451,179 @@ cmd_revertir() {
     mv -f "$ESTADO_DIR/ultima-actualizacion" "$ESTADO_DIR/revertida-$(date -u +%Y%m%dT%H%M%SZ)"
 }
 
+# ---------------------------------------------------------------------------
+# Marca de la instalación (directorio de clientes, contrato Iris §16.9; Q10)
+# ---------------------------------------------------------------------------
+# Cada máquina guarda en ARGOSISP_MARCA_DIR/instalacion (por defecto /etc/argosisp/instalacion, root,
+# 0644, una línea) el `servidor_uid` de core.instalacion. La API la lee montada de solo lectura
+# (ARGOSISP_MARCA_INSTALACION en el compose): si no coincide con la base (una base restaurada en otra
+# máquina), el directorio responde `503 uid_por_confirmar` hasta `node ace directorio:servidor_uid
+# --regenerar | --adoptar` (acción auditada `directorio.confirmar_servidor_uid`). No es un secreto.
+MARCA_POR_CONFIRMAR=por-confirmar
+
+dir_marca() {
+    local d
+    d="$(leer_env ARGOSISP_MARCA_DIR)"
+    printf '%s' "${d:-/etc/argosisp}"
+}
+
+archivo_marca() { printf '%s/instalacion' "$(dir_marca)"; }
+
+# La marca de esta máquina en minúsculas, vacía si no hay
+leer_marca() {
+    local f
+    f="$(archivo_marca)"
+    if [ -s "$f" ]; then tr -d '[:space:]' < "$f" | tr '[:upper:]' '[:lower:]'; fi
+}
+
+# servidor_uid de la base (vacío si la versión aún no tiene core.instalacion); falla sin Postgres
+uid_base() {
+    local hay
+    hay="$(psql_principal -c "select to_regclass('core.instalacion') is not null")" || return 1
+    [ "$hay" = t ] || return 0
+    psql_principal -c "select lower(servidor_uid::text) from core.instalacion where id = 1"
+}
+
+# sin_tabla | sin_marca | confirmado | por_confirmar (el mismo criterio que estadoUidInstalacion)
+estado_marca() {
+    local uid marca
+    uid="$(uid_base)" || return 1
+    if [ -z "$uid" ]; then echo sin_tabla; return 0; fi
+    marca="$(leer_marca)"
+    if [ -z "$marca" ]; then
+        echo sin_marca
+    elif [ "$marca" = "$uid" ]; then
+        echo confirmado
+    else
+        echo por_confirmar
+    fi
+}
+
+# servidor_uid_ace --regenerar|--adoptar: corre `directorio:servidor_uid` en un contenedor de un solo
+# uso con la carpeta de la marca montada con escritura (los servicios la tienen de solo lectura). Como
+# root para escribir en la carpeta de root; la acción audita y escribe la marca 0644.
+servidor_uid_ace() {
+    local dir
+    dir="$(dir_marca)"
+    install -d -m 0755 "$dir"
+    dc_red "$(version_instalada)" run --rm -T --no-deps --user 0:0 -v "$dir:/marca-rw" \
+        -e ARGOSISP_MARCA_INSTALACION=/marca-rw/instalacion api node ace.js directorio:servidor_uid "$@"
+}
+
+# Marca «por confirmar» (no es un uid: la API responde 503 en el directorio hasta que alguien decida)
+marcar_por_confirmar() {
+    local dir
+    dir="$(dir_marca)"
+    install -d -m 0755 "$dir"
+    printf '%s\n' "$MARCA_POR_CONFIRMAR" > "$dir/instalacion"
+    chmod 0644 "$dir/instalacion"
+}
+
+# levantar y actualizar (y la instalación, que llama a levantar): una máquina sin marca es la misma
+# instalación de siempre (anterior al instalador que la escribe), así que la marca toma el uid de la
+# base (`--adoptar`, auditado). Nunca decide si la marca ya existe y no coincide (eso es una
+# restauración: argosisp restaurar o argosisp servidor-uid). Nunca hace fallar a quien la llama.
+asegurar_marca_instalacion() {
+    es_nodo_portal && return 0
+    local estado
+    if ! estado="$(estado_marca)"; then
+        log "aviso: no pude leer el servidor_uid de la base; revisa la marca con: argosisp servidor-uid"
+        return 0
+    fi
+    case "$estado" in
+        sin_marca)
+            log "marca de la instalación: la creo en $(archivo_marca) con el servidor_uid de la base (mismo servidor)"
+            servidor_uid_ace --adoptar || log "aviso: no pude escribir la marca; repite con: argosisp servidor-uid --adoptar"
+            ;;
+        por_confirmar)
+            log "AVISO: la marca de esta máquina ($(leer_marca)) no coincide con el servidor_uid de la base: el directorio de clientes no responde (503 uid_por_confirmar). Decide con: argosisp servidor-uid --regenerar (es una copia) o --adoptar (es el mismo servidor movido)"
+            ;;
+    esac
+    return 0
+}
+
+# resolver_uid_restaurado <copia|mismo|''> <si|no>: después de restaurar una base, si la marca de la
+# máquina no coincide con su servidor_uid (o no hay marca), pregunta si es una COPIA de otro servidor
+# (`--regenerar`: uid nuevo y credenciales de directorio revocadas) o el MISMO servidor movido a esta
+# máquina (`--adoptar`). Sin respuesta (o sin terminal y sin --copia/--mismo-servidor) deja la marca
+# «por confirmar»: el resto del sistema funciona y solo el directorio espera la decisión.
+resolver_uid_restaurado() {
+    local decision="$1" interactivo="$2" estado r
+    if ! estado="$(estado_marca)"; then
+        log "aviso: no pude leer el servidor_uid de la base restaurada; decide después con: argosisp servidor-uid"
+        return 0
+    fi
+    case "$estado" in
+        sin_tabla) return 0 ;;
+        confirmado)
+            [ -z "$decision" ] || log "la marca de esta máquina ya coincide con el servidor_uid de la base: no hace falta --copia ni --mismo-servidor"
+            return 0
+            ;;
+    esac
+    if [ -z "$decision" ] && [ "$interactivo" = si ]; then
+        cat > /dev/tty << EOT
+La base restaurada trae el servidor_uid $(uid_base) y esta máquina tiene la marca '$(leer_marca)'.
+Otros Argos (directorio de clientes) reconocen a este servidor por ese uid. ¿Qué es esta base?
+  c) una COPIA de otro servidor que sigue funcionando (pruebas, clon): uid nuevo y se revocan las
+     credenciales de directorio; los Argos que la consultaban tendrán que conectarse de nuevo
+  m) el MISMO servidor movido a esta máquina (el de antes ya no funciona): conserva el uid
+  d) decidir después (el directorio no responde hasta: argosisp servidor-uid --regenerar | --adoptar)
+EOT
+        while :; do
+            printf '%s ' '¿c, m o d? [d]' > /dev/tty
+            read -r r < /dev/tty || r=d
+            case "$r" in
+                c | C) decision=copia; break ;;
+                m | M) decision=mismo; break ;;
+                d | D | '') break ;;
+            esac
+        done
+    fi
+    case "$decision" in
+        copia)
+            log "servidor_uid: es una copia (--regenerar)"
+            servidor_uid_ace --regenerar && return 0
+            ;;
+        mismo)
+            log "servidor_uid: es el mismo servidor (--adoptar)"
+            servidor_uid_ace --adoptar && return 0
+            ;;
+    esac
+    [ -z "$decision" ] || log "aviso: directorio:servidor_uid falló (mensaje arriba)"
+    [ "$estado" != sin_marca ] || marcar_por_confirmar
+    log "AVISO: servidor_uid por confirmar: el directorio de clientes responde 503 hasta que decidas con argosisp servidor-uid --regenerar (es una copia) o --adoptar (es el mismo servidor movido)"
+    return 0
+}
+
+# argosisp servidor-uid [--regenerar | --adoptar]: sin opción muestra el uid de la base, la marca y su
+# estado; con opción llama a `directorio:servidor_uid` (auditado como directorio.confirmar_servidor_uid)
+cmd_servidor_uid() {
+    local modo=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --regenerar | --adoptar)
+                [ -z "$modo" ] || morir "elige solo una: --regenerar o --adoptar"
+                modo="$1"; shift
+                ;;
+            -h | --help) uso 0 ;;
+            *) morir "uso: argosisp servidor-uid [--regenerar | --adoptar]" ;;
+        esac
+    done
+    requiere_instalacion
+    requiere_principal
+    if [ -z "$modo" ]; then
+        local estado
+        estado="$(estado_marca)" || morir "no pude leer la base (¿está arriba? argosisp estado)"
+        echo "servidor_uid de la base: $(uid_base)"
+        echo "marca de la máquina ($(archivo_marca)): $(leer_marca)"
+        echo "estado: $estado"
+        return 0
+    fi
+    bloquear
+    registrar servidor-uid
+    servidor_uid_ace "$modo" || morir "directorio:servidor_uid $modo falló (mensaje arriba)"
+}
+
 # argosisp restaurar [archivo] [--si]: asistente de restauración (R3). Cubre el runbook entero:
 # elegir respaldo → comprobar clave y versión (restaurar.sh, antes de tocar nada) → respaldar la base
 # actual (R5) → restaurar y verificar filas y comprobantes → migrar → consistencia del libro (R4) →
@@ -1455,13 +1638,19 @@ listar_respaldos() {
 }
 
 cmd_restaurar() {
-    local archivo="" si=false
+    local archivo="" si=false uid_decision=""
+    local uso_r="uso: argosisp restaurar [archivo] [--si] [--copia | --mismo-servidor]"
     while [ $# -gt 0 ]; do
         case "$1" in
             --si) si=true; shift ;;
+            --copia | --mismo-servidor)
+                [ -z "$uid_decision" ] || morir "elige solo una: --copia o --mismo-servidor"
+                if [ "$1" = --copia ]; then uid_decision=copia; else uid_decision=mismo; fi
+                shift
+                ;;
             -h | --help) uso 0 ;;
-            -*) morir "opción desconocida: $1 (uso: argosisp restaurar [archivo] [--si])" ;;
-            *) [ -z "$archivo" ] || morir "uso: argosisp restaurar [archivo] [--si]"; archivo="$1"; shift ;;
+            -*) morir "opción desconocida: $1 ($uso_r)" ;;
+            *) [ -z "$archivo" ] || morir "$uso_r"; archivo="$1"; shift ;;
         esac
     done
     requiere_instalacion
@@ -1535,7 +1724,13 @@ cmd_restaurar() {
     fi
     log "el libro cuadra"
 
-    # 5. Abrir
+    # 5. servidor_uid frente a la marca de esta máquina (directorio de clientes, §16.9): ¿copia o el
+    # mismo servidor movido? Con la API todavía cerrada; nunca impide abrir el resto del sistema
+    local interactivo=no
+    if hay_terminal && ! $si; then interactivo=si; fi
+    resolver_uid_restaurado "$uid_decision" "$interactivo"
+
+    # 6. Abrir
     levantar_version "$instalada" || morir "la versión $instalada no quedó sana después de restaurar; runbook: docs/runbooks/restaurar-backup.md"
     dc exec -T -w /app/build api node ace.js aaa:repoblar --forzar || log "aviso: no se pudo repoblar la caché de RADIUS; corre: argosisp compose exec -w /app/build api node ace.js aaa:repoblar --forzar"
     cmd_radius_clientes || log "aviso: no se pudieron regenerar los clientes de FreeRADIUS (argosisp radius-clientes)"
@@ -1898,6 +2093,8 @@ cmd_desinstalar() {
     esac
 
     if $borrar; then
+        # La marca del directorio era de esta base: una instalación nueva escribe la suya
+        if ! es_nodo_portal; then rm -f "$(archivo_marca)"; fi
         rm -rf "${ARGOSISP_DIR:?}"
         log "ArgosIsp desinstalado y datos borrados (proyecto $p, $ARGOSISP_DIR)"
     else
@@ -2213,6 +2410,7 @@ principal() {
         actualizar) cmd_actualizar "$@" ;;
         revertir) cmd_revertir "$@" ;;
         restaurar) cmd_restaurar "$@" ;;
+        servidor-uid) cmd_servidor_uid "$@" ;;
         respaldar) cmd_respaldar ;;
         clave-respaldos) cmd_clave_respaldos "$@" ;;
         levantar) cmd_levantar ;;

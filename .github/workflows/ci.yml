@@ -181,6 +181,11 @@ jobs:
           node --test infra/produccion/firewall_lan.test.mjs
           sudo infra/ci/probar-firewall-lan.sh
 
+      # Q10 (directorio de clientes, Iris §16.9): marca por máquina con el servidor_uid en instalar.sh,
+      # levantar, actualizar, restaurar y servidor-uid (psql y docker compose sustitutos)
+      - name: Marca de la instalación (servidor_uid)
+        run: node --test infra/produccion/marca_instalacion.test.mjs
+
       - name: Build
         run: pnpm build
         env:

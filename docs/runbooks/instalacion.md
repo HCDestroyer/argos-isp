@@ -81,6 +81,8 @@ ArgosIsp corre en un Raspberry Pi con las mismas imágenes (todas son amd64 y ar
   registros/                 registro de cada actualización y reversión (90 días)
 ```
 
+Además, `/etc/argosisp/instalacion` (carpeta de root `0755`, archivo `0644`, una línea; otra carpeta con `ARGOSISP_MARCA_DIR`): la **marca de esta máquina** con el `servidor_uid` del directorio de clientes. No es un secreto. La escribe `argosisp levantar` al final de la instalación (`directorio:servidor_uid --adoptar`, auditado) con el uid que generó la migración; una marca de una instalación anterior de la misma máquina se descarta. La API la monta de solo lectura. Al restaurar una base de otro servidor, `argosisp restaurar` pregunta si es una copia o el mismo servidor movido ([Restaurar](./restaurar-backup.md#copia-o-el-mismo-servidor-directorio-de-clientes)).
+
 Los datos viven en volúmenes de Docker del proyecto `argosisp` (`pgdata`, `redisdata`, `comprobantes`, `caddydata`, `aaa-datos`, `radius-clientes`): no cambian entre versiones.
 
 Servicios (`sudo argosisp estado`): `postgres`, `redis`, `backup`, `migrate` y `permisos` (una vez por arranque), `api`, `relay`, `billing-worker`, `fiscal-worker`, `sesiones-worker`, `routeros-worker`, `worker` (notificaciones), `horus-worker`, `iris-worker`, `aaa-vigia`, `web`, `portal`, `api-portal` (si `ARGOSISP_API_PORTAL=si`), `aaa`, `coa`, `freeradius` y `proxy` (Caddy: 80 y 443). Solo el proxy y FreeRADIUS publican puertos. Compose: `infra/produccion/docker-compose.produccion.yml`; variables: `infra/produccion/.env.example`.
