@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Si alguien abre en el navegador un enlace de conexión de ArgosIsp (`/conectar#<código>`,
- * `contratos/horus.md` §1.4): ese enlace se pega en Horus, no se abre. El código va en el fragmento,
+ * `contratos/horus.md` §1.4 y el del directorio de clientes, contrato Iris §16): ese enlace se pega en
+ * Horus o en otro Argos (Directorio de clientes), no se abre (decisión del PM, 26 dic 2026). El código va en el fragmento,
  * que nunca se envía a ningún servidor; aquí tampoco se lee ni se manda.
  */
 definePageMeta({
@@ -25,11 +26,13 @@ useHead({ title: 'Enlace de conexión · ArgosIsp' })
             />
             <div class="surface-card flex w-full max-w-md flex-col gap-4 p-6">
                 <h1 class="text-xl font-semibold text-highlighted">
-                    Este enlace se pega en Horus
+                    Este enlace se pega en Horus o en otro Argos (Directorio de clientes)
                 </h1>
                 <p class="text-sm text-default">
                     Es un enlace de conexión de ArgosIsp. Cópialo de la barra de direcciones y pégalo en
-                    Horus → Administración → Integraciones → ArgosISP → <strong>Conectar con enlace</strong>.
+                    Horus → Administración → Integraciones → ArgosISP → <strong>Conectar con enlace</strong>,
+                    o en el otro Argos → Ajustes → Directorio de clientes → Servidores →
+                    <strong>Conectar un servidor</strong>.
                 </p>
                 <UAlert
                     color="info"
