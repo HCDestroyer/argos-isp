@@ -197355,7 +197355,6 @@
           "con_sesion_activa",
           "sesiones_activas",
           "con_sesion_desde",
-          "sin_sesion_desde_total",
           "sin_sesion_desde"
         ],
         "properties": {

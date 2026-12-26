@@ -1058,33 +1058,40 @@ export const ServicioSinSesion = definirEsquema(
 /** Resumen de sesiones de un router para la pantalla "Migración de router" (A4). */
 export const ResumenSesionesRouter = definirEsquema(
     'ResumenSesionesRouter',
-    objeto({
-        router_id: id,
-        desde: { ...instante, description: 'El usado: el de la consulta o, si no vino, `aaa_desde`' },
-        aaa_desde: { ...nulable(instante), description: 'Fecha de migración marcada del router (o null)' },
-        servicios: {
-            ...entero,
-            description:
-                'Servicios PPPoE no retirados ni pendientes de instalación del router (dentro del alcance)',
+    objeto(
+        {
+            router_id: id,
+            desde: { ...instante, description: 'El usado: el de la consulta o, si no vino, `aaa_desde`' },
+            aaa_desde: {
+                ...nulable(instante),
+                description: 'Fecha de migración marcada del router (o null)',
+            },
+            servicios: {
+                ...entero,
+                description:
+                    'Servicios PPPoE no retirados ni pendientes de instalación del router (dentro del alcance)',
+            },
+            con_sesion_activa: { ...entero, description: 'De esos servicios, los que tienen sesión abierta' },
+            sesiones_activas: {
+                ...entero,
+                description: 'Sesiones abiertas en el router (incluye user_ppp desconocidos)',
+            },
+            con_sesion_desde: {
+                ...entero,
+                description: 'De esos servicios, los que tuvieron sesión viva en o después de `desde`',
+            },
+            sin_sesion_desde_total: {
+                ...entero,
+                description: 'Cuántos servicios no tuvieron ninguna sesión viva en o después de `desde`',
+            },
+            sin_sesion_desde: {
+                ...lista(ServicioSinSesion),
+                description: 'Esos servicios por id, hasta `limit` (por defecto 1000)',
+            },
         },
-        con_sesion_activa: { ...entero, description: 'De esos servicios, los que tienen sesión abierta' },
-        sesiones_activas: {
-            ...entero,
-            description: 'Sesiones abiertas en el router (incluye user_ppp desconocidos)',
-        },
-        con_sesion_desde: {
-            ...entero,
-            description: 'De esos servicios, los que tuvieron sesión viva en o después de `desde`',
-        },
-        sin_sesion_desde_total: {
-            ...entero,
-            description: 'Cuántos servicios no tuvieron ninguna sesión viva en o después de `desde`',
-        },
-        sin_sesion_desde: {
-            ...lista(ServicioSinSesion),
-            description: 'Esos servicios por id, hasta `limit` (por defecto 1000)',
-        },
-    }),
+        // Opcional en el OpenAPI hasta que las fixtures del panel lo traigan (A4); la API siempre lo manda.
+        ['sin_sesion_desde_total'],
+    ),
 )
 
 /** Un router en `GET /routers/estado-red`: conteos de sesiones y ocupación IPv4 (lista del panel). */

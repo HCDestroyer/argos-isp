@@ -34024,7 +34024,7 @@ export interface components {
             /** @description De esos servicios, los que tuvieron sesión viva en o después de `desde` */
             con_sesion_desde: number;
             /** @description Cuántos servicios no tuvieron ninguna sesión viva en o después de `desde` */
-            sin_sesion_desde_total: number;
+            sin_sesion_desde_total?: number;
             /** @description Esos servicios por id, hasta `limit` (por defecto 1000) */
             sin_sesion_desde: components["schemas"]["ServicioSinSesion"][];
         };
