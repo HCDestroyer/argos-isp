@@ -50,9 +50,12 @@ function pedir(
 test.group('seguridad · firma v2 · verificarFirma', () => {
     const secreto = 'whsec_prueba-v2'
     const cuerpo = '{"id":"wh-1"}'
-    const ts = String(Math.floor(Date.now() / 1000))
+    // la hora se toma en cada prueba: en la suite completa el archivo se carga
+    // minutos antes de correr y una hora fija sale de la ventana de 5 minutos
+    const ahora = () => String(Math.floor(Date.now() / 1000))
 
     test('v2 válida pasa; v2 inválida con v1 válida es firma_invalida', ({ assert }) => {
+        const ts = ahora()
         const buena = v2(secreto, 'wh-1', ts, cuerpo)
         assert.equal(firmarV2(secreto, 'wh-1', ts, cuerpo), buena)
         assert.deepEqual(verificarFirma({ secreto, cuerpo, timestamp: ts, firma: buena, id: 'wh-1' }), {
@@ -72,6 +75,7 @@ test.group('seguridad · firma v2 · verificarFirma', () => {
     })
 
     test('rotación: v1 y v2 con el secreto viejo y con el nuevo pasan; sin v2 rige v1', ({ assert }) => {
+        const ts = ahora()
         const firma = [
             firmar(OTRO_SECRETO, ts, cuerpo),
             firmar(secreto, ts, cuerpo),
@@ -90,6 +94,7 @@ test.group('seguridad · firma v2 · verificarFirma', () => {
     })
 
     test('un id con "." nunca firma v2', ({ assert }) => {
+        const ts = ahora()
         const firma = v2(secreto, 'wh.1', ts, cuerpo)
         assert.deepEqual(verificarFirma({ secreto, cuerpo, timestamp: ts, firma, id: 'wh.1' }), {
             ok: false,
