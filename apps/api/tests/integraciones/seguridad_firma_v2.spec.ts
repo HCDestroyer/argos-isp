@@ -369,3 +369,26 @@ test.group('seguridad · firma v2 · envío a Iris y capacidades de Argos', (gro
         assert.isTrue(capacidades.firma_v2)
     })
 })
+
+test.group('seguridad · firma v2 · etiqueta exacta', () => {
+    const secreto = 'whsec_prueba-etiqueta'
+    const cuerpo = '{"id":"wh-1"}'
+
+    test('solo `v1`/`v2` en minúsculas y sin espacios: otra etiqueta se ignora', ({ assert }) => {
+        const ts = String(Math.floor(Date.now() / 1000))
+        const buena = v2(secreto, 'wh-1', ts, cuerpo)
+        const hex = buena.slice('v2='.length)
+        for (const firma of [`V2=${hex}`, `v2 =${hex}`, `v2= ${hex}`, `v2 = ${hex}`]) {
+            assert.deepEqual(verificarFirma({ secreto, cuerpo, timestamp: ts, firma, id: 'wh-1' }), {
+                ok: false,
+                motivo: 'firma_invalida',
+            })
+        }
+        // una `V2` mal escrita no cuenta como v2: con una v1 válida rige la v1
+        const v1 = firmar(secreto, ts, cuerpo)
+        assert.isTrue(
+            verificarFirma({ secreto, cuerpo, timestamp: ts, firma: `${v1},V2=${hex}`, id: 'wh-1' }).ok,
+        )
+        assert.isTrue(verificarFirma({ secreto, cuerpo, timestamp: ts, firma: buena, id: 'wh-1' }).ok)
+    })
+})
