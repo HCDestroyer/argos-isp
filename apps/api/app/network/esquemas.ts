@@ -1058,7 +1058,56 @@ export const ResumenSesionesRouter = definirEsquema(
             ...entero,
             description: 'De esos servicios, los que tuvieron sesión viva en o después de `desde`',
         },
-        sin_sesion_desde: lista(ServicioSinSesion),
+        sin_sesion_desde_total: {
+            ...entero,
+            description: 'Cuántos servicios no tuvieron ninguna sesión viva en o después de `desde`',
+        },
+        sin_sesion_desde: {
+            ...lista(ServicioSinSesion),
+            description: 'Esos servicios por id, hasta `limit` (por defecto 1000)',
+        },
+    }),
+)
+
+/** Un router en `GET /routers/estado-red`: conteos de sesiones y ocupación IPv4 (lista del panel). */
+export const EstadoRedRouter = definirEsquema(
+    'EstadoRedRouter',
+    objeto({
+        router_id: id,
+        sesiones: {
+            ...nulable(
+                objeto({
+                    servicios: {
+                        ...entero,
+                        description:
+                            'Servicios PPPoE no retirados ni pendientes de instalación (alcance de sesiones.ver)',
+                    },
+                    con_sesion_activa: {
+                        ...entero,
+                        description: 'De esos servicios, los que tienen sesión abierta',
+                    },
+                    sesiones_activas: {
+                        ...entero,
+                        description: 'Sesiones abiertas en el router (incluye user_ppp desconocidos)',
+                    },
+                }),
+            ),
+            description:
+                'Mismas cifras que GET /routers/:id/resumen-sesiones; null sin el permiso sesiones.ver o con el router fuera de su alcance',
+        },
+        ocupacion_ipv4: {
+            ...OcupacionPool,
+            description: 'Redes de clientes y públicas; sin las de gestión (igual que direccionamiento)',
+        },
+        redes_ipv4: lista(
+            objeto({
+                id,
+                nombre: nulable(texto),
+                cidr: texto,
+                uso: enumerado(['clientes', 'publica', 'gestion']),
+                ocupacion: OcupacionPool,
+            }),
+        ),
     }),
 )
 

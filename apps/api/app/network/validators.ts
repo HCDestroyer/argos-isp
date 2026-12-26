@@ -910,6 +910,10 @@ export const listarSesionesValidator = vine.compile(
 export const resumenSesionesRouterValidator = vine.compile(
     vine.object({
         desde: instanteIso().optional(),
+        limit: vine.number().withoutDecimals().range([1, 1000]).optional().meta({
+            description:
+                'Máximo de servicios en `sin_sesion_desde` (por defecto 1000); el total está en `sin_sesion_desde_total`',
+        }),
     }),
 )
 

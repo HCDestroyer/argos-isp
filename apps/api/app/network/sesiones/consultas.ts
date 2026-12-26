@@ -158,9 +158,14 @@ export interface ResumenSesionesRouter {
     sesiones_activas: number
     /** De esos servicios, cuántos tuvieron sesión viva en o después de `desde` */
     con_sesion_desde: number
-    /** Los que no: ninguna sesión abierta ni terminada en o después de `desde` */
+    /** Cuántos no tuvieron ninguna sesión abierta ni terminada en o después de `desde` */
+    sin_sesion_desde_total: number
+    /** Esos servicios por `id`, hasta `limit` (por defecto 1000); el total está en `sin_sesion_desde_total` */
     sin_sesion_desde: ServicioSinSesion[]
 }
+
+/** Filas de `sin_sesion_desde` si la consulta no pide `limit` (máximo del validador). */
+export const LIMITE_SIN_SESION = 1000
 
 const dimensionesServicio: FiltrosDimension = {
     router: (q, ids) => q.whereIn('s.router_id', ids),
@@ -181,6 +186,8 @@ export async function resumenSesionesRouter(
     alcance?: Alcance,
     /** `empresasDeLaLista` (null = sin filtro): solo servicios de esas empresas */
     empresas: number[] | null = null,
+    /** Máximo de filas en `sin_sesion_desde` */
+    limite: number = LIMITE_SIN_SESION,
 ): Promise<ResumenSesionesRouter> {
     const cliente = db.connection()
     const migracion = await verMigracionAaa(routerId, cliente)
@@ -195,47 +202,59 @@ export async function resumenSesionesRouter(
         ])
     }
 
-    const consulta = cliente
-        .from('core.servicios as s')
-        .join('core.clientes as c', 'c.id', 's.cliente_id')
-        .where('s.router_id', routerId)
-        .where('s.tipo_conexion', 'pppoe')
-        // Un pendiente de instalación no puede tener sesión (aaa lo rechaza): no cuenta como "sin sesión".
-        .whereNotIn('s.estado', ['retirado', 'pendiente_instalacion'])
+    // Servicios del router dentro del alcance y la empresa de quien consulta.
+    const servicios = () => {
+        const q = cliente
+            .from('core.servicios as s')
+            .join('core.clientes as c', 'c.id', 's.cliente_id')
+            .where('s.router_id', routerId)
+            .where('s.tipo_conexion', 'pppoe')
+            // Un pendiente de instalación no puede tener sesión (aaa lo rechaza): no cuenta como "sin sesión".
+            .whereNotIn('s.estado', ['retirado', 'pendiente_instalacion'])
+        filtrarPorAlcance(q, alcance, dimensionesServicio)
+        filtrarPorEmpresa(q, empresas, (w, ids) => w.whereIn('s.empresa_id', ids))
+        return q
+    }
+    // «Sesión abierta OR terminada en o después de desde» como dos EXISTS: cada uno usa su índice
+    // (`sesiones_servicio_activa`, `sesiones_servicio_fin`). Con `fin IS NULL OR fin >= ?` en un solo
+    // EXISTS, Postgres lo resolvía con un hash sobre una lectura completa de `network.sesiones`.
+    const activa = 'EXISTS (SELECT 1 FROM network.sesiones a WHERE a.servicio_id = s.id AND a.fin IS NULL)'
+    const conSesionDesde = `(${activa} OR EXISTS (SELECT 1 FROM network.sesiones d
+        WHERE d.servicio_id = s.id AND d.fin >= ?))`
+
+    // Los conteos se agregan en SQL: no se traen todos los servicios del router.
+    const conteos = (await servicios()
+        .select(
+            cliente.raw('count(*)::int AS servicios'),
+            cliente.raw(`(count(*) FILTER (WHERE ${activa}))::int AS con_sesion_activa`),
+            cliente.raw(`(count(*) FILTER (WHERE ${conSesionDesde}))::int AS con_sesion_desde`, [desde]),
+        )
+        .first()) as { servicios: number; con_sesion_activa: number; con_sesion_desde: number }
+
+    // Solo las filas de la lista: los que no tuvieron sesión, con su última sesión (una lectura del
+    // índice `sesiones_servicio_inicio` por servicio).
+    const filas = (await servicios()
+        .whereRaw(`NOT ${conSesionDesde}`, [desde])
+        .joinRaw(
+            `LEFT JOIN LATERAL (SELECT u.inicio, u.fin FROM network.sesiones u WHERE u.servicio_id = s.id
+                ORDER BY u.inicio DESC, u.id DESC LIMIT 1) ult ON true`,
+        )
         .select(
             cliente.raw('s.id::int AS servicio_id'),
             cliente.raw('s.cliente_id::int AS cliente_id'),
             'c.nombre as cliente_nombre',
             's.user_ppp',
             's.estado',
-            cliente.raw(
-                'EXISTS (SELECT 1 FROM network.sesiones a WHERE a.servicio_id = s.id AND a.fin IS NULL) AS activa',
-            ),
-            cliente.raw(
-                `EXISTS (SELECT 1 FROM network.sesiones d WHERE d.servicio_id = s.id
-                    AND (d.fin IS NULL OR d.fin >= ?)) AS con_sesion_desde`,
-                [desde],
-            ),
-            cliente.raw(
-                `(SELECT u.inicio FROM network.sesiones u WHERE u.servicio_id = s.id
-                    ORDER BY u.inicio DESC, u.id DESC LIMIT 1) AS ultima_sesion_inicio`,
-            ),
-            cliente.raw(
-                `(SELECT u.fin FROM network.sesiones u WHERE u.servicio_id = s.id
-                    ORDER BY u.inicio DESC, u.id DESC LIMIT 1) AS ultima_sesion_fin`,
-            ),
+            'ult.inicio as ultima_sesion_inicio',
+            'ult.fin as ultima_sesion_fin',
         )
         .orderBy('s.id', 'asc')
-    filtrarPorAlcance(consulta, alcance, dimensionesServicio)
-    filtrarPorEmpresa(consulta, empresas, (q, ids) => q.whereIn('s.empresa_id', ids))
-    const filas = (await consulta) as Array<{
+        .limit(limite)) as Array<{
         servicio_id: number
         cliente_id: number
         cliente_nombre: string
         user_ppp: string
         estado: string
-        activa: boolean
-        con_sesion_desde: boolean
         ultima_sesion_inicio: Date | null
         ultima_sesion_fin: Date | null
     }>
@@ -252,20 +271,19 @@ export async function resumenSesionesRouter(
         router_id: routerId,
         desde: desde.toISOString(),
         aaa_desde: migracion.aaa_desde,
-        servicios: filas.length,
-        con_sesion_activa: filas.filter((f) => f.activa).length,
+        servicios: Number(conteos.servicios),
+        con_sesion_activa: Number(conteos.con_sesion_activa),
         sesiones_activas: Number(abiertas.n),
-        con_sesion_desde: filas.filter((f) => f.con_sesion_desde).length,
-        sin_sesion_desde: filas
-            .filter((f) => !f.con_sesion_desde)
-            .map((f) => ({
-                servicio_id: f.servicio_id,
-                cliente_id: f.cliente_id,
-                cliente_nombre: f.cliente_nombre,
-                user_ppp: f.user_ppp,
-                estado: f.estado,
-                ultima_sesion_inicio: iso(f.ultima_sesion_inicio),
-                ultima_sesion_fin: iso(f.ultima_sesion_fin),
-            })),
+        con_sesion_desde: Number(conteos.con_sesion_desde),
+        sin_sesion_desde_total: Number(conteos.servicios) - Number(conteos.con_sesion_desde),
+        sin_sesion_desde: filas.map((f) => ({
+            servicio_id: f.servicio_id,
+            cliente_id: f.cliente_id,
+            cliente_nombre: f.cliente_nombre,
+            user_ppp: f.user_ppp,
+            estado: f.estado,
+            ultima_sesion_inicio: iso(f.ultima_sesion_inicio),
+            ultima_sesion_fin: iso(f.ultima_sesion_fin),
+        })),
     }
 }
