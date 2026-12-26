@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import { estado, soloEmpresaPrincipal, usuarioConRoles } from '#tests/ayudas'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import { usuarioIris } from '#core/integraciones_iris'
+import { CONTRATO_IRIS } from '#integraciones/iris/configuracion'
 
 /**
  * Contrato Iris §1.3 y §15: cada empresa de `empresas[]` del canje lleva `es_demo` (la misma forma que
@@ -72,8 +73,8 @@ test.group('Iris §15 · es_demo en empresas[] del canje', (group) => {
         assert.isTrue(empresas.find((x) => x.id === demo)!.es_demo)
         assert.isFalse(empresas.find((x) => x.id === real)!.es_demo)
         assert.isFalse(empresas.find((x) => x.id === 1)!.es_demo)
-        // aditivo: el contrato que anuncia Argos no cambia
-        assert.equal(r.body().contrato, '0.18.0')
+        // aditivo: el canje anuncia el contrato que habla Argos
+        assert.equal(r.body().contrato, CONTRATO_IRIS)
 
         // la vista previa de la autorización (§1.4) da las mismas empresas, con es_demo
         process.env.ARGOSISP_IRIS_ORIGENES = IRIS

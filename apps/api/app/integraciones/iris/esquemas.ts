@@ -220,8 +220,14 @@ const capacidades = {
                     additionalProperties: false,
                 },
             },
+            firma_v2: {
+                type: 'boolean',
+                description:
+                    'Contrato Iris 0.19.0 §1.3: Argos acepta la firma v2 (`v2=<hex(HMAC-SHA256(secreto, id.timestamp.cuerpo))>`) ' +
+                    'en los webhooks Iris → Argos. Iris manda `v1=…,v2=…` cuando la ve en `true`',
+            },
         },
-        required: ['aprovisionamiento', 'equipos', 'iptv'],
+        required: ['aprovisionamiento', 'equipos', 'iptv', 'firma_v2'],
         additionalProperties: false,
     },
 }
