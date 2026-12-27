@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-27 · Líder (1.50.0 publicada).
+Última actualización: 2026-12-27 · Líder (1.51.0 publicada).
 
 ## Sesiones que trabajan en Argos
 
@@ -159,3 +159,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 > 26 dic, 15:30: **#530** (arreglos de la F1 tras la prueba de Iris, contrato 0.20.1, espejo iris#462) fusionada. **Versión 1.49.1 publicada y verificada.** Al actualizar con el directorio: primero los Argos dueños y después el que está conectado a Iris. Siguiente: diseño de las pantallas del directorio (exponer, conectar, alcances y buscador) para el PM y para revisión de Iris; Q10 con A6 (marca por máquina en el instalador y en restaurar); clave minisign del PM.
 
 > 27 dic, 08:30: #532 (Q10, marca de instalación del `servidor_uid`), #534 (avisos del directorio e índices de búsqueda), #535–#539 (auditoría de rendimiento: clientes por saldo, sesiones y estado de red, panel con bundle 690→273 KB, facturación y FEL en paralelo, routers y Conectados) y #537 (pantallas del directorio, diseño aprobado 26 dic) fusionadas. **Versión 1.50.0 publicada y verificada** (sha256, VERSION, 18 archivos, instalar.sh). Pendiente: A1 último estado conocido de cada conexión del directorio (pedido de A4); clave minisign del PM.
+
+> 27 dic, 13:00: #540 (último estado conocido de cada conexión del directorio, A1) y #541 (la pantalla Servidores lo muestra: responde, no responde, en pausa hasta, último contacto; A4) fusionadas. **Versión 1.51.0 publicada y verificada.** Pendiente: confirmación del PM de tres detalles fuera del tablero en Servidores (línea «Último contacto hace…», globo del último intento, «hasta HH:MM»); clave minisign del PM.
