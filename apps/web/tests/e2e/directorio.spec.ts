@@ -106,6 +106,8 @@ test('Ajustes › Directorio: Servidores con sus estados, conectar con error y l
     await expect(page.locator('[data-prueba="estado-directorio"]')).toContainText('Disponible para Iris')
     await expect(page.locator('[data-servidor="Occidente"]')).toContainText('Identificador cambiado')
     await expect(page.locator('[data-servidor="Oriente"] [data-prueba="conviene-actualizar"]')).toBeVisible()
+    await expect(page.locator('[data-servidor="Oriente"] [data-prueba="contacto-servidor"]')).toHaveText('Último contacto hace 3 h')
+    await expect(page.locator('[data-servidor="Altiplano"] [data-prueba="estado-servidor"]')).toContainText(/En pausa hasta \d{2}:\d{2}/)
     await sinScrollHorizontal(page)
     await enAmbosTemas(page, 'servidores')
 
@@ -116,7 +118,17 @@ test('Ajustes › Directorio: Servidores con sus estados, conectar con error y l
     await enAmbosTemas(page, 'servidores-conectar-error')
     await page.locator('[data-prueba="enlace-conexion"] input, input[data-prueba="enlace-conexion"]').first().fill('https://valle.ejemplo.gt/conectar#dk_nuevo')
     await page.locator('[data-prueba="confirmar-conectar"]').click()
-    await expect(page.locator('[data-servidor="Valle"]')).toContainText('Responde')
+    // El canje no es una consulta: sin intentos sigue «Sin probar» hasta «Probar» (o la primera búsqueda).
+    await expect(page.locator('[data-servidor="Valle"] [data-prueba="estado-servidor"]')).toContainText('Sin probar')
+    if (esTelefono(page)) {
+        await page.locator('[data-servidor="Valle"] [data-prueba="menu-servidor"]').click()
+        await page.getByRole('menuitem', { name: 'Probar ahora' }).click()
+    }
+    else {
+        await page.locator('[data-servidor="Valle"] [data-prueba="probar-servidor"]').click()
+    }
+    await expect(page.locator('[data-servidor="Valle"] [data-prueba="estado-servidor"]')).toContainText('Responde')
+    await expect(page.locator('[data-servidor="Valle"]')).toContainText('Respondió hace menos de un minuto.')
 
     await page.locator('[data-servidor="Costa"] [data-prueba="menu-servidor"]').click()
     await page.getByRole('menuitem', { name: 'Dar de baja' }).click()

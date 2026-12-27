@@ -40,17 +40,49 @@ function delAlcance(): Schema<'ConexionDirectorio'>[] {
     return vivas().filter(c => ALCANCE_FIXTURE.includes(c.id) || !bd.directorio.estados[c.id])
 }
 
-/** Estado de una conexión al consultarla: lo guardado (`sin_acceso`) manda; Oriente responde al reintentar. */
-function consultar(conexion: Schema<'ConexionDirectorio'>): { estado: Schema<'PruebaConexionDirectorio'>['estado'], motivo: Schema<'PruebaConexionDirectorio'>['motivo'] } {
+type EstadoConsulta = { estado: Schema<'PruebaConexionDirectorio'>['estado'], motivo: Schema<'PruebaConexionDirectorio'>['motivo'] }
+
+/**
+ * Estado de una conexión al consultarla: lo guardado (`sin_acceso`) manda; Oriente responde al
+ * reintentar. Cada intento real reemplaza su `ultimo_estado`, como `core.directorio_servidores_estado`
+ * de la API; con el circuito abierto (`en_pausa`) no se llama al dueño y no cambia.
+ */
+function consultar(conexion: Schema<'ConexionDirectorio'>, origen: Schema<'UltimoEstadoConexionDirectorio'>['origen']): EstadoConsulta {
+    let resultado: EstadoConsulta
     if (conexion.sin_acceso_motivo) {
-        return { estado: 'sin_acceso', motivo: conexion.sin_acceso_motivo }
+        resultado = { estado: 'sin_acceso', motivo: conexion.sin_acceso_motivo }
     }
-    const estado = bd.directorio.estados[conexion.id] ?? { estado: 'ok' as const, motivo: null }
-    if (estado.estado === 'sin_respuesta') {
-        // La siguiente consulta responde (para probar «Reintentar los que faltan»).
-        bd.directorio.estados[conexion.id] = { estado: 'ok', motivo: null }
+    else {
+        resultado = bd.directorio.estados[conexion.id] ?? { estado: 'ok' as const, motivo: null }
+        if (resultado.estado === 'sin_respuesta') {
+            // La siguiente consulta responde (para probar «Reintentar los que faltan»).
+            bd.directorio.estados[conexion.id] = { estado: 'ok', motivo: null }
+        }
     }
-    return estado
+    registrarIntento(conexion, resultado, origen)
+    return resultado
+}
+
+function registrarIntento(conexion: Schema<'ConexionDirectorio'>, { estado, motivo }: EstadoConsulta, origen: Schema<'UltimoEstadoConexionDirectorio'>['origen']) {
+    if (estado === 'en_pausa') {
+        return
+    }
+    const cuando = ahora()
+    const anterior = conexion.ultimo_estado ?? null
+    const fallo = estado === 'sin_respuesta'
+    conexion.ultimo_estado = {
+        estado: conexion.sin_acceso_motivo ? 'sin_acceso' : conexion.incompatible_desde ? 'incompatible' : estado,
+        resultado: estado,
+        motivo,
+        problema: null,
+        origen,
+        contrato_directorio: conexion.contrato_directorio,
+        ultimo_intento_en: cuando,
+        ultimo_exito_en: estado === 'ok' ? cuando : anterior?.ultimo_exito_en ?? null,
+        circuito: 'cerrado',
+        fallos_seguidos: fallo ? (anterior?.fallos_seguidos ?? 0) + 1 : 0,
+        pausa_hasta: null,
+    }
 }
 
 const NIVELES = ['resultado', 'basica', 'servicios'] as const
@@ -111,7 +143,7 @@ export const rutasDirectorio: RutasFixture = {
         bd.directorio.busquedas++
         const data: Schema<'FilaDirectorio'>[] = []
         const servidores = conexiones.map((conexion) => {
-            const { estado, motivo } = consultar(conexion)
+            const { estado, motivo } = consultar(conexion, 'busqueda')
             const filas = estado === 'ok'
                 ? bd.directorio.clientes.flatMap((c) => {
                         const coincide = c.servidor_id === conexion.id ? coincidencia(c.cliente, q) : null
@@ -136,7 +168,7 @@ export const rutasDirectorio: RutasFixture = {
         if (menor(nivel, conexion.nivel_maximo) !== nivel) {
             return problemaTipado(403, 'nivel_no_permitido', 'Nivel no permitido', `${conexion.nombre} te deja ver hasta ${conexion.nivel_maximo}`)
         }
-        const { estado } = consultar(conexion)
+        const { estado } = consultar(conexion, 'lectura')
         if (estado !== 'ok') {
             return problemaTipado(503, 'servidor_no_disponible', 'Servidor no disponible', `${conexion.nombre} no respondió`)
         }
@@ -169,7 +201,7 @@ export const rutasDirectorio: RutasFixture = {
                 nombre: c.nombre,
                 propio: c.propio,
                 nivel_maximo: c.nivel_maximo,
-                estado: c.sin_acceso_motivo ? 'sin_acceso' as const : null,
+                estado: c.ultimo_estado?.estado ?? (c.sin_acceso_motivo ? 'sin_acceso' as const : null),
             })),
         } satisfies Schema<'ServidoresDirectorio'>,
     }))),
@@ -260,6 +292,7 @@ export const rutasDirectorio: RutasFixture = {
             dado_de_baja_en: null,
             version: 1,
             created_at: ahora(),
+            ultimo_estado: null,
         }
         bd.directorio.conexiones.push(nueva)
         bd.directorio.estados[nueva.id] = { estado: 'ok', motivo: null }
@@ -273,7 +306,7 @@ export const rutasDirectorio: RutasFixture = {
         if (!conexion) {
             return noEncontrado('la conexión')
         }
-        const resultado = consultar(conexion)
+        const resultado = consultar(conexion, 'prueba')
         registrarAccion(solicitud, 'directorio.probar_servidor', { tipo: 'directorio_servidor', id: conexion.id }, resultado)
         return { status: 200, cuerpo: { ...resultado, servidor: conexion } satisfies Schema<'PruebaConexionDirectorio'> }
     }),

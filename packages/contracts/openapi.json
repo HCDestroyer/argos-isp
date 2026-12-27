@@ -149822,7 +149822,8 @@
           "uid_rechazado",
           "dado_de_baja_en",
           "version",
-          "created_at"
+          "created_at",
+          "ultimo_estado"
         ],
         "properties": {
           "id": {
@@ -149973,7 +149974,7 @@
                 "type": "null"
               }
             ],
-            "description": "Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento («Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio sin búsquedas todavía). La API siempre lo envía; opcional en el esquema hasta que el panel lo tenga en sus fixtures"
+            "description": "Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento («Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio sin búsquedas todavía). Siempre viene"
           }
         }
       },

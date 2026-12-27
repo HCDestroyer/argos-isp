@@ -1,5 +1,7 @@
 import type { Problem, Schema } from '@argosisp/contracts'
 import type { BadgeProps } from '@nuxt/ui'
+import { formatearFecha, formatearFechaHora, formatearHora } from './formato'
+import { haceCuanto } from './horus'
 
 /**
  * Directorio de clientes entre varios Argos (contrato Iris §16; tableros `Dir*`, aprobados por el PM
@@ -19,6 +21,7 @@ export type CredencialDirectorio = Schema<'CredencialDirectorio'>
 export type CodigoDirectorio = Schema<'CodigoDirectorio'>
 export type AlcanceDirectorio = Schema<'AlcanceDirectorio'>
 export type PruebaConexionDirectorio = Schema<'PruebaConexionDirectorio'>
+export type UltimoEstadoConexion = Schema<'UltimoEstadoConexionDirectorio'>
 export type NivelDirectorio = ConexionDirectorio['nivel_maximo']
 export type NivelAlcance = AlcanceDirectorio['pares'][number]['nivel']
 export type EstadoServidorApi = ServidorBusqueda['estado']
@@ -106,6 +109,88 @@ export function explicacionServidor(estado: EstadoServidor, nombre: string, moti
         case 'sin_probar':
             return 'Todavía no se sabe cómo está. Pulsa «Probar».'
     }
+}
+
+/**
+ * Estado de una conexión en Servidores con lo último que se sabe de ella (`ultimo_estado` de
+ * `GET /directorio/conexiones`, sin consultar al dueño). El propio siempre responde; las marcas
+ * guardadas en la conexión (`sin_acceso`, versión incompatible) mandan; sin ningún intento todavía
+ * (`ultimo_estado` null), «Sin probar»: nunca se inventa «Responde».
+ */
+export function estadoDeConexion(conexion: ConexionDirectorio): EstadoServidor {
+    if (conexion.propio) {
+        return 'ok'
+    }
+    if (conexion.sin_acceso_motivo) {
+        return estadoServidor('sin_acceso', conexion.sin_acceso_motivo)
+    }
+    const ultimo = conexion.ultimo_estado
+    if (ultimo) {
+        return estadoServidor(ultimo.estado, ultimo.motivo)
+    }
+    return conexion.incompatible_desde ? 'incompatible' : 'sin_probar'
+}
+
+const ORIGEN_INTENTO: Record<UltimoEstadoConexion['origen'], { ultimo: string, globo: string }> = {
+    prueba: { ultimo: 'la última prueba', globo: 'al pulsar «Probar»' },
+    busqueda: { ultimo: 'la última búsqueda', globo: 'en una búsqueda' },
+    lectura: { ultimo: 'la última ficha abierta', globo: 'al abrir una ficha' },
+}
+
+/** «hoy 10:41» si `iso` es de hoy en Guatemala; si no, «24/12/2026, 10:41». */
+export function cuandoIntento(iso: string, ahora: number = Date.now()): string {
+    return formatearFecha(iso) === formatearFecha(new Date(ahora)) ? `hoy ${formatearHora(iso)}` : formatearFechaHora(iso)
+}
+
+export interface TextosConexion {
+    estado: EstadoServidor
+    /** Texto del estado («En pausa hasta 10:43» cuando se sabe hasta cuándo). */
+    etiqueta: string
+    /** Qué pasó y qué hacer, debajo del estado. */
+    explicacion: string
+    /** «Último contacto hace 2 h» (o «Nunca respondió…») cuando no responde; null si no aplica. */
+    contacto: string | null
+    /** Globo del estado: la hora del último intento y qué lo hizo; null sin intentos. */
+    globo: string | null
+}
+
+/** Textos de una conexión en Servidores (tablero `DirServidores`): estado, explicación, contacto y globo. */
+export function textosConexion(conexion: ConexionDirectorio, ahora: number = Date.now()): TextosConexion {
+    const estado = estadoDeConexion(conexion)
+    const ultimo = conexion.propio ? null : conexion.ultimo_estado ?? null
+    const pausaHasta = estado === 'en_pausa' ? ultimo?.pausa_hasta ?? null : null
+    const etiqueta = pausaHasta ? `${ESTADOS_SERVIDOR.en_pausa.etiqueta} hasta ${formatearHora(pausaHasta)}` : ESTADOS_SERVIDOR[estado].etiqueta
+    const globo = ultimo ? `Último intento: ${cuandoIntento(ultimo.ultimo_intento_en, ahora)}, ${ORIGEN_INTENTO[ultimo.origen].globo}` : null
+    let contacto: string | null = null
+    if (ultimo && estado !== 'ok') {
+        contacto = ultimo.ultimo_exito_en ? `Último contacto ${haceCuanto(ultimo.ultimo_exito_en, ahora)}` : 'No ha respondido desde que se conectó'
+    }
+    return { estado, etiqueta, explicacion: explicacionConexion(conexion, estado, ultimo, ahora), contacto, globo }
+}
+
+function explicacionConexion(conexion: ConexionDirectorio, estado: EstadoServidor, ultimo: UltimoEstadoConexion | null, ahora: number): string {
+    if (conexion.propio) {
+        return 'Es donde estás. Sus clientes se buscan sin salir de aquí.'
+    }
+    if (estado === 'sin_acceso' && conexion.sin_acceso_desde) {
+        return conexion.sin_acceso_motivo === 'no_expuesto'
+            ? `${conexion.nombre} dejó de compartir el ${formatearFecha(conexion.sin_acceso_desde)}. Allá hay que volver a encenderlo.`
+            : `${conexion.nombre} revocó la conexión el ${formatearFecha(conexion.sin_acceso_desde)}. Pide allá un enlace nuevo y conéctalo otra vez.`
+    }
+    if (estado === 'ok' && ultimo?.ultimo_exito_en) {
+        return `Respondió ${haceCuanto(ultimo.ultimo_exito_en, ahora)}.`
+    }
+    if (estado === 'sin_respuesta' && ultimo && ultimo.motivo !== 'limite') {
+        const que = ultimo.motivo === 'error' ? 'Dio error' : 'Tardó más de 2 segundos'
+        return `${que} en ${ORIGEN_INTENTO[ultimo.origen].ultimo} (${cuandoIntento(ultimo.ultimo_intento_en, ahora)}). Sigue conectado.`
+    }
+    if (estado === 'en_pausa' && ultimo?.pausa_hasta) {
+        return `No respondió ${Math.max(ultimo.fallos_seguidos, 3)} veces seguidas. Vuelve a probar solo a las ${formatearHora(ultimo.pausa_hasta)}.`
+    }
+    if (estado === 'incompatible' && ultimo?.contrato_directorio) {
+        return `Habla el directorio ${ultimo.contrato_directorio}. Actualiza el que esté atrás.`
+    }
+    return explicacionServidor(estado, conexion.nombre, conexion.sin_acceso_motivo ?? ultimo?.motivo ?? null)
 }
 
 /**

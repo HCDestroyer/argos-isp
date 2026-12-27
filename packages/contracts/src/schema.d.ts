@@ -22371,8 +22371,8 @@ export interface components {
             version: number;
             /** Format: date-time */
             created_at: string;
-            /** @description Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento («Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio sin búsquedas todavía). La API siempre lo envía; opcional en el esquema hasta que el panel lo tenga en sus fixtures */
-            ultimo_estado?: components["schemas"]["UltimoEstadoConexionDirectorio"] | null;
+            /** @description Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento («Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio sin búsquedas todavía). Siempre viene */
+            ultimo_estado: components["schemas"]["UltimoEstadoConexionDirectorio"] | null;
         };
         ConexionOrigen: {
             id: number;
