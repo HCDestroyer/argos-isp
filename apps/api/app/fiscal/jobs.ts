@@ -10,8 +10,9 @@ import { correrJobCron } from '#monitoreo/crons/corridas'
 
 /**
  * Cola `fel-cron` del worker `node ace fiscal:worker` (contrato §8.3): un job scheduler `fel`
- * cada minuto que procesa la cola FEL completa (`procesarColaFel`) con el advisory lock de los
- * crons (una sola instancia). Las esperas de los reintentos las decide cada DTE
+ * cada minuto que procesa la cola FEL completa (`procesarColaFel`), sin candado global: los DTE se
+ * envían en paralelo con un tope por empresa y cada uno se toma con `SKIP LOCKED` (una corrida que
+ * coincide con otra no repite envíos). Las esperas de los reintentos las decide cada DTE
  * (`proximo_intento`), no BullMQ: si el worker se cae, la siguiente corrida retoma todo lo vencido.
  *
  * Fase 7 PR A: en la misma cola, el job `calendario` (cron `fiscal:calendario`, cada hora y al
@@ -68,9 +69,13 @@ export async function ejecutarCalendarioFiscal(ahora: Date = new Date(), opcione
     })
 }
 
+/**
+ * Sin el candado global de los crons: dos corridas (o dos copias del worker) pueden coincidir y cada
+ * DTE lo envía una sola (`procesarColaFel`). Se devuelve con la forma de `conLock` (`omitido: false`).
+ */
 export async function ejecutarColaFel(ahora: Date = new Date()) {
     const ctx = contextoSistema('cron', `fel-${ahora.toISOString()}`)
-    return conLock('fel', () => procesarColaFel(ctx))
+    return { omitido: false, resultado: await procesarColaFel(ctx) }
 }
 
 export function crearWorkerFel(opciones: OpcionesColaFel = {}) {

@@ -284,12 +284,14 @@ test.group('billing · pedidos de A4 · cuentas de ingreso (17 dic)', (group) =>
 
     test('planes con tipo y precio; cuántos tienen cuenta propia por pestaña', async ({ client, assert }) => {
         const e = await prepararEmpresas()
+        const nombreEmpresarial = unico('Fibra')
+        const nombreResidencial = unico('Hogar')
         const empresarial = await crearPlanFila({
-            nombre: unico('Fibra'),
+            nombre: nombreEmpresarial,
             tipo: 'empresarial',
             precio: '175.00',
         })
-        const residencial = await crearPlanFila({ nombre: unico('Hogar') })
+        const residencial = await crearPlanFila({ nombre: nombreResidencial })
         const antes = await resumenCuentasIngreso(e.B)
         assert.deepEqual(antes.propias, { planes: 0, conceptos: 0, adicionales: 0 })
 
@@ -337,7 +339,11 @@ test.group('billing · pedidos de A4 · cuentas de ingreso (17 dic)', (group) =>
         const filtradas = await listarPlanesCuentas(e.B, { limit: 200, propia: true })
         assert.lengthOf(filtradas.data, resumen.propias.planes)
 
-        const planes = await listarPlanesCuentas(e.B, { limit: 200 })
+        // por nombre: los planes son compartidos y en la suite completa pasan de 200 (las demás pruebas
+        // crean uno por escenario), así que los de esta prueba podían quedar fuera de la primera página
+        const deEmpresarial = await listarPlanesCuentas(e.B, { limit: 200, q: nombreEmpresarial })
+        const deResidencial = await listarPlanesCuentas(e.B, { limit: 200, q: nombreResidencial })
+        const planes = { data: [...deEmpresarial.data, ...deResidencial.data] }
         assert.deepInclude(
             planes.data.find((p) => p.plan_id === empresarial)!,
             {

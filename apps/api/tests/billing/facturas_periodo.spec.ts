@@ -254,9 +254,9 @@ test.group('Facturas de periodo · emitir', (group) => {
                 ['2027-02-01', 'ya_emitida'],
             ],
         )
-        // el cron llega a esos meses y no los vuelve a emitir
+        // el cron llega a esos meses y no los vuelve a emitir (al servicio no le falta ninguno: ni se elige)
         const cron = await generar(e.servicioId, '2027-02-01')
-        assert.deepEqual([cron.generadas, cron.omitidas], [0, 4])
+        assert.deepEqual([cron.generadas, cron.omitidas], [0, 0])
         assert.deepEqual(await conteos(e.servicioId), antes)
         await afirmarLibroCuadrado(assert)
     })

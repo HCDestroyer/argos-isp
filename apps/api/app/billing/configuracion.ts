@@ -3,7 +3,7 @@ import { NoEncontrado } from '#shared/errores'
 import type { EstadoServicioConPendiente } from '#shared/eventos'
 import { ZONA_NEGOCIO } from '#ledger/fechas'
 import { aTexto, dec } from '#ledger/dinero'
-import { obtenerPlantilla } from '#billing/plantillas'
+import { obtenerPlantilla, type Plantilla } from '#billing/plantillas'
 import { aplicarExcepciones, type ConfiguracionFacturacion } from '#billing/excepciones'
 import { sqlPlanFacturablePromocion } from '#core/promociones_velocidad'
 
@@ -178,9 +178,15 @@ export async function leerServicio(
 export async function configuracionDeServicio(
     cliente: QueryClientContract,
     servicio: Pick<ServicioFacturable, 'id' | 'plantilla_id'>,
+    /** plantillas ya leídas en esta corrida (las crons las guardan en memoria mientras corren) */
+    plantillas?: Map<number, Plantilla>,
 ): Promise<ConfiguracionFacturacion | null> {
     if (!servicio.plantilla_id) return null
-    const plantilla = await obtenerPlantilla(servicio.plantilla_id, cliente)
+    let plantilla = plantillas?.get(servicio.plantilla_id)
+    if (!plantilla) {
+        plantilla = await obtenerPlantilla(servicio.plantilla_id, cliente)
+        plantillas?.set(servicio.plantilla_id, plantilla)
+    }
     const excepciones = (await cliente
         .from('core.servicios_excepciones')
         .where('servicio_id', servicio.id)

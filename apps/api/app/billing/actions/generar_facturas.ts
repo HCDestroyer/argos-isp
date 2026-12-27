@@ -3,8 +3,8 @@ import db from '@adonisjs/lucid/services/db'
 import type { ContextoAccion } from '#shared/contexto'
 import { fechaValida, hoyGuatemala } from '#ledger/fechas'
 import { configuracionDeServicio, inicioFacturacionSql } from '#billing/configuracion'
+import type { Plantilla } from '#billing/plantillas'
 import { claveFactura, periodosDesde, periodosHasta } from '#billing/periodos'
-import { facturarDesdeSql } from '#billing/asignacion_plantilla'
 import EmitirFactura from '#billing/actions/emitir_factura'
 import RegistrarCorrida from '#billing/actions/registrar_corrida'
 import { empresasDelProceso } from '#billing/empresa'
@@ -16,7 +16,8 @@ import { enPausa, rangosSinCobro } from '#billing/pausas'
  * (por defecto hoy en Guatemala), nunca "lo de hoy".
  *
  * Recorre por lotes de 500 (keyset por id) los servicios `activo`/`limitado`/`suspendido` con
- * plantilla (un `pendiente_instalacion` no se factura por periodo: `contratos/instalacion.md` §3),
+ * plantilla **a los que les falta algún periodo** (filtro en SQL, `FALTA_ALGUN_PERIODO`; las plantillas
+ * se leen una vez por corrida) (un `pendiente_instalacion` no se factura por periodo: `contratos/instalacion.md` §3),
  * calcula sus periodos desde el primer día facturable (`inicioFacturacionSql`: el día de
  * `instalado_en` si se activó desde pendiente; si no, la instalación o el alta) y llama `EmitirFactura` (una transacción
  * auditada por factura) para cada periodo ya iniciado que no tenga factura con su `clave_unica`.
@@ -42,7 +43,10 @@ export interface EntradaGenerarFacturas {
 
 export interface ResultadoGeneracion {
     generadas: number
-    /** periodos que ya tenían factura */
+    /**
+     * periodos que ya tenían factura, de los servicios que la corrida eligió (a los que les faltaba
+     * algún periodo); un servicio al día ni se recorre
+     */
     omitidas: number
     facturas: number[]
     /**
@@ -94,23 +98,27 @@ export default class GenerarFacturas {
         ] as const)
 
         const empresas = empresasDelProceso(ctx)
+        // plantillas leídas una vez por corrida (no una consulta por servicio)
+        const plantillas = new Map<number, Plantilla>()
         let cursor = 0
         for (;;) {
             const lote = (await db
-                .from('core.servicios')
-                .whereIn('estado', ['activo', 'limitado', 'suspendido'])
-                .if(empresas !== null, (q) => q.whereIn('empresa_id', empresas!))
-                .whereNotNull('plantilla_facturacion_id')
-                .where('id', '>', cursor)
-                .if(input.servicio_id, (q) => q.where('id', input.servicio_id!))
-                .orderBy('id', 'asc')
+                .from('core.servicios as s')
+                .join('billing.plantillas_facturacion as p', 'p.id', 's.plantilla_facturacion_id')
+                .joinRaw(CICLO_DEL_SERVICIO)
+                .whereIn('s.estado', ['activo', 'limitado', 'suspendido'])
+                .if(empresas !== null, (q) => q.whereIn('s.empresa_id', empresas!))
+                .where('s.id', '>', cursor)
+                .if(input.servicio_id, (q) => q.where('s.id', input.servicio_id!))
+                .whereRaw(FALTA_ALGUN_PERIODO, [hasta, hasta])
+                .orderBy('s.id', 'asc')
                 .limit(TAMANO_LOTE)
                 .select(
-                    'id',
-                    'empresa_id',
-                    'plantilla_facturacion_id',
-                    db.raw(`to_char(${inicioFacturacionSql('core.servicios')}, 'YYYY-MM-DD') as inicio`),
-                    db.raw(`${facturarDesdeSql('core.servicios')} as facturar_desde`),
+                    's.id',
+                    's.empresa_id',
+                    's.plantilla_facturacion_id',
+                    db.raw(`to_char(ci.inicio, 'YYYY-MM-DD') as inicio`),
+                    db.raw(`to_char(ci.desde, 'YYYY-MM-DD') as facturar_desde`),
                 )) as FilaCandidato[]
             if (lote.length === 0) break
             cursor = lote.at(-1)!.id
@@ -120,7 +128,7 @@ export default class GenerarFacturas {
                 const antes = { g: resultado.generadas, o: resultado.omitidas, b: resultado.bonificadas }
                 const empresaId = Number(servicio.empresa_id)
                 try {
-                    await this.generarServicio(servicio, hasta, existentes, resultado, ctx)
+                    await this.generarServicio(servicio, hasta, existentes, resultado, ctx, plantillas)
                 } catch (error) {
                     // los periodos que alcanzó a emitir antes del error cuentan igual
                     porEmpresa.sumar(empresaId, 'generadas', resultado.generadas - antes.g)
@@ -167,11 +175,13 @@ export default class GenerarFacturas {
         existentes: Set<string>,
         resultado: ResultadoGeneracion,
         ctx: ContextoAccion,
+        plantillas: Map<number, Plantilla>,
     ) {
-        const config = await configuracionDeServicio(db.connection(), {
-            id: servicio.id,
-            plantilla_id: servicio.plantilla_facturacion_id,
-        })
+        const config = await configuracionDeServicio(
+            db.connection(),
+            { id: servicio.id, plantilla_id: servicio.plantilla_facturacion_id },
+            plantillas,
+        )
         if (!config) return
         // sin facturar hacia atrás: lo anterior a `facturar_desde` nunca se emite
         const pausas = await rangosSinCobro(db.connection(), servicio.id)
@@ -198,6 +208,52 @@ export default class GenerarFacturas {
         }
     }
 }
+
+/**
+ * Primer día facturable (`inicio`, el de `inicioFacturacionSql`), `facturar_desde` (`desde`), día del
+ * ciclo (`dia`, como `diaDelCiclo`: el de la plantilla `dia_fijo` o su excepción, si no el de la
+ * instalación hasta 28) y el inicio del segundo periodo (`fin0`, como `periodosHasta`) del servicio `s`
+ * con plantilla `p`.
+ */
+const CICLO_DEL_SERVICIO = `CROSS JOIN LATERAL (
+    SELECT i.inicio, i.desde, d.dia,
+        ((CASE WHEN extract(day FROM i.inicio) >= d.dia
+               THEN make_date(extract(year FROM i.inicio)::int, extract(month FROM i.inicio)::int, d.dia)
+               ELSE (make_date(extract(year FROM i.inicio)::int, extract(month FROM i.inicio)::int, d.dia)
+                     - interval '1 month')::date
+          END) + interval '1 month')::date AS fin0
+    FROM (SELECT ${inicioFacturacionSql('s')} AS inicio,
+                 (SELECT fd.facturar_desde FROM billing.servicios_facturar_desde fd WHERE fd.servicio_id = s.id) AS desde
+         ) i
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN p.ciclo = 'dia_fijo' AND nullif(coalesce(
+                        (SELECT (x.valor #>> '{}')::int FROM core.servicios_excepciones x
+                          WHERE x.servicio_id = s.id AND x.campo = 'dia'), p.dia), 0) IS NOT NULL
+                    THEN coalesce((SELECT (x.valor #>> '{}')::int FROM core.servicios_excepciones x
+                                    WHERE x.servicio_id = s.id AND x.campo = 'dia'), p.dia)
+                    ELSE least(extract(day FROM i.inicio)::int, 28) END AS dia
+    ) d
+) ci`
+
+/**
+ * ¿Le falta al servicio la factura (o bonificación) de algún periodo ya iniciado hasta `?` (dos veces
+ * el mismo `hasta`)? Los mismos periodos que `periodosHasta` + `periodosDesde`, buscados por su
+ * `clave_unica`. Es un filtro amplio: los periodos en pausa sin cobro se descartan después, en
+ * memoria (`rangosSinCobro`), como siempre. Así la corrida solo recorre en TypeScript los servicios a
+ * los que les falta algo, no todos.
+ */
+const FALTA_ALGUN_PERIODO = `ci.inicio <= ?::date AND EXISTS (
+    SELECT 1 FROM (
+        SELECT ci.inicio AS periodo
+        UNION ALL
+        SELECT g::date FROM generate_series(ci.fin0, ?::date, interval '1 month') g
+    ) per
+    WHERE (ci.desde IS NULL OR per.periodo >= ci.desde)
+      AND NOT EXISTS (SELECT 1 FROM billing.facturas f
+                       WHERE f.clave_unica = s.id || '-' || to_char(per.periodo, 'YYYY-MM-DD'))
+      AND NOT EXISTS (SELECT 1 FROM billing.bonificaciones b
+                       WHERE b.clave_unica = s.id || '-' || to_char(per.periodo, 'YYYY-MM-DD'))
+)`
 
 /** Claves ya ocupadas: las facturas del periodo y las bonificaciones (el periodo bonificado no se factura). */
 async function clavesExistentes(servicios: number[]): Promise<Set<string>> {
