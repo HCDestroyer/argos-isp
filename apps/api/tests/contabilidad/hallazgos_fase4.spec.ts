@@ -12,6 +12,8 @@ import ProvisionarCartera from '#ledger/actions/provisionar_cartera'
 import CastigarCartera from '#ledger/actions/castigar_cartera'
 import CrearProveedorCobro from '#ledger/actions/crear_proveedor_cobro'
 import LiquidarCobros from '#ledger/actions/liquidar_cobros'
+import RegistrarAsiento from '#ledger/actions/registrar_asiento'
+import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import { saldoCuenta } from '#tests/contabilidad/ayudas_contabilidad'
 import { servicioFacturado } from '#tests/contabilidad/ayudas_contabilidad'
 import { verificarLibro } from '#tests/contabilidad/verificar_libro'
@@ -77,6 +79,70 @@ test.group('Auditor contable · hallazgos de la fase 4', (group) => {
         )
         assert.deepEqual(await verificarLibro(e.B, { incluirHallazgosAbiertos: true }), [])
         assert.equal(p2.monto, '0.00', 'al 30-sep la reserva ya estaba en el tope')
+    })
+
+    test('H12 · invariante: dos provisiones con el mismo corte no son alarma; una reserva real sobre el tope sí', async ({
+        assert,
+    }) => {
+        // Falsa alarma vista en la PR #538 (semilla 777 con cajas): dos `provisionar` con el mismo corte; entre las
+        // dos, más facturas de ese día suben la base y el tope. La reserva del día completo (la de la segunda) no es
+        // la reserva al corte de la primera.
+        const e = await prepararEmpresasGt()
+        const corte = '2026-09-30'
+        const importar = async (emitida: string) =>
+            new ImportarFacturaPendiente().execute(
+                {
+                    origen: 'auditoria',
+                    id_externo: await unicoBd('h12b'),
+                    cliente_id: await crearClienteFila(),
+                    empresa_id: e.B,
+                    cargo_unico: true,
+                    emitida_en: emitida,
+                    total: '1000.00',
+                    concepto: 'Cargo histórico',
+                },
+                e.ctx,
+            )
+        await importar('2026-09-15')
+        const p1 = await new ProvisionarCartera().execute(
+            { empresa_id: e.B, anio: 2026, fecha: corte },
+            e.ctx,
+        )
+        assert.equal(p1.tope, '30.00')
+        assert.equal(p1.monto, '30.00')
+        await importar(corte)
+        const p2 = await new ProvisionarCartera().execute(
+            { empresa_id: e.B, anio: 2026, fecha: corte },
+            e.ctx,
+        )
+        assert.equal(p2.tope, '60.00')
+        assert.equal(p2.monto, '30.00')
+        assert.deepEqual(await verificarLibro(e.B), [])
+
+        // una reserva que sí pasa el tope del corte (un asiento a 1.1.12 fuera de `provisionar`) salta
+        await new RegistrarAsiento().execute(
+            {
+                empresa_id: e.B,
+                fecha: corte,
+                descripcion: 'auditoría: estimación de más fuera de provisionar',
+                origen_tipo: 'ajuste',
+                movimientos: [
+                    { cuenta: CUENTAS_GT.CUENTAS_INCOBRABLES, debe: '10.00' },
+                    { cuenta: CUENTAS_GT.ESTIMACION_INCOBRABLES, haber: '10.00' },
+                ],
+            },
+            e.ctx,
+        )
+        const rotas = await verificarLibro(e.B)
+        const sobre = rotas.find((v) => v.invariante.startsWith('13.provision_sobre_el_tope'))
+        assert.isDefined(sobre, JSON.stringify(rotas))
+        assert.deepEqual(
+            (sobre!.detalle as Array<{ id: number; reserva_al_corte: string }>).map((d) => [
+                Number(d.id),
+                d.reserva_al_corte,
+            ]),
+            [[Number(p2.id), '70.00']],
+        )
     })
 
     test('decisión B (antes H13) · cerrar una diferencia es gasto 5.3.05 / CxC; anular el pago la revierte en espejo', async ({

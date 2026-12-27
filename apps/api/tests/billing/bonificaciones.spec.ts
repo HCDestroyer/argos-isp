@@ -104,9 +104,9 @@ test.group('Facturación · bonificaciones (nunca una factura de Q0)', (group) =
             .firstOrFail()
         assert.include(registrada.payload, { origen: 'mes_gratis', bruto: '200.00', periodo: '2026-10-01' })
 
-        // otra corrida: nada nuevo (el periodo bonificado está ocupado)
+        // otra corrida: nada nuevo (el periodo bonificado está ocupado: el servicio ni se elige)
         const segunda = await generar(s.servicioId, '2026-11-01')
-        assert.include(segunda, { generadas: 0, bonificadas: 0, omitidas: 2 })
+        assert.include(segunda, { generadas: 0, bonificadas: 0, omitidas: 0 })
         const cuantas = await db
             .from('billing.bonificaciones')
             .where('servicio_id', s.servicioId)

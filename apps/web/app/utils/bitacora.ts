@@ -287,6 +287,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'fel.configurar': 'Configuración FEL cambiada',
     'fel.guardar_credenciales': 'Credenciales FEL guardadas',
     'fel.probar_credenciales': 'Credenciales FEL probadas',
+    'fel.aplicar_respuesta_dte': 'Respuesta del certificador aplicada al DTE',
     'fel.contingencia': 'Contingencia FEL cambiada',
     'fel.certificar': 'Certificación FEL pedida',
     'fel.certificar_lote': 'Certificación FEL pedida en lote',
