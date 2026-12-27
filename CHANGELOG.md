@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.51.0](https://github.com/HCDestroyer/argos-isp/compare/v1.50.0...v1.51.0) (2026-12-27)
+
+
+### Funcionalidades
+
+* **core:** último estado conocido de cada conexión del directorio ([#540](https://github.com/HCDestroyer/argos-isp/issues/540)) ([2a4875e](https://github.com/HCDestroyer/argos-isp/commit/2a4875edc0e1b525c0bc527070dab87b5ccbbba9))
+* **web:** estado de cada servidor del directorio en Servidores ([#541](https://github.com/HCDestroyer/argos-isp/issues/541)) ([84173fd](https://github.com/HCDestroyer/argos-isp/commit/84173fdc5019a48c837eb85949e9890cf2a2f2ed))
+
 ## [1.50.0](https://github.com/HCDestroyer/argos-isp/compare/v1.49.1...v1.50.0) (2026-12-27)
 
 
