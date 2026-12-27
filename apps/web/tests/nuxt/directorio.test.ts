@@ -7,6 +7,7 @@ import UApp from '@nuxt/ui/components/App.vue'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { bd } from '~~/fixtures/bd'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
+import { conexionesDirectorio } from '~~/fixtures/directorio/datos'
 import PaginaDirectorio from '~/pages/directorio.vue'
 import PaginaAjustesDirectorio from '~/pages/configuracion/directorio.vue'
 import PaginaZonas from '~/pages/configuracion/zonas.vue'
@@ -109,6 +110,42 @@ describe('textos del directorio', () => {
         expect(estadoServidor(null, null)).toBe('sin_probar')
         expect(ESTADOS_SERVIDOR.uid_cambiado).toMatchObject({ etiqueta: 'Identificador cambiado', color: 'error' })
         expect(ESTADOS_SERVIDOR.en_pausa.color).toBe('neutral')
+    })
+
+    it('último estado de una conexión: «Responde» con «Respondió hace», no responde con el último contacto y el globo', () => {
+        const ahora = Date.parse('2026-12-27T16:45:00.000Z')
+        const [norte, sur, oriente, altiplano, costa, peten, occidente] = conexionesDirectorio(ahora)
+        expect(textosConexion(norte!, ahora)).toMatchObject({ estado: 'ok', etiqueta: 'Responde', contacto: null, globo: null })
+        expect(textosConexion(sur!, ahora)).toEqual({
+            estado: 'ok',
+            etiqueta: 'Responde',
+            explicacion: 'Respondió hace 2 min.',
+            contacto: null,
+            globo: 'Último intento: hoy 10:43, en una búsqueda',
+        })
+        // Hora de Guatemala (UTC-6) y lo que hizo el último intento, como en el tablero.
+        expect(textosConexion(oriente!, ahora)).toMatchObject({
+            estado: 'sin_respuesta',
+            etiqueta: 'No responde',
+            explicacion: 'Tardó más de 2 segundos en la última búsqueda (hoy 10:20). Sigue conectado.',
+            contacto: 'Último contacto hace 3 h',
+        })
+        expect(textosConexion(altiplano!, ahora)).toMatchObject({
+            estado: 'en_pausa',
+            etiqueta: 'En pausa hasta 10:45',
+            explicacion: 'No respondió 3 veces seguidas. Vuelve a probar solo a las 10:45.',
+            contacto: 'Último contacto hace 26 h',
+        })
+        expect(textosConexion(costa!, ahora)).toMatchObject({ estado: 'sin_acceso', globo: 'Último intento: 22/12/2026, 09:00, al pulsar «Probar»' })
+        expect(textosConexion(peten!, ahora)).toMatchObject({ estado: 'incompatible', explicacion: 'Habla el directorio 2.0.0. Actualiza el que esté atrás.' })
+        expect(textosConexion(occidente!, ahora).estado).toBe('uid_cambiado')
+        // Sin ningún intento: «Sin probar», sin contacto ni globo (nunca un «Responde» inventado).
+        expect(textosConexion({ ...sur!, ultimo_estado: null }, ahora)).toMatchObject({ estado: 'sin_probar', etiqueta: 'Sin probar', contacto: null, globo: null })
+        expect(textosConexion({ ...peten!, ultimo_estado: null }, ahora).estado).toBe('incompatible')
+        // Nunca respondió desde que se conectó.
+        expect(textosConexion({ ...oriente!, ultimo_estado: { ...oriente!.ultimo_estado!, ultimo_exito_en: null } }, ahora).contacto).toBe('No ha respondido desde que se conectó')
+        expect(cuandoIntento('2026-12-27T06:30:00.000Z', ahora)).toBe('hoy 00:30')
+        expect(cuandoIntento('2026-12-27T05:30:00.000Z', ahora)).toBe('26/12/2026, 23:30')
     })
 
     it('rótulos iguales a Iris: «Pendiente de instalación» y «Mismo cliente en otra empresa» sin número', () => {
@@ -283,8 +320,34 @@ describe('Ajustes › Directorio de clientes', () => {
         expect(document.body.querySelector('[data-servidor="Costa"]')?.textContent).toContain('Sin acceso')
         expect(document.body.querySelector('[data-servidor="Oriente"] [data-prueba="conviene-actualizar"]')).not.toBeNull()
         expect(document.body.querySelector('[data-servidor="Sur"] [data-prueba="conviene-actualizar"]')).toBeNull()
-        // Sin probar no se inventa «Responde».
-        expect(document.body.querySelector('[data-servidor="Sur"]')?.textContent).toContain('Sin probar')
+        // Último estado conocido de la API: «Respondió hace…», no responde con el último contacto y el globo.
+        const sur = document.body.querySelector('[data-servidor="Sur"]')
+        expect(sur?.textContent).toContain('Responde')
+        expect(sur?.textContent).toMatch(/Respondió hace \d+ min\./)
+        expect(sur?.querySelector('[data-prueba="estado-servidor"]')?.getAttribute('data-globo')).toMatch(/^Último intento: hoy \d{2}:\d{2}, en una búsqueda$/)
+        const oriente = document.body.querySelector('[data-servidor="Oriente"]')
+        expect(oriente?.textContent).toContain('No responde')
+        expect(oriente?.querySelector('[data-prueba="contacto-servidor"]')?.textContent).toBe('Último contacto hace 3 h')
+        expect(document.body.querySelector('[data-servidor="Altiplano"] [data-prueba="estado-servidor"]')?.textContent).toMatch(/En pausa hasta \d{2}:\d{2}/)
+        // No pide `GET /directorio/servidores`: el último estado viene en cada conexión.
+        expect(registroFixtures.some(r => r.includes('/directorio/servidores'))).toBe(false)
+    })
+
+    it('Servidores: sin ningún intento sigue «Sin probar» y «Probar» lo reemplaza con la conexión de la API', async () => {
+        const sur = bd.directorio.conexiones.find(c => c.nombre === 'Sur')!
+        sur.ultimo_estado = null
+        registroFixtures.length = 0
+        await montar(PaginaAjustesDirectorio, '/configuracion/directorio?pestana=servidores')
+        await aparece('[data-servidor="Sur"]')
+        const fila = () => document.body.querySelector('[data-servidor="Sur"]')
+        expect(fila()?.textContent).toContain('Sin probar')
+        expect(fila()?.querySelector('[data-prueba="estado-servidor"]')?.hasAttribute('data-globo')).toBe(false)
+        fila()?.querySelector<HTMLElement>('[data-prueba="probar-servidor"]')?.click()
+        await esperar(() => {
+            expect(fila()?.textContent).toContain('Respondió hace menos de un minuto.')
+        })
+        expect(fila()?.querySelector('[data-prueba="estado-servidor"]')?.getAttribute('data-globo')).toMatch(/al pulsar «Probar»$/)
+        expect(registroFixtures).toContain('POST /api/v1/directorio/conexiones/2/probar')
     })
 
     it('Servidores: conectar con un enlace vencido dice qué hacer', async () => {

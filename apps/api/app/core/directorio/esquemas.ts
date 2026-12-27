@@ -217,45 +217,41 @@ const UltimoEstadoConexion = definirEsquema(
 
 export const ConexionDirectorio = definirEsquema(
     'ConexionDirectorio',
-    objeto(
-        {
-            id,
-            propio: booleano,
-            nombre: texto,
-            url_base: nulable(texto),
-            servidor_uid: nulable(uid),
-            credencial: nulable(enumerado(['***'])),
-            secreto_firma: nulable(enumerado(['***'])),
-            version_argos: nulable(texto),
-            contrato_directorio: nulable(texto),
-            empresas: lista(EmpresaDirectorio),
-            nivel_maximo: enumerado(NIVELES),
-            limite_por_minuto: nulable(entero),
-            sin_acceso_motivo: nulable(enumerado(['credencial_revocada', 'no_expuesto', 'uid_cambiado'])),
-            sin_acceso_desde: nulable(instante),
-            incompatible_desde: {
-                ...nulable(instante),
-                description:
-                    'Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)',
-            },
-            uid_rechazado: {
-                ...nulable(texto),
-                description: 'Uid con que respondió el dueño cuando no era el guardado',
-            },
-            dado_de_baja_en: nulable(instante),
-            version: entero,
-            created_at: instante,
-            ultimo_estado: {
-                ...nulable(UltimoEstadoConexion),
-                description:
-                    'Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento ' +
-                    '(«Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio ' +
-                    'sin búsquedas todavía). La API siempre lo envía; opcional en el esquema hasta que el panel ' +
-                    'lo tenga en sus fixtures',
-            },
+    objeto({
+        id,
+        propio: booleano,
+        nombre: texto,
+        url_base: nulable(texto),
+        servidor_uid: nulable(uid),
+        credencial: nulable(enumerado(['***'])),
+        secreto_firma: nulable(enumerado(['***'])),
+        version_argos: nulable(texto),
+        contrato_directorio: nulable(texto),
+        empresas: lista(EmpresaDirectorio),
+        nivel_maximo: enumerado(NIVELES),
+        limite_por_minuto: nulable(entero),
+        sin_acceso_motivo: nulable(enumerado(['credencial_revocada', 'no_expuesto', 'uid_cambiado'])),
+        sin_acceso_desde: nulable(instante),
+        incompatible_desde: {
+            ...nulable(instante),
+            description:
+                'Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)',
         },
-        ['ultimo_estado'],
-    ),
+        uid_rechazado: {
+            ...nulable(texto),
+            description: 'Uid con que respondió el dueño cuando no era el guardado',
+        },
+        dado_de_baja_en: nulable(instante),
+        version: entero,
+        created_at: instante,
+        ultimo_estado: {
+            ...nulable(UltimoEstadoConexion),
+            description:
+                'Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento ' +
+                '(«Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio ' +
+                'sin búsquedas todavía). Siempre viene',
+        },
+    }),
 )
 
 export const AvisoDirectorio = definirEsquema(

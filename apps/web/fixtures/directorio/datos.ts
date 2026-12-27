@@ -5,7 +5,10 @@ import type { Schema } from '@argosisp/contracts'
  * como en los tableros `Dir*` (aprobados por el PM el 26 dic 2026). Cada conexión con el estado que
  * da en una búsqueda: Norte y Sur responden, Oriente no responde la primera vez (responde al
  * reintentar), Altiplano está en pausa, Costa revocó la conexión, Petén habla otra versión y
- * Occidente respondió con otro identificador.
+ * Occidente respondió con otro identificador. `ultimo_estado` de cada una como lo guarda la API
+ * (`core.directorio_servidores_estado`): el último intento (búsqueda, lectura o «Probar») con su hora,
+ * el último contacto y el circuito; las horas se fijan relativas al momento de cargar los fixtures
+ * (`directorioInicial`) para que «hace 2 min» se lea como en el tablero.
  */
 
 const creado = '2026-12-03T16:00:00.000Z'
@@ -27,6 +30,31 @@ export const ajustesDirectorio: Schema<'AjustesDirectorio'> = {
 }
 
 type Conexion = Schema<'ConexionDirectorio'>
+type UltimoEstado = Schema<'UltimoEstadoConexionDirectorio'>
+
+const MINUTO = 60_000
+
+function haceMin(ahora: number, minutos: number): string {
+    return new Date(ahora - minutos * MINUTO).toISOString()
+}
+
+/** Último estado con los mismos valores por defecto que la API tras una búsqueda que respondió. */
+function ultimo(ahora: number, datos: Partial<UltimoEstado> = {}): UltimoEstado {
+    return {
+        estado: 'ok',
+        resultado: 'ok',
+        motivo: null,
+        problema: null,
+        origen: 'busqueda',
+        contrato_directorio: '1.1.0',
+        ultimo_intento_en: haceMin(ahora, 2),
+        ultimo_exito_en: haceMin(ahora, 2),
+        circuito: 'cerrado',
+        fallos_seguidos: 0,
+        pausa_hasta: null,
+        ...datos,
+    }
+}
 
 function conexion(datos: Pick<Conexion, 'id' | 'nombre' | 'url_base' | 'servidor_uid' | 'empresas' | 'nivel_maximo'> & Partial<Conexion>): Conexion {
     return {
@@ -43,30 +71,94 @@ function conexion(datos: Pick<Conexion, 'id' | 'nombre' | 'url_base' | 'servidor
         dado_de_baja_en: null,
         version: 1,
         created_at: creado,
+        ultimo_estado: null,
         ...datos,
     }
 }
 
-export const conexionesDirectorio: Conexion[] = [
-    conexion({
-        id: 1,
-        propio: true,
-        nombre: 'Norte',
-        url_base: null,
-        servidor_uid: UID_NORTE,
-        credencial: null,
-        secreto_firma: null,
-        limite_por_minuto: null,
-        empresas: [{ id: 1, nombre: 'ArgosNet', es_demo: false }, { id: 2, nombre: 'Fibra del Sur', es_demo: false }],
-        nivel_maximo: 'servicios',
-    }),
-    conexion({ id: 2, nombre: 'Sur', url_base: 'https://sur.redesdelvalle.gt', servidor_uid: '0193f5a0-2b10-7c44-9a10-3c5d7e8f9a01', empresas: [{ id: 1, nombre: 'Internet Sur', es_demo: false }, { id: 2, nombre: 'Demo Sur', es_demo: true }], nivel_maximo: 'servicios' }),
-    conexion({ id: 3, nombre: 'Oriente', url_base: 'https://oriente.redesdelvalle.gt', servidor_uid: '0193f5a0-3c21-7d55-8b21-4d6e8f9a0b12', version_argos: '1.48.0', contrato_directorio: '1.0.0', empresas: [{ id: 1, nombre: 'Oriente Fibra', es_demo: false }], nivel_maximo: 'basica' }),
-    conexion({ id: 4, nombre: 'Altiplano', url_base: 'https://altiplano.redesdelvalle.gt', servidor_uid: '0193f5a0-4d32-7e66-9c32-5e7f9a0b1c23', empresas: [{ id: 1, nombre: 'Altiplano Net', es_demo: false }], nivel_maximo: 'servicios' }),
-    conexion({ id: 5, nombre: 'Costa', url_base: 'https://costa.redesdelvalle.gt', servidor_uid: '0193f5a0-5e43-7f77-8d43-6f8a0b1c2d34', version_argos: '1.49.0', empresas: [{ id: 1, nombre: 'Costa Sur', es_demo: false }], nivel_maximo: 'resultado', sin_acceso_motivo: 'credencial_revocada', sin_acceso_desde: '2026-12-22T15:00:00.000Z' }),
-    conexion({ id: 6, nombre: 'Petén', url_base: 'https://peten.redesdelvalle.gt', servidor_uid: '0193f5a0-6f54-7a88-9e54-7a9b1c2d3e45', version_argos: '2.0.0', contrato_directorio: '2.0.0', empresas: [{ id: 1, nombre: 'Petén Wifi', es_demo: false }], nivel_maximo: 'basica', incompatible_desde: '2026-12-20T15:00:00.000Z' }),
-    conexion({ id: 7, nombre: 'Occidente', url_base: 'https://occidente.redesdelvalle.gt', servidor_uid: '0193f5a0-7a65-7b99-8f65-8bac2d3e4f56', empresas: [{ id: 1, nombre: 'Occidente Net', es_demo: false }], nivel_maximo: 'servicios', sin_acceso_motivo: 'uid_cambiado', sin_acceso_desde: '2026-12-24T18:00:00.000Z', uid_rechazado: '0193f5a0-ffff-7b99-8f65-000000000000' }),
-]
+/** Conexiones con su último estado, con las horas relativas a `ahora`. */
+export function conexionesDirectorio(ahora: number = Date.now()): Conexion[] {
+    return [
+        conexion({
+            id: 1,
+            propio: true,
+            nombre: 'Norte',
+            url_base: null,
+            servidor_uid: UID_NORTE,
+            credencial: null,
+            secreto_firma: null,
+            limite_por_minuto: null,
+            empresas: [{ id: 1, nombre: 'ArgosNet', es_demo: false }, { id: 2, nombre: 'Fibra del Sur', es_demo: false }],
+            nivel_maximo: 'servicios',
+            ultimo_estado: ultimo(ahora, { ultimo_intento_en: haceMin(ahora, 3), ultimo_exito_en: haceMin(ahora, 3) }),
+        }),
+        conexion({
+            id: 2,
+            nombre: 'Sur',
+            url_base: 'https://sur.redesdelvalle.gt',
+            servidor_uid: '0193f5a0-2b10-7c44-9a10-3c5d7e8f9a01',
+            empresas: [{ id: 1, nombre: 'Internet Sur', es_demo: false }, { id: 2, nombre: 'Demo Sur', es_demo: true }],
+            nivel_maximo: 'servicios',
+            ultimo_estado: ultimo(ahora),
+        }),
+        conexion({
+            id: 3,
+            nombre: 'Oriente',
+            url_base: 'https://oriente.redesdelvalle.gt',
+            servidor_uid: '0193f5a0-3c21-7d55-8b21-4d6e8f9a0b12',
+            version_argos: '1.48.0',
+            contrato_directorio: '1.0.0',
+            empresas: [{ id: 1, nombre: 'Oriente Fibra', es_demo: false }],
+            nivel_maximo: 'basica',
+            ultimo_estado: ultimo(ahora, { estado: 'sin_respuesta', resultado: 'sin_respuesta', motivo: 'timeout', contrato_directorio: '1.0.0', ultimo_intento_en: haceMin(ahora, 25), ultimo_exito_en: haceMin(ahora, 3 * 60), fallos_seguidos: 1 }),
+        }),
+        conexion({
+            id: 4,
+            nombre: 'Altiplano',
+            url_base: 'https://altiplano.redesdelvalle.gt',
+            servidor_uid: '0193f5a0-4d32-7e66-9c32-5e7f9a0b1c23',
+            empresas: [{ id: 1, nombre: 'Altiplano Net', es_demo: false }],
+            nivel_maximo: 'servicios',
+            ultimo_estado: ultimo(ahora, { estado: 'en_pausa', resultado: 'sin_respuesta', motivo: 'timeout', ultimo_intento_en: haceMin(ahora, 0.25), ultimo_exito_en: haceMin(ahora, 26 * 60), circuito: 'abierto', fallos_seguidos: 3, pausa_hasta: new Date(ahora + 15_000).toISOString() }),
+        }),
+        conexion({
+            id: 5,
+            nombre: 'Costa',
+            url_base: 'https://costa.redesdelvalle.gt',
+            servidor_uid: '0193f5a0-5e43-7f77-8d43-6f8a0b1c2d34',
+            version_argos: '1.49.0',
+            empresas: [{ id: 1, nombre: 'Costa Sur', es_demo: false }],
+            nivel_maximo: 'resultado',
+            sin_acceso_motivo: 'credencial_revocada',
+            sin_acceso_desde: '2026-12-22T15:00:00.000Z',
+            ultimo_estado: ultimo(ahora, { estado: 'sin_acceso', resultado: 'sin_acceso', motivo: 'credencial_revocada', origen: 'prueba', ultimo_intento_en: '2026-12-22T15:00:00.000Z', ultimo_exito_en: '2026-12-22T14:10:00.000Z' }),
+        }),
+        conexion({
+            id: 6,
+            nombre: 'Petén',
+            url_base: 'https://peten.redesdelvalle.gt',
+            servidor_uid: '0193f5a0-6f54-7a88-9e54-7a9b1c2d3e45',
+            version_argos: '2.0.0',
+            contrato_directorio: '2.0.0',
+            empresas: [{ id: 1, nombre: 'Petén Wifi', es_demo: false }],
+            nivel_maximo: 'basica',
+            incompatible_desde: '2026-12-20T15:00:00.000Z',
+            ultimo_estado: ultimo(ahora, { estado: 'incompatible', resultado: 'incompatible', motivo: 'version', contrato_directorio: '2.0.0', origen: 'lectura', ultimo_intento_en: haceMin(ahora, 50), ultimo_exito_en: '2026-12-20T14:30:00.000Z' }),
+        }),
+        conexion({
+            id: 7,
+            nombre: 'Occidente',
+            url_base: 'https://occidente.redesdelvalle.gt',
+            servidor_uid: '0193f5a0-7a65-7b99-8f65-8bac2d3e4f56',
+            empresas: [{ id: 1, nombre: 'Occidente Net', es_demo: false }],
+            nivel_maximo: 'servicios',
+            sin_acceso_motivo: 'uid_cambiado',
+            sin_acceso_desde: '2026-12-24T18:00:00.000Z',
+            uid_rechazado: '0193f5a0-ffff-7b99-8f65-000000000000',
+            ultimo_estado: ultimo(ahora, { estado: 'sin_acceso', resultado: 'sin_acceso', motivo: 'uid_cambiado', origen: 'prueba', ultimo_intento_en: '2026-12-24T18:00:00.000Z', ultimo_exito_en: '2026-12-24T16:00:00.000Z' }),
+        }),
+    ]
+}
 
 /** Estado que da cada conexión al buscar o al probar (la primera vez; Oriente responde al reintentar). */
 export const estadosDirectorio: Record<number, { estado: Schema<'PruebaConexionDirectorio'>['estado'], motivo: Schema<'PruebaConexionDirectorio'>['motivo'] }> = {
@@ -182,7 +274,7 @@ export interface DirectorioFixtures {
 export function directorioInicial(): DirectorioFixtures {
     return structuredClone({
         ajustes: ajustesDirectorio,
-        conexiones: conexionesDirectorio,
+        conexiones: conexionesDirectorio(),
         estados: estadosDirectorio,
         clientes: clientesDirectorio,
         alcances: alcancesDirectorio,

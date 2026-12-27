@@ -9,9 +9,11 @@ import * as z from 'zod'
  * en palabras), la lista de servidores con su estado (ícono + texto + color y debajo qué pasó y qué
  * hacer), «Probar» y «Dar de baja» con resumen (nivel 1).
  *
- * El estado de cada servidor sale de lo último que se sabe: las marcas `sin_acceso` e
- * `incompatible_desde` guardadas en la conexión, el último estado de `GET /directorio/servidores` (si la persona puede buscar) y lo que
- * respondió «Probar» en esta pantalla. Sin nada de eso, «Sin probar»: nunca se inventa «Responde».
+ * El estado de cada servidor sale de lo último que se sabe sin consultar a nadie: las marcas
+ * `sin_acceso` e `incompatible_desde` de la conexión y su `ultimo_estado` (cada «Probar», búsqueda o
+ * lectura lo reemplaza), con «Último contacto hace…» y la hora del último intento en el globo. Sin
+ * ningún intento todavía (`ultimo_estado` null), «Sin probar»: nunca se inventa «Responde». «Probar»
+ * reemplaza la conexión por la que devuelve la API, con su estado nuevo.
  */
 const toast = useToast()
 const { puede } = usePermisos()
@@ -21,8 +23,6 @@ const ajustes = shallowRef<AjustesDirectorio | null>(null)
 const conexiones = shallowRef<ConexionDirectorio[]>([])
 const problema = ref<Problem | null>(null)
 const cargando = ref(true)
-/** Último estado conocido de cada servidor (de `GET /directorio/servidores` y de «Probar»). */
-const estados = ref<Record<number, { estado: EstadoServidorApi | null, motivo: MotivoServidorApi | null, cuando: string | null }>>({})
 const probando = ref<number | null>(null)
 
 async function cargar() {
@@ -36,50 +36,17 @@ async function cargar() {
     }
     ajustes.value = a.data
     conexiones.value = c.data
-    // Último estado conocido, sin consultar a nadie (§16.5 bis); solo si la persona puede buscar.
-    if (a.data.activo && puede('directorio.buscar')) {
-        const s = await useDirectorio().servidores()
-        if (s.ok) {
-            for (const servidor of s.data) {
-                estados.value[servidor.id] ??= { estado: servidor.estado, motivo: null, cuando: null }
-            }
-        }
-    }
 }
 onMounted(() => void cargar())
 
 const vivas = computed(() => conexiones.value.filter(c => !c.dado_de_baja_en))
 const otras = computed(() => vivas.value.filter(c => !c.propio))
 
-function estadoDe(conexion: ConexionDirectorio): EstadoServidor {
-    if (conexion.propio) {
-        return 'ok'
-    }
-    if (conexion.sin_acceso_motivo) {
-        return estadoServidor('sin_acceso', conexion.sin_acceso_motivo)
-    }
-    const conocido = estados.value[conexion.id]
-    if (conexion.incompatible_desde && !conocido) {
-        return 'incompatible'
-    }
-    return estadoServidor(conocido?.estado ?? null, conocido?.motivo ?? null)
-}
+/** Estado, explicación, último contacto y globo de cada servidor (se recalcula al cambiar la lista). */
+const textos = computed(() => new Map(vivas.value.map(c => [c.id, textosConexion(c)])))
 
-function explicacionDe(conexion: ConexionDirectorio): string {
-    if (conexion.propio) {
-        return 'Es donde estás. Sus clientes se buscan sin salir de aquí.'
-    }
-    const estado = estadoDe(conexion)
-    const conocido = estados.value[conexion.id]
-    if (estado === 'sin_acceso' && conexion.sin_acceso_desde) {
-        return conexion.sin_acceso_motivo === 'no_expuesto'
-            ? `${conexion.nombre} dejó de compartir el ${formatearFecha(conexion.sin_acceso_desde)}. Allá hay que volver a encenderlo.`
-            : `${conexion.nombre} revocó la conexión el ${formatearFecha(conexion.sin_acceso_desde)}. Pide allá un enlace nuevo y conéctalo otra vez.`
-    }
-    if (estado === 'ok' && conocido?.cuando) {
-        return `Respondió a las ${formatearHora(conocido.cuando)}.`
-    }
-    return explicacionServidor(estado, conexion.nombre, conexion.sin_acceso_motivo ?? conocido?.motivo ?? null)
+function textosDe(conexion: ConexionDirectorio): TextosConexion {
+    return textos.value.get(conexion.id) ?? textosConexion(conexion)
 }
 
 function versionDe(conexion: ConexionDirectorio): string {
@@ -94,7 +61,6 @@ async function probar(conexion: ConexionDirectorio) {
         toast.add({ title: `No se pudo probar ${conexion.nombre}`, description: r.problema.detail ?? r.problema.title, color: 'error', icon: 'i-lucide-circle-x' })
         return
     }
-    estados.value[conexion.id] = { estado: r.data.estado, motivo: r.data.motivo, cuando: new Date().toISOString() }
     conexiones.value = conexiones.value.map(c => (c.id === conexion.id ? r.data.servidor : c))
     const estado = estadoServidor(r.data.estado, r.data.motivo)
     if (estado === 'ok') {
@@ -156,7 +122,6 @@ async function conectar(evento: FormSubmitEvent<z.output<typeof esquemaConectar>
     }
     conectarAbierto.value = false
     conexiones.value = [...conexiones.value, r.data]
-    estados.value[r.data.id] = { estado: 'ok', motivo: null, cuando: r.data.created_at }
     toast.add({
         title: `Conectado: ${r.data.nombre}`,
         description: `${r.data.empresas.map(e => e.nombre).join(' y ')} · hasta ${NIVELES[r.data.nivel_maximo].etiqueta}`,
@@ -442,14 +407,22 @@ async function recargarAjustes() {
                     </div>
                     <div class="col-span-3 col-start-2 row-start-2 flex min-w-0 flex-col items-start gap-1 lg:col-span-1 lg:col-start-auto lg:row-start-auto">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <UBadge
-                                :label="ESTADOS_SERVIDOR[estadoDe(conexion)].etiqueta"
-                                :icon="ESTADOS_SERVIDOR[estadoDe(conexion)].icono"
-                                :color="ESTADOS_SERVIDOR[estadoDe(conexion)].color"
-                                variant="subtle"
-                                size="sm"
-                                data-prueba="estado-servidor"
-                            />
+                            <UTooltip
+                                :text="textosDe(conexion).globo ?? undefined"
+                                :disabled="!textosDe(conexion).globo"
+                            >
+                                <UBadge
+                                    :label="textosDe(conexion).etiqueta"
+                                    :icon="ESTADOS_SERVIDOR[textosDe(conexion).estado].icono"
+                                    :color="ESTADOS_SERVIDOR[textosDe(conexion).estado].color"
+                                    variant="subtle"
+                                    size="sm"
+                                    :tabindex="textosDe(conexion).globo ? 0 : undefined"
+                                    :aria-label="textosDe(conexion).globo ? `${textosDe(conexion).etiqueta}. ${textosDe(conexion).globo}` : undefined"
+                                    :data-globo="textosDe(conexion).globo ?? undefined"
+                                    data-prueba="estado-servidor"
+                                />
+                            </UTooltip>
                             <UBadge
                                 v-if="convieneActualizar(conexion.contrato_directorio)"
                                 label="Conviene actualizar"
@@ -460,7 +433,15 @@ async function recargarAjustes() {
                                 data-prueba="conviene-actualizar"
                             />
                         </div>
-                        <span class="text-xs leading-snug text-default">{{ explicacionDe(conexion) }}</span>
+                        <span
+                            class="text-xs leading-snug text-default"
+                            data-prueba="explicacion-servidor"
+                        >{{ textosDe(conexion).explicacion }}</span>
+                        <span
+                            v-if="textosDe(conexion).contacto"
+                            class="text-xs text-muted"
+                            data-prueba="contacto-servidor"
+                        >{{ textosDe(conexion).contacto }}</span>
                     </div>
                     <div class="col-span-3 col-start-2 row-start-3 flex min-w-0 flex-col text-xs lg:col-span-1 lg:col-start-auto lg:row-start-auto">
                         <span class="truncate text-[0.8125rem] text-default">{{ conexion.empresas.map(e => e.nombre).join(' · ') }}</span>
