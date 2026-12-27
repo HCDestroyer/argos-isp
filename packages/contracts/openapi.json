@@ -149963,6 +149963,17 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "ultimo_estado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UltimoEstadoConexionDirectorio"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento («Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio sin búsquedas todavía). La API siempre lo envía; opcional en el esquema hasta que el panel lo tenga en sus fixtures"
           }
         }
       },
@@ -206994,6 +207005,116 @@
           },
           "fuera_de_alcance": {
             "type": "boolean"
+          }
+        }
+      },
+      "UltimoEstadoConexionDirectorio": {
+        "type": "object",
+        "required": [
+          "estado",
+          "resultado",
+          "motivo",
+          "problema",
+          "origen",
+          "contrato_directorio",
+          "ultimo_intento_en",
+          "ultimo_exito_en",
+          "circuito",
+          "fallos_seguidos",
+          "pausa_hasta"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "sin_respuesta",
+              "sin_acceso",
+              "incompatible",
+              "en_pausa"
+            ],
+            "description": "Estado efectivo ahora, igual que `GET /directorio/servidores`: las marcas `sin_acceso` e incompatible mandan; con el circuito abierto, `en_pausa`; un `error_negocio` cuenta como `ok`"
+          },
+          "resultado": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "sin_respuesta",
+              "sin_acceso",
+              "incompatible",
+              "error_negocio"
+            ],
+            "description": "Resultado del último intento real contra el dueño. `error_negocio`: respondió con un 4xx de negocio (cliente que no existe…), así que la conexión funciona"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "timeout",
+              "error",
+              "limite",
+              "credencial_revocada",
+              "no_expuesto",
+              "uid_cambiado",
+              "version",
+              "circuito_abierto"
+            ]
+          },
+          "problema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del problema del dueño en un `error_negocio` (`cliente_no_encontrado`…)"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "prueba",
+              "busqueda",
+              "lectura"
+            ],
+            "description": "Qué hizo el último intento: «Probar», una búsqueda o una lectura"
+          },
+          "contrato_directorio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Versión del contrato del directorio que dijo hablar el dueño (la última conocida)"
+          },
+          "ultimo_intento_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ultimo_exito_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Última vez que el dueño respondió (`ok` o `error_negocio`); null si nunca"
+          },
+          "circuito": {
+            "type": "string",
+            "enum": [
+              "cerrado",
+              "abierto",
+              "medio_abierto"
+            ],
+            "description": "§16.9: `abierto` = en pausa tras 3 `sin_respuesta` seguidos; `medio_abierto` = la pausa terminó y la próxima consulta es la de prueba"
+          },
+          "fallos_seguidos": {
+            "type": "integer"
+          },
+          "pausa_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },

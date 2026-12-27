@@ -4,7 +4,7 @@ import { descifrar } from '#shared/cifrado'
 import { usuarioDelActor } from '#shared/contexto'
 import { olvidarServidor } from '#core/directorio/circuito'
 import { llamarDueno } from '#core/directorio/cliente_http'
-import { servidorPorId, vistaServidor, type VistaServidor } from '#core/directorio/servidores'
+import { servidorPorId, vistaServidorConEstado, type VistaServidor } from '#core/directorio/servidores'
 
 /**
  * `directorio.dar_baja_servidor` (permiso `directorio.conexiones`, contrato Iris 0.20.0 §16.9): da de baja
@@ -63,6 +63,6 @@ export default class DarBajaServidorDirectorio extends DomainAction<{ id: number
             campos: ['dado_de_baja_en'],
         })
         t.alConfirmar(() => olvidarServidor(input.id))
-        return vistaServidor(despues)
+        return vistaServidorConEstado(despues, t.trx)
     }
 }

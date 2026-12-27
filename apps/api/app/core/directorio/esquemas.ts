@@ -11,7 +11,13 @@ import {
     texto,
     type EsquemaJson,
 } from '#shared/openapi/esquemas'
-import { ESTADOS_SERVIDOR, MOTIVOS_SERVIDOR, NIVELES } from '#core/directorio/errores'
+import {
+    ESTADOS_SERVIDOR,
+    MOTIVOS_SERVIDOR,
+    NIVELES,
+    ORIGENES_INTENTO,
+    RESULTADOS_INTENTO,
+} from '#core/directorio/errores'
 
 /** Esquemas de respuesta del directorio de clientes (contrato Iris 0.20.0 §16). */
 
@@ -165,36 +171,91 @@ export const ServidoresDirectorio = definirEsquema(
     }),
 )
 
+const UltimoEstadoConexion = definirEsquema(
+    'UltimoEstadoConexionDirectorio',
+    objeto({
+        estado: {
+            ...EstadoServidor,
+            description:
+                'Estado efectivo ahora, igual que `GET /directorio/servidores`: las marcas `sin_acceso` e ' +
+                'incompatible mandan; con el circuito abierto, `en_pausa`; un `error_negocio` cuenta como `ok`',
+        },
+        resultado: {
+            ...enumerado(RESULTADOS_INTENTO),
+            description:
+                'Resultado del último intento real contra el dueño. `error_negocio`: respondió con un 4xx de ' +
+                'negocio (cliente que no existe…), así que la conexión funciona',
+        },
+        motivo: MotivoServidor,
+        problema: {
+            ...nulable(texto),
+            description: 'Código del problema del dueño en un `error_negocio` (`cliente_no_encontrado`…)',
+        },
+        origen: {
+            ...enumerado(ORIGENES_INTENTO),
+            description: 'Qué hizo el último intento: «Probar», una búsqueda o una lectura',
+        },
+        contrato_directorio: {
+            ...nulable(texto),
+            description: 'Versión del contrato del directorio que dijo hablar el dueño (la última conocida)',
+        },
+        ultimo_intento_en: instante,
+        ultimo_exito_en: {
+            ...nulable(instante),
+            description: 'Última vez que el dueño respondió (`ok` o `error_negocio`); null si nunca',
+        },
+        circuito: {
+            ...enumerado(['cerrado', 'abierto', 'medio_abierto']),
+            description:
+                '§16.9: `abierto` = en pausa tras 3 `sin_respuesta` seguidos; `medio_abierto` = la pausa ' +
+                'terminó y la próxima consulta es la de prueba',
+        },
+        fallos_seguidos: entero,
+        pausa_hasta: nulable(instante),
+    }),
+)
+
 export const ConexionDirectorio = definirEsquema(
     'ConexionDirectorio',
-    objeto({
-        id,
-        propio: booleano,
-        nombre: texto,
-        url_base: nulable(texto),
-        servidor_uid: nulable(uid),
-        credencial: nulable(enumerado(['***'])),
-        secreto_firma: nulable(enumerado(['***'])),
-        version_argos: nulable(texto),
-        contrato_directorio: nulable(texto),
-        empresas: lista(EmpresaDirectorio),
-        nivel_maximo: enumerado(NIVELES),
-        limite_por_minuto: nulable(entero),
-        sin_acceso_motivo: nulable(enumerado(['credencial_revocada', 'no_expuesto', 'uid_cambiado'])),
-        sin_acceso_desde: nulable(instante),
-        incompatible_desde: {
-            ...nulable(instante),
-            description:
-                'Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)',
+    objeto(
+        {
+            id,
+            propio: booleano,
+            nombre: texto,
+            url_base: nulable(texto),
+            servidor_uid: nulable(uid),
+            credencial: nulable(enumerado(['***'])),
+            secreto_firma: nulable(enumerado(['***'])),
+            version_argos: nulable(texto),
+            contrato_directorio: nulable(texto),
+            empresas: lista(EmpresaDirectorio),
+            nivel_maximo: enumerado(NIVELES),
+            limite_por_minuto: nulable(entero),
+            sin_acceso_motivo: nulable(enumerado(['credencial_revocada', 'no_expuesto', 'uid_cambiado'])),
+            sin_acceso_desde: nulable(instante),
+            incompatible_desde: {
+                ...nulable(instante),
+                description:
+                    'Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)',
+            },
+            uid_rechazado: {
+                ...nulable(texto),
+                description: 'Uid con que respondió el dueño cuando no era el guardado',
+            },
+            dado_de_baja_en: nulable(instante),
+            version: entero,
+            created_at: instante,
+            ultimo_estado: {
+                ...nulable(UltimoEstadoConexion),
+                description:
+                    'Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento ' +
+                    '(«Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio ' +
+                    'sin búsquedas todavía). La API siempre lo envía; opcional en el esquema hasta que el panel ' +
+                    'lo tenga en sus fixtures',
+            },
         },
-        uid_rechazado: {
-            ...nulable(texto),
-            description: 'Uid con que respondió el dueño cuando no era el guardado',
-        },
-        dado_de_baja_en: nulable(instante),
-        version: entero,
-        created_at: instante,
-    }),
+        ['ultimo_estado'],
+    ),
 )
 
 export const AvisoDirectorio = definirEsquema(

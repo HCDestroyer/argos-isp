@@ -198,8 +198,10 @@ export default class ConectarServidorDirectorio extends DomainAction<EntradaCone
             nivel_maximo: servidor.nivel_maximo,
         })
         await t.emit('directorio.conexion_cambiada', { servidor_id: id, accion: 'conectada', campos: [] })
+        // el canje no es una consulta del directorio: `ultimo_estado` nace null (§16.5 bis, «null antes de la
+        // primera consulta») hasta «Probar» o la primera búsqueda o lectura
         t.alConfirmar(() => olvidarServidor(id))
-        return vistaServidor(servidor)
+        return vistaServidor(servidor, null)
     }
 
     /** Devuelve al dueño una credencial que no se va a guardar (mejor esfuerzo). */
