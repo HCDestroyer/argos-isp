@@ -117,12 +117,15 @@ test.group('network · sesiones para el panel (tarea 8)', () => {
             'bytes_in',
             'bytes_out',
             'causa_fin',
+            'cliente_nombre',
+            'estado_servicio',
             'fin',
             'id',
             'inicio',
             'ipv4',
             'nas_ip',
             'origen',
+            'plan_nombre',
             'prefijo_delegado_v6',
             'prefijo_enlace_v6',
             'router_id',
@@ -146,6 +149,35 @@ test.group('network · sesiones para el panel (tarea 8)', () => {
             causa_fin: null,
         })
         assert.isString(s.inicio)
+        // Cliente, plan y estado del servicio en la misma fila: «Conectados» no pide cada servicio (A4).
+        const datos = (await db
+            .from('core.servicios as sv')
+            .join('core.clientes as c', 'c.id', 'sv.cliente_id')
+            .join('network.planes as p', 'p.id', 'sv.plan_id')
+            .where('sv.id', e.servicioId)
+            .select('c.nombre as cliente', 'p.nombre as plan', 'sv.estado')
+            .first()) as { cliente: string; plan: string; estado: string }
+        assert.include(s, {
+            cliente_nombre: datos.cliente,
+            plan_nombre: datos.plan,
+            estado_servicio: datos.estado,
+        })
+
+        // Sesión de un user_ppp desconocido: sin servicio, los tres en null.
+        const huerfana = await abrir({ ...e, userPpp: unico('desconocido') })
+        const sinServicio = await estado(
+            client.get('/api/v1/sesiones').qs({ router_id: e.routerId, activa: true }).bearerToken(token),
+            200,
+        )
+        const fila = (sinServicio.body() as { data: Array<Record<string, unknown>> }).data.find(
+            (x) => x.id === huerfana.id,
+        )
+        assert.include(fila, {
+            servicio_id: null,
+            cliente_nombre: null,
+            plan_nombre: null,
+            estado_servicio: null,
+        })
 
         const cerradas = await estado(
             client
@@ -163,7 +195,7 @@ test.group('network · sesiones para el panel (tarea 8)', () => {
             200,
         )
         const ids = (delRouter.body() as { data: Array<{ id: number; servicio_id: number }> }).data
-        assert.lengthOf(ids, 3)
+        assert.lengthOf(ids, 4)
         // la más reciente primero
         assert.deepEqual(
             ids.map((x) => x.id),

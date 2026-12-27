@@ -72,6 +72,22 @@ function evento(campos: string[]): string {
     return campo(campos, 'evento')
 }
 
+/**
+ * `user_ppp` de `servicio.eliminado`: string si lo trae, null si A1 mandó null (no era PPPoE) y
+ * undefined si falta o no es válido (evento viejo: `aplicarBaja` recorre las claves con `SCAN`).
+ */
+function userPppPayload(campos: string[]): string | null | undefined {
+    try {
+        const payload = JSON.parse(campo(campos, 'payload') || '{}') as Record<string, unknown>
+        if (!payload || !('user_ppp' in payload)) return undefined
+        const v = payload.user_ppp
+        if (v === null) return null
+        return typeof v === 'string' && v.length > 0 ? v : undefined
+    } catch {
+        return undefined
+    }
+}
+
 /** Id entero > 0 del payload, o null si falta o no es válido (el evento se confirma sin efecto). */
 function idPayload(campos: string[], nombre: string): number | null {
     try {
@@ -142,7 +158,10 @@ export class ConsumidorClientes {
                     this.#op.log.warn({ evento: e, stream_id: id }, 'baja sin id válido; se ignora')
                     continue
                 }
-                const criterio: CriterioBaja = e === 'servicio.eliminado' ? { servicioId: n } : { routerId: n }
+                const criterio: CriterioBaja =
+                    e === 'servicio.eliminado'
+                        ? { servicioId: n, userPpp: userPppPayload(campos) }
+                        : { routerId: n }
                 const r = await this.#bajas(criterio)
                 if (!aplicados.includes(e)) aplicados.push(e)
                 if (r.lapidas.length > 0 || r.olvidados > 0)

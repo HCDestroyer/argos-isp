@@ -17,13 +17,14 @@ Iris pregunta solo a su Argos.
 | `peticion_dueno.ts` | Comprobaciones del dueño: uid confirmado, exposición, credencial, contrato 1.x, firma v2 (±5 min) e `X-Directorio-Id` sin repetir en 10 min (Redis) |
 | `cliente_http.ts` | Cliente HTTP por `fetchSeguro` (INF-17: DNS validado e IP fijada en cada conexión: canje, version, buscar, leer y revocar), tope de 2 s, sin redirecciones, firma v2 (`firmarV2`); la URL también pasa por `errorDestinoProhibido` al guardarse (modo laboratorio: `DIRECTORIO_PERMITIR_HTTP`) |
 | `circuito.ts` | Interruptor de circuito en Redis (3 fallos → 30 s de pausa → una sola petición de prueba) y último estado conocido. Solo cuentan como fallo sin conexión, timeout, `5xx` y `429`; un `4xx` de negocio del dueño es respuesta sana (0.20.1) |
+| `avisos.ts` | Aviso en la campana (◆ 1 del diseño aprobado el 26 dic): servidores conectados en `sin_acceso` (también `uid_cambiado`) o `incompatible`, sacados del estado guardado en `core.directorio_servidores` |
 | `topes.ts` | Topes en Redis: por persona (búsquedas por minuto y por día, lecturas), por conector Iris y, en el dueño, por credencial y por actor declarado |
 | `actions/` | Acciones con auditoría (lista abajo) |
 
 ## Rutas (`start/routes/directorio.ts`)
 
 - Iris y panel (`directorio.buscar`): `POST /directorio/buscar`, `POST /directorio/clientes/leer`, `GET /directorio/servidores`.
-- Argos directorio: `GET|PUT /directorio/ajustes`, `GET|POST /directorio/conexiones`, `POST /directorio/conexiones/:id/probar|baja` (`directorio.conexiones`), `GET|PUT /directorio/alcances/roles/:id` y `…/usuarios/:id` (`directorio.alcance`).
+- Argos directorio: `GET /directorio/avisos` (campana, `directorio.conexiones`), `GET|PUT /directorio/ajustes`, `GET|POST /directorio/conexiones`, `POST /directorio/conexiones/:id/probar|baja` (`directorio.conexiones`), `GET|PUT /directorio/alcances/roles/:id` y `…/usuarios/:id` (`directorio.alcance`).
 - Servidor dueño, panel (`directorio.exponer`): `PUT /directorio/exposicion`, `POST /directorio/exposicion/codigos`, `GET /directorio/exposicion/credenciales`, `POST /directorio/exposicion/credenciales/:id/revocar`.
 - Servidor dueño, otro Argos: `POST /directorio/conexion/canjear` (sin sesión, con el código) y, con la credencial `atk_` (`directorio.responder`) y la firma v2, `POST /directorio/conexion/revocar`, `GET /directorio/servidor/version`, `POST /directorio/servidor/buscar`, `POST /directorio/servidor/clientes/leer`. Cada respuesta lleva `X-Directorio-Servidor-Uid` y `X-Directorio-Contrato`.
 - Consola: `node ace directorio:servidor_uid [--regenerar | --adoptar]`.
@@ -45,7 +46,7 @@ Iris pregunta solo a su Argos.
 ## Eventos
 
 Emite (internos, no van a Iris): `directorio.conexion_cambiada` (`servidor_id`, `accion`: conectada,
-probada, baja, sin_acceso, incompatible, ajustes; `campos[]`) y `directorio.alcance_cambiado` (`rol_id` o
+probada, baja, sin_acceso, incompatible, recuperada, ajustes; `campos[]`) y `directorio.alcance_cambiado` (`rol_id` o
 `usuario_id`, `campos[]`). `catalogo.cambiado` de zonas suma `municipio` en `campos[]`. No consume eventos.
 
 ## Decisiones de F1
@@ -71,3 +72,34 @@ Un dueño con `contrato_directorio` < 1.1.0 no distingue los dos códigos: si re
 directorio lo convierte en `cliente_fuera_de_empresa` (Iris conserva la copia). `CONTRATO_DIRECTORIO` es 1.1.0.
 
 **Orden al actualizar:** primero los servidores dueños y luego el Argos conectado a Iris (el directorio).
+
+## Aviso en la campana (◆ 1)
+
+`GET /directorio/avisos` (permiso `directorio.conexiones`, sin auditoría por ser lectura) devuelve un aviso por
+servidor conectado que está «Sin acceso» (`credencial_revocada`, `no_expuesto`, `uid_cambiado`) o «Versión
+incompatible», con `id` = `directorio:<servidor_id>:<estado>:<motivo>:<desde>`. El id no cambia mientras dure ese
+estado: el panel lo muestra una vez y lo da por leído con ese id. No hay tabla de avisos: sale de
+`sin_acceso_desde` e `incompatible_desde` (migración `directorio_avisos`), que solo cambian una vez por cambio de
+estado (`guardarMarcas` no repite la marca en cada búsqueda). Cuando «Probar» ve que vuelve a responder, el aviso
+desaparece y `directorio.conexion_cambiada` sale con `recuperada`; `uid_cambiado` solo se quita con un enlace nuevo
+(o la baja). Con el directorio apagado la lista va vacía. `GET /directorio/exposicion/credenciales` trae
+`empresas[] { id, nombre, es_demo }` (◆ 4).
+
+## Rendimiento de la búsqueda (medido el 26 dic 2026)
+
+`tests/core/directorio_rendimiento.spec.ts` genera 10 000 clientes con servicios en dos empresas (el 10 % sin
+servicio), corre `ANALYZE` y hace `EXPLAIN (FORMAT JSON)` de la consulta real de `buscarComoDueno`
+(`consultaBuscarComoDueno`) con una y con dos empresas. Falla si aparece un `Seq Scan` sobre `core.clientes` o
+`core.servicios` o si no usa estos índices:
+
+| Consulta | Antes | Ahora |
+| --- | --- | --- |
+| Nombre (`texto_busqueda(nombre) LIKE`) `OR` código | `Seq Scan` (el `OR` con `upper(codigo)` sin índice anulaba el trigrama) | `BitmapOr` de `clientes_nombre_busqueda_trgm` y `clientes_codigo_mayusculas` |
+| Código exacto (`upper(codigo) = upper(q)`) | `Seq Scan` (el único de `codigo` no sirve con `upper`) | `Index Scan` de `clientes_codigo_mayusculas` |
+| Teléfono (`telefono` o `movil` por su clave) | `Seq Scan` (la clave era un `CASE` sin índice) | `BitmapOr` de `clientes_telefono_clave` y `clientes_movil_clave` (`core.clave_telefono`) |
+| Recorte por empresa (`pres`, conteos y estados) | índice por `cliente_id` | igual: `servicios_cliente*` por cada candidato, nunca la tabla entera |
+
+Migración `directorio_indices_busqueda`: `core.clave_telefono(text)` (inmutable, la misma regla que
+`claveTelefono`) e índices de expresión. `sqlClaveTelefono` la usa, así que el buscador de contactos y el de
+clientes por teléfono también usan el índice. Una búsqueda muy amplia (una letra que casi todos tienen) puede
+seguir recorriendo la tabla: ahí el planificador elige bien.

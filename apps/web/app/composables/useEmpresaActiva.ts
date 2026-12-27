@@ -137,6 +137,7 @@ export const LISTAS_CONSOLIDABLES: readonly string[] = [
     '/api/v1/reportes/lealtad',
     '/api/v1/reportes/promesas',
     '/api/v1/routers',
+    '/api/v1/routers/estado-red',
     '/api/v1/routers/{id}/vlans',
     '/api/v1/servicios',
     '/api/v1/servicios/{id}/caidas-repetidas',

@@ -10,6 +10,7 @@ import type { UltimoConocido } from './ultimo_conocido.ts'
  *   1. Redis `aaa:user:<user_ppp>`. A1 escribe la lápida al borrar el servicio (write-through
  *      después del COMMIT). Si esa escritura falló (Redis caído en ese instante) la clave seguiría
  *      con el registro completo y `aaa` aceptaría al usuario: aquí se reemplaza por la lápida.
+ *      Con el `user_ppp` del payload se lee solo esa clave; sin él (evento viejo), `SCAN`.
  *      Para un router eliminado, toda clave con ese `router_id` (no debería haber: sin historial
  *      implica sin servicios, ni retirados) queda igual como lápida.
  *   2. El último perfil conocido de este nodo (modo degradado, en memoria y en su archivo): se
@@ -24,7 +25,18 @@ import type { UltimoConocido } from './ultimo_conocido.ts'
  * Idempotente: una segunda entrega encuentra lápidas y nada en memoria, y no cambia nada.
  */
 
-export type CriterioBaja = { servicioId: number } | { routerId: number }
+/**
+ * `servicio.eliminado` trae el `user_ppp` del servicio (A1; null si no era PPPoE): se va directo a
+ * `aaa:user:<user_ppp>` con un GET. Solo si el payload no lo trae (evento viejo) se recorre con
+ * `SCAN` como con `router.eliminado`, que no tiene otra forma de encontrar sus claves.
+ */
+export type CriterioBaja =
+    | {
+          servicioId: number
+          /** string: la clave exacta. null: no era PPPoE, no tiene clave. Ausente: `SCAN` (evento viejo). */
+          userPpp?: string | null
+      }
+    | { routerId: number }
 
 export interface ResultadoBaja {
     /** `user_ppp` cuyas claves se reemplazaron por lápida */
@@ -67,38 +79,50 @@ export async function aplicarBaja(opciones: OpcionesBaja, criterio: CriterioBaja
     const { redis, prefijo, ultimoConocido, lote = 500 } = opciones
     const resultado: ResultadoBaja = { lapidas: [], olvidados: 0 }
 
-    // Primero Redis: si el espejo del modo degradado corre después, copia la lápida y no el registro.
-    let cursor = '0'
-    do {
-        const [siguiente, claves] = await redis.scan(cursor, 'MATCH', `${prefijo}*`, 'COUNT', lote)
-        cursor = siguiente
-        if (claves.length === 0) continue
-        const valores = await redis.mget(...claves)
-        for (let i = 0; i < claves.length; i++) {
-            const crudo = valores[i]
-            if (crudo === null || crudo === undefined) continue
-            let v: Crudo
-            try {
-                v = JSON.parse(crudo) as Crudo
-            } catch {
-                continue
-            }
-            if (typeof v !== 'object' || v === null || v.eliminado === true || !coincide(v, criterio)) continue
-            const userPpp = typeof v.user_ppp === 'string' ? v.user_ppp : claves[i]!.slice(prefijo.length)
-            const lapida = JSON.stringify({
-                eliminado: true,
-                user_ppp: userPpp,
-                servicio_id: Number(v.servicio_id),
-                version: (Number.isInteger(v.version) ? Number(v.version) : 0) + 1,
-            })
-            const r = (await redis.eval(SCRIPT_REEMPLAZAR, 1, claves[i]!, crudo, lapida)) as number
-            if (r === 1) resultado.lapidas.push(userPpp)
+    // Reemplaza la clave por la lápida si sigue con el registro completo del servicio o router.
+    const lapidar = async (clave: string, crudo: string | null | undefined) => {
+        if (crudo === null || crudo === undefined) return
+        let v: Crudo
+        try {
+            v = JSON.parse(crudo) as Crudo
+        } catch {
+            return
         }
-    } while (cursor !== '0')
+        if (typeof v !== 'object' || v === null || v.eliminado === true || !coincide(v, criterio)) return
+        const userPpp = typeof v.user_ppp === 'string' ? v.user_ppp : clave.slice(prefijo.length)
+        const lapida = JSON.stringify({
+            eliminado: true,
+            user_ppp: userPpp,
+            servicio_id: Number(v.servicio_id),
+            version: (Number.isInteger(v.version) ? Number(v.version) : 0) + 1,
+        })
+        const r = (await redis.eval(SCRIPT_REEMPLAZAR, 1, clave, crudo, lapida)) as number
+        if (r === 1) resultado.lapidas.push(userPpp)
+    }
+
+    // Primero Redis: si el espejo del modo degradado corre después, copia la lápida y no el registro.
+    if ('servicioId' in criterio && criterio.userPpp !== undefined) {
+        // `servicio.eliminado` con `user_ppp`: una sola clave, sin recorrer las demás.
+        if (criterio.userPpp !== null && criterio.userPpp !== '') {
+            const clave = `${prefijo}${criterio.userPpp}`
+            await lapidar(clave, await redis.get(clave))
+        }
+    } else {
+        let cursor = '0'
+        do {
+            const [siguiente, claves] = await redis.scan(cursor, 'MATCH', `${prefijo}*`, 'COUNT', lote)
+            cursor = siguiente
+            if (claves.length === 0) continue
+            const valores = await redis.mget(...claves)
+            for (let i = 0; i < claves.length; i++) await lapidar(claves[i]!, valores[i])
+        } while (cursor !== '0')
+    }
 
     if (ultimoConocido) {
         resultado.olvidados = ultimoConocido.olvidarDonde((r) =>
-            'servicioId' in criterio ? r.servicio_id === criterio.servicioId : r.router_id === criterio.routerId,
+            'servicioId' in criterio
+                ? r.servicio_id === criterio.servicioId
+                : r.router_id === criterio.routerId,
         )
         if (resultado.olvidados > 0) await ultimoConocido.volcar()
     }

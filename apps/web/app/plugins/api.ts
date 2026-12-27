@@ -1,5 +1,4 @@
 import { createApiClient } from '@argosisp/contracts'
-import { cookieSesionFixture, rutasFixture } from '~~/fixtures'
 
 /** Cookie que usaba el panel antes de la sesión `HttpOnly` (token legible por JavaScript). */
 export const COOKIE_TOKEN_VIEJA = 'argos_token'
@@ -21,9 +20,17 @@ export default defineNuxtPlugin(() => {
         vieja.value = null
     }
 
-    /** El `fetch` del panel (el falso en modo fixtures); `sesion.ts` lo usa para repetir con otro `csrf`. */
+    /**
+     * El `fetch` del panel (el falso en modo fixtures); `sesion.ts` lo usa para repetir con otro `csrf`.
+     * Los fixtures se cargan con `import()` la primera vez que hacen falta: en producción
+     * (`useFixtures: false`) no entran en el paquete inicial del panel (optimización del 26 dic 2026).
+     */
+    let fixtures: Promise<typeof globalThis.fetch> | null = null
     const fetchPanel: typeof globalThis.fetch = usarFixtures
-        ? crearFetchFixtures(rutasFixture, { demoraMs: import.meta.test ? 0 : 150, cookieSesion: cookieSesionFixture })
+        ? async (entrada, init) => {
+            fixtures ??= import('~~/fixtures').then(m => crearFetchFixtures(m.rutasFixture, { demoraMs: import.meta.test ? 0 : 150, cookieSesion: m.cookieSesionFixture }))
+            return (await fixtures)(entrada, init)
+        }
         : (entrada, init) => globalThis.fetch(entrada, init)
 
     const api = createApiClient({

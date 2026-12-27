@@ -21,7 +21,7 @@ describe('menú lateral agrupado', () => {
         expect(new Set(ids).size).toBe(ids.length)
         expect(ids).toContain('migracion')
         const dia = GRUPOS_PANEL.find(grupo => grupo.id === 'dia')
-        expect(dia?.secciones.map(seccion => seccion.id)).toEqual(['cobro', 'caja', 'clientes', 'titulares-empresa', 'servicios', 'promesas', 'comprobantes'])
+        expect(dia?.secciones.map(seccion => seccion.id)).toEqual(['cobro', 'caja', 'clientes', 'directorio', 'titulares-empresa', 'servicios', 'promesas', 'comprobantes'])
         expect(GRUPOS_PANEL.map(grupo => grupo.corta)).toEqual(['Día a día', 'Facturas', 'Red', 'Inventario', 'Lealtad', 'Finanzas', 'Reportes', 'Ajustes'])
         // Decisión 1 del PM: Finanzas agrupa panel, libro, cierres, cartera, impuestos, compras y bancos.
         const finanzas = GRUPOS_PANEL.find(grupo => grupo.id === 'finanzas')
@@ -31,7 +31,8 @@ describe('menú lateral agrupado', () => {
 
     it('ningún grupo ni subgrupo pasa de 7 secciones sueltas: los largos van en subgrupos', () => {
         for (const grupo of GRUPOS_PANEL) {
-            expect(grupo.secciones.length, grupo.id).toBeLessThanOrEqual(7)
+            // «Día a día» lleva 8: Directorio debajo de Clientes (decisión 1 del PM, 26 dic 2026).
+            expect(grupo.secciones.length, grupo.id).toBeLessThanOrEqual(grupo.id === 'dia' ? 8 : 7)
             for (const subgrupo of grupo.subgrupos ?? []) {
                 // «Facturación y cobro» de Ajustes lleva 8 (tablero B11AjustesCajas, aprobado por el PM
                 // el 30 nov 2026: «Cajas y efectivo» junto a «Conceptos y adicionales»).

@@ -28,6 +28,7 @@ export interface FilaServidor {
     limite_por_minuto: number | null
     sin_acceso_motivo: 'credencial_revocada' | 'no_expuesto' | 'uid_cambiado' | null
     sin_acceso_desde: Date | null
+    incompatible_desde: Date | null
     uid_rechazado: string | null
     dado_de_baja_en: Date | null
     version: number
@@ -50,6 +51,7 @@ const COLUMNAS = [
     'limite_por_minuto',
     'sin_acceso_motivo',
     'sin_acceso_desde',
+    'incompatible_desde',
     'uid_rechazado',
     'dado_de_baja_en',
     'version',
@@ -144,6 +146,7 @@ export function vistaServidor(f: FilaServidor) {
         limite_por_minuto: f.limite_por_minuto,
         sin_acceso_motivo: f.sin_acceso_motivo,
         sin_acceso_desde: f.sin_acceso_desde ? new Date(f.sin_acceso_desde).toISOString() : null,
+        incompatible_desde: f.incompatible_desde ? new Date(f.incompatible_desde).toISOString() : null,
         uid_rechazado: f.uid_rechazado,
         dado_de_baja_en: f.dado_de_baja_en ? new Date(f.dado_de_baja_en).toISOString() : null,
         version: f.version,

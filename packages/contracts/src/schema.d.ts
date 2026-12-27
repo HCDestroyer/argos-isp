@@ -3985,6 +3985,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/directorio/avisos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Avisos de la campana: servidores conectados sin acceso o con versión incompatible
+         * @description Uno por servidor y por cambio de estado (id estable mientras dure); desaparece cuando el servidor vuelve a responder. Sin consultar a ningún dueño y sin auditoría (es una lectura). Vacío con el directorio apagado.
+         */
+        get: operations["directorioAvisos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/directorio/buscar": {
         parameters: {
             query?: never;
@@ -15864,7 +15884,7 @@ export interface paths {
         };
         /**
          * Resumen de sesiones del router: servicios, sesiones activas y PPPoE sin sesión desde una fecha
-         * @description Servicios PPPoE no retirados del router, cuántos tienen sesión abierta y la lista de los que no tuvieron ninguna sesión viva (abierta o con `fin >= desde`) desde `desde`. Sin `desde`, usa la fecha de migración marcada (`aaa_desde`); 422 si no hay. 404 si el router no existe.
+         * @description Servicios PPPoE no retirados del router, cuántos tienen sesión abierta y la lista de los que no tuvieron ninguna sesión viva (abierta o con `fin >= desde`) desde `desde` (hasta `limit`, con el total en `sin_sesion_desde_total`). Sin `desde`, usa la fecha de migración marcada (`aaa_desde`); 422 si no hay. 404 si el router no existe.
          */
         get: operations["routersResumenSesiones"];
         put?: never;
@@ -16109,6 +16129,26 @@ export interface paths {
          * @description Grupos de routers activos que comparten la dirección de la API (host:puerto), la nas_ip o el número de serie del equipo (que lee el sondeo), con sus servicios. Con `router_id`, solo el grupo de ese router (aviso en la ficha); lista vacía si no tiene duplicados. Se resuelven con POST /routers/:id/unir (contratos/routers.md §2).
          */
         get: operations["routersDuplicados"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routers/estado-red": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conteos de sesiones y ocupación IPv4 de una página de routers (lista del panel)
+         * @description Los mismos routers que GET /routers (alcance y empresa activa, cursor por id). Por router: `sesiones` (servicios, con_sesion_activa y sesiones_activas, como /routers/:id/resumen-sesiones; null sin `sesiones.ver` o fuera de su alcance), `ocupacion_ipv4` y `redes_ipv4` con su ocupación (como /routers/:id/direccionamiento). Reemplaza pedir esos dos endpoints por cada router.
+         */
+        get: operations["routersEstadoRed"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19378,6 +19418,20 @@ export interface components {
             /** @description `<iris>/administracion/integraciones/argos/vuelta#codigo=…&api=…&state=…` (todo en el fragmento): el panel navega ahí. El código vale 15 min y un solo uso */
             redirigir_a: string;
         };
+        AvisoDirectorio: {
+            /** @description Estable mientras dure el mismo estado: `directorio:<servidor_id>:<estado>:<motivo>:<desde>`. Un cambio de estado da otro id; cuando el servidor vuelve a responder, el aviso desaparece */
+            id: string;
+            servidor_id: number;
+            servidor_nombre: string;
+            /** @enum {string} */
+            estado: "sin_acceso" | "incompatible";
+            /** @enum {string} */
+            motivo: "credencial_revocada" | "no_expuesto" | "uid_cambiado" | "version";
+            /** @description Versión del contrato que informó el dueño (solo con `incompatible`) */
+            contrato_directorio: string | null;
+            /** Format: date-time */
+            desde: string;
+        };
         AvisoPagoWhatsapp: {
             pago_id: number;
             cliente_id: number;
@@ -22305,6 +22359,11 @@ export interface components {
             sin_acceso_motivo: "credencial_revocada" | "no_expuesto" | "uid_cambiado" | null;
             /** Format: date-time */
             sin_acceso_desde: string | null;
+            /**
+             * Format: date-time
+             * @description Desde cuándo el dueño habla otra versión mayor del contrato («Versión incompatible»)
+             */
+            incompatible_desde: string | null;
             /** @description Uid con que respondió el dueño cuando no era el guardado */
             uid_rechazado: string | null;
             /** Format: date-time */
@@ -23425,7 +23484,13 @@ export interface components {
             directorio_url_base: string;
             directorio_version_argos: string | null;
             directorio_contrato: string | null;
-            empresas: number[];
+            /** @description Empresas que comparte la credencial, con el nombre que tienen en este servidor */
+            empresas: {
+                /** @description Id de la empresa en ese servidor */
+                id: number;
+                nombre: string;
+                es_demo: boolean;
+            }[];
             /** @enum {string} */
             nivel_maximo: "resultado" | "basica" | "servicios";
             limite_por_minuto: number;
@@ -25722,6 +25787,28 @@ export interface components {
             estado: components["schemas"]["EstadoServicio"] | null;
             /** @description Saldo de las facturas pendientes del servicio (emitidas, parciales y vencidas) */
             monto_adeudado: components["schemas"]["Dinero"] | null;
+        };
+        EstadoRedRouter: {
+            router_id: number;
+            /** @description Mismas cifras que GET /routers/:id/resumen-sesiones; null sin el permiso sesiones.ver o con el router fuera de su alcance */
+            sesiones: {
+                /** @description Servicios PPPoE no retirados ni pendientes de instalación (alcance de sesiones.ver) */
+                servicios: number;
+                /** @description De esos servicios, los que tienen sesión abierta */
+                con_sesion_activa: number;
+                /** @description Sesiones abiertas en el router (incluye user_ppp desconocidos) */
+                sesiones_activas: number;
+            } | null;
+            /** @description Redes de clientes y públicas; sin las de gestión (igual que direccionamiento) */
+            ocupacion_ipv4: components["schemas"]["OcupacionPool"];
+            redes_ipv4: {
+                id: number;
+                nombre: string | null;
+                cidr: string;
+                /** @enum {string} */
+                uso: "clientes" | "publica" | "gestion";
+                ocupacion: components["schemas"]["OcupacionPool"];
+            }[];
         };
         EstadoResultados: {
             /** Format: date */
@@ -33981,6 +34068,9 @@ export interface components {
             sesiones_activas: number;
             /** @description De esos servicios, los que tuvieron sesión viva en o después de `desde` */
             con_sesion_desde: number;
+            /** @description Cuántos servicios no tuvieron ninguna sesión viva en o después de `desde` */
+            sin_sesion_desde_total?: number;
+            /** @description Esos servicios por id, hasta `limit` (por defecto 1000) */
             sin_sesion_desde: components["schemas"]["ServicioSinSesion"][];
         };
         ResumenTraidaSmartOlt: {
@@ -34814,6 +34904,15 @@ export interface components {
              * @enum {string}
              */
             origen: "accounting" | "sondeo";
+            /** @description Cliente del servicio de la sesión; null si la sesión no tiene servicio */
+            cliente_nombre?: string | null;
+            /** @description Plan del servicio; null si la sesión no tiene servicio */
+            plan_nombre?: string | null;
+            /**
+             * @description Estado actual del servicio; null si la sesión no tiene servicio
+             * @enum {string|null}
+             */
+            estado_servicio?: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado" | null;
         };
         SesionIniciada: {
             /** @description Token Bearer opaco */
@@ -54545,6 +54644,46 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    directorioAvisos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avisos abiertos, el más reciente primero */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AvisoDirectorio"][];
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso directorio.conexiones */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -99256,6 +99395,8 @@ export interface operations {
         parameters: {
             query?: {
                 desde?: string;
+                /** @description Máximo de servicios en `sin_sesion_desde` (por defecto 1000); el total está en `sin_sesion_desde_total` */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -100261,6 +100402,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GrupoRoutersDuplicados"][];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso routers.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    routersEstadoRed: {
+        parameters: {
+            query?: {
+                /** @description Cursor opaco de la página anterior */
+                cursor?: string;
+                /** @description Tamaño de página (por defecto 50) */
+                limit?: number;
+                activo?: boolean;
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de routers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["EstadoRedRouter"][];
+                        nextCursor: string | null;
+                    };
                 };
             };
             /** @description No autenticado */

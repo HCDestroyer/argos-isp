@@ -426,6 +426,14 @@ test.group('Directorio · servidor dueño (§16.9)', (group) => {
         )
         assert.notInclude(JSON.stringify(lista.body()), otra.credencial)
         assert.notInclude(JSON.stringify(lista.body()), otra.secreto_firma)
+        // ◆ 4: las empresas de cada credencial llegan con su nombre en este servidor
+        const empresa1 = await db
+            .from('core.empresas')
+            .where('id', 1)
+            .select('nombre_comercial')
+            .firstOrFail()
+        const deOtra = (lista.body().data as any[]).find((c) => c.id === otra.conexion_id)
+        assert.deepEqual(deOtra.empresas, [{ id: 1, nombre: empresa1.nombre_comercial, es_demo: false }])
     })
 
     test('servidor_uid (§16.10-16): base restaurada en otra máquina → 503 hasta --adoptar o --regenerar', async ({

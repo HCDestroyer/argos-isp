@@ -80,6 +80,88 @@ describe('aplicarBaja (Redis real)', () => {
         })
     })
 
+    /** Cuenta los `SCAN` mientras corre `f` (con `user_ppp` no debe haber ninguno). */
+    async function contarScans<T>(f: () => Promise<T>): Promise<{ r: T; scans: number }> {
+        const original = redis.scan.bind(redis)
+        let scans = 0
+        redis.scan = ((...args: Parameters<typeof original>) => {
+            scans++
+            return original(...args)
+        }) as typeof redis.scan
+        try {
+            return { r: await f(), scans }
+        } finally {
+            redis.scan = original as typeof redis.scan
+        }
+    }
+
+    it('servicio con user_ppp: va directo a su clave, sin SCAN; repetir no cambia nada', async () => {
+        const borrado = servicio({ user_ppp: 'dir-1', servicio_id: 511, router_id: 9, version: 2 })
+        const otro = servicio({ user_ppp: 'dir-2', servicio_id: 512, router_id: 9 })
+        await redis.set(`${prefijo}dir-1`, JSON.stringify(borrado))
+        await redis.set(`${prefijo}dir-2`, JSON.stringify(otro))
+        const ultimo = new UltimoConocido()
+        ultimo.guardar(borrado)
+        ultimo.guardar(otro)
+
+        const criterio = { servicioId: 511, userPpp: 'dir-1' }
+        const { r, scans } = await contarScans(() =>
+            aplicarBaja({ redis, prefijo, ultimoConocido: ultimo }, criterio),
+        )
+        assert.equal(scans, 0)
+        assert.deepEqual(r, { lapidas: ['dir-1'], olvidados: 1 })
+        assert.deepEqual(JSON.parse((await redis.get(`${prefijo}dir-1`))!), {
+            eliminado: true,
+            user_ppp: 'dir-1',
+            servicio_id: 511,
+            version: 3,
+        })
+        assert.deepEqual(JSON.parse((await redis.get(`${prefijo}dir-2`))!), otro)
+        assert.ok(ultimo.obtener('dir-2'))
+
+        const segunda = await contarScans(() =>
+            aplicarBaja({ redis, prefijo, ultimoConocido: ultimo }, criterio),
+        )
+        assert.deepEqual(segunda, { r: { lapidas: [], olvidados: 0 }, scans: 0 })
+    })
+
+    it('servicio con user_ppp: si la clave ya es de otro servicio (user_ppp reutilizado) no se toca', async () => {
+        const nuevo = servicio({ user_ppp: 'dir-3', servicio_id: 514, router_id: 9 })
+        await redis.set(`${prefijo}dir-3`, JSON.stringify(nuevo))
+        const { r, scans } = await contarScans(() =>
+            aplicarBaja({ redis, prefijo }, { servicioId: 513, userPpp: 'dir-3' }),
+        )
+        assert.equal(scans, 0)
+        assert.deepEqual(r.lapidas, [])
+        assert.deepEqual(JSON.parse((await redis.get(`${prefijo}dir-3`))!), nuevo)
+        // Sin clave en Redis tampoco falla.
+        assert.deepEqual(
+            (await aplicarBaja({ redis, prefijo }, { servicioId: 515, userPpp: 'no-existe' })).lapidas,
+            [],
+        )
+    })
+
+    it('servicio con user_ppp null (no era PPPoE): no lee Redis y olvida igual el último perfil conocido', async () => {
+        const s = servicio({ user_ppp: 'dir-4', servicio_id: 516, router_id: 9 })
+        await redis.set(`${prefijo}dir-4`, JSON.stringify(s))
+        const ultimo = new UltimoConocido()
+        ultimo.guardar(s)
+        const { r, scans } = await contarScans(() =>
+            aplicarBaja({ redis, prefijo, ultimoConocido: ultimo }, { servicioId: 516, userPpp: null }),
+        )
+        assert.equal(scans, 0)
+        assert.deepEqual(r, { lapidas: [], olvidados: 1 })
+        assert.deepEqual(JSON.parse((await redis.get(`${prefijo}dir-4`))!), s)
+    })
+
+    it('router y servicio sin user_ppp en el payload (evento viejo) siguen recorriendo con SCAN', async () => {
+        const s = servicio({ user_ppp: 'dir-5', servicio_id: 517, router_id: 9 })
+        await redis.set(`${prefijo}dir-5`, JSON.stringify(s))
+        const { r, scans } = await contarScans(() => aplicarBaja({ redis, prefijo }, { servicioId: 517 }))
+        assert.ok(scans > 0)
+        assert.deepEqual(r.lapidas, ['dir-5'])
+    })
+
     it('servicio: la lápida que ya escribió A1 se respeta tal cual', async () => {
         const lapidaA1 = JSON.stringify({ eliminado: true, user_ppp: 'baja-3', servicio_id: 503, version: 8 })
         await redis.set(`${prefijo}baja-3`, lapidaA1)
@@ -197,7 +279,16 @@ describe('servicio.eliminado y router.eliminado por evento (Redis + Postgres rea
 
     const archivo = () => readFile(join(dir, `router-${routerId}.conf`), 'utf8').catch(() => null)
     const publicar = (evento: string, payload: Record<string, unknown>) =>
-        redis.xadd(stream, '*', 'id', String(Date.now()), 'evento', evento, 'payload', JSON.stringify(payload))
+        redis.xadd(
+            stream,
+            '*',
+            'id',
+            String(Date.now()),
+            'evento',
+            evento,
+            'payload',
+            JSON.stringify(payload),
+        )
     const leidos = async () => {
         const info = (await redis.xinfo('GROUPS', stream)) as unknown[][]
         const g = info[0] as unknown[]
@@ -232,6 +323,42 @@ describe('servicio.eliminado y router.eliminado por evento (Redis + Postgres rea
         assert.ok(await archivo())
     })
 
+    it('servicio.eliminado con user_ppp (dos veces): lápida en su clave sin recorrer las demás', async (t) => {
+        if (motivo) return t.skip(motivo)
+        const s = servicio({ user_ppp: 'ev-baja-u', servicio_id: 9103, router_id: routerId, version: 5 })
+        await redis.set(`${prefijo}ev-baja-u`, JSON.stringify(s))
+        ultimo.guardar(s)
+        const original = redis.scan.bind(redis)
+        let scans = 0
+        redis.scan = ((...args: Parameters<typeof original>) => {
+            scans++
+            return original(...args)
+        }) as typeof redis.scan
+        try {
+            const payload = {
+                servicio_id: 9103,
+                empresa_id: 1,
+                cliente_id: 1,
+                router_id: routerId,
+                user_ppp: 'ev-baja-u',
+            }
+            const previos = await leidos()
+            await publicar('servicio.eliminado', payload)
+            await publicar('servicio.eliminado', payload)
+            await hasta(async () => (await leidos()) >= previos + 2 && (await sinPendientes()))
+        } finally {
+            redis.scan = original as typeof redis.scan
+        }
+        assert.equal(scans, 0)
+        assert.deepEqual(JSON.parse((await redis.get(`${prefijo}ev-baja-u`))!), {
+            eliminado: true,
+            user_ppp: 'ev-baja-u',
+            servicio_id: 9103,
+            version: 6,
+        })
+        assert.equal(ultimo.obtener('ev-baja-u'), null)
+    })
+
     it('router.eliminado (dos veces): su cliente sale de clients.d, FreeRADIUS se recarga una vez y sus claves quedan como lápida', async (t) => {
         if (motivo) return t.skip(motivo)
         const huerfano = servicio({ user_ppp: 'ev-baja-r', servicio_id: 9102, router_id: routerId })
@@ -243,7 +370,7 @@ describe('servicio.eliminado y router.eliminado por evento (Redis + Postgres rea
         await publicar('router.eliminado', { router_id: routerId, empresa_id: null })
         await publicar('router.eliminado', { router_id: routerId, empresa_id: null })
         await hasta(async () => (await archivo()) === null)
-        await hasta(async () => (await leidos()) >= 4 && (await sinPendientes()))
+        await hasta(async () => (await leidos()) >= 6 && (await sinPendientes()))
         assert.deepEqual(recargas.slice(antes), ['router.eliminado'])
         assert.equal(JSON.parse((await redis.get(`${prefijo}ev-baja-r`))!).eliminado, true)
         assert.equal(ultimo.obtener('ev-baja-r'), null)
@@ -252,6 +379,6 @@ describe('servicio.eliminado y router.eliminado por evento (Redis + Postgres rea
     it('un payload sin id se confirma sin efecto (no bloquea el grupo)', async (t) => {
         if (motivo) return t.skip(motivo)
         await publicar('servicio.eliminado', { empresa_id: 1 })
-        await hasta(async () => (await leidos()) >= 5 && (await sinPendientes()))
+        await hasta(async () => (await leidos()) >= 7 && (await sinPendientes()))
     })
 })

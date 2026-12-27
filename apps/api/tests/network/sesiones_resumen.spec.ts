@@ -130,6 +130,7 @@ test.group('network · resumen de sesiones por router (semana 3, tarea 2)', () =
             con_sesion_activa: 1,
             sesiones_activas: 2,
             con_sesion_desde: 2,
+            sin_sesion_desde_total: 2,
         })
         const sin = cuerpo.sin_sesion_desde as Array<Record<string, unknown>>
         assert.deepEqual(
@@ -170,6 +171,73 @@ test.group('network · resumen de sesiones por router (semana 3, tarea 2)', () =
                 (x) => x.servicio_id,
             ),
             [nunca],
+        )
+
+        // `limit` recorta la lista (por id) y el total sigue completo.
+        const recortado = await estado(
+            client
+                .get(`/api/v1/routers/${routerId}/resumen-sesiones`)
+                .qs({ desde: migracion.toISOString(), limit: 1 })
+                .bearerToken(token),
+            200,
+        )
+        const cuerpoRecortado = recortado.body() as {
+            sin_sesion_desde_total: number
+            servicios: number
+            sin_sesion_desde: Array<{ servicio_id: number }>
+        }
+        assert.equal(cuerpoRecortado.sin_sesion_desde_total, 2)
+        assert.equal(cuerpoRecortado.servicios, 4)
+        assert.deepEqual(
+            cuerpoRecortado.sin_sesion_desde.map((x) => x.servicio_id),
+            [soloAntes],
+        )
+        await estado(
+            client
+                .get(`/api/v1/routers/${routerId}/resumen-sesiones`)
+                .qs({ desde: migracion.toISOString(), limit: 1001 })
+                .bearerToken(token),
+            422,
+        )
+    })
+
+    test('resumen: una sesión abierta cuenta aunque haya empezado antes de desde; una cerrada justo en desde también', async ({
+        client,
+        assert,
+    }) => {
+        const { token } = await usuarioConRoles(['soporte'])
+        const nasIp = ipUnica()
+        const routerId = await crearRouterFila({ nas_ip: nasIp })
+        const desde = hace(5)
+        const abiertaVieja = await servicio(routerId)
+        await sesion({ servicioId: abiertaVieja, routerId, nasIp, inicio: hace(100) })
+        const cerradaEnDesde = await servicio(routerId)
+        await sesion({ servicioId: cerradaEnDesde, routerId, nasIp, inicio: hace(10), fin: desde })
+        const cerradaAntes = await servicio(routerId)
+        await sesion({
+            servicioId: cerradaAntes,
+            routerId,
+            nasIp,
+            inicio: hace(10),
+            fin: new Date(desde.getTime() - 1000),
+        })
+        const r = await estado(
+            client
+                .get(`/api/v1/routers/${routerId}/resumen-sesiones`)
+                .qs({ desde: desde.toISOString() })
+                .bearerToken(token),
+            200,
+        )
+        const cuerpo = r.body() as Record<string, any>
+        assert.include(cuerpo, {
+            servicios: 3,
+            con_sesion_activa: 1,
+            con_sesion_desde: 2,
+            sin_sesion_desde_total: 1,
+        })
+        assert.deepEqual(
+            (cuerpo.sin_sesion_desde as Array<{ servicio_id: number }>).map((x) => x.servicio_id),
+            [cerradaAntes],
         )
     })
 
