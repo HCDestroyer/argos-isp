@@ -11,6 +11,7 @@ import { estrategiaDeControl } from './estrategiasDatos'
 import { MENSAJE_API_PPPOE_LOCAL } from '../servicios/rutas'
 import { esTipoFixture, rutasTipoConexion, tipoConServicios } from './tipoConexion'
 import { conCorteTunel, corteTunelFixture } from './corteTunel'
+import { rutasEstadoRed } from './estadoRed'
 
 function existeRouter(id: number | null): boolean {
     return bd.routers.some(router => router.id === id)
@@ -174,6 +175,7 @@ function serviciosDelRouter(router: Schema<'Router'>, empresas: number[] | null)
 export const rutasRouters: RutasFixture = {
     // Antes de `/routers/:id`: la primera ruta que coincide responde.
     ...rutasDuplicados,
+    ...rutasEstadoRed,
     ...rutasTipoConexion,
 
     'GET /api/v1/routers': conPermiso('routers.ver', (solicitud) => {

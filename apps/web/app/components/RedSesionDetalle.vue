@@ -2,12 +2,12 @@
 /**
  * Detalle de una sesión abierta (tablero RedSesiones, panel derecho): cliente y estado del
  * servicio, plan, IPs, router, desde cuándo, consumo y cómo lo sabemos (RADIUS o sondeo), con
- * «Abrir cliente» y «Desconectar» (`sesiones.desconectar`). En una sesión por sondeo no hay
- * consumo y así se dice.
+ * «Abrir servicio» y «Desconectar» (`sesiones.desconectar`). En una sesión por sondeo no hay
+ * consumo y así se dice. Cliente, plan y estado vienen en la misma sesión (`GET /sesiones`, A2):
+ * sin un `GET /servicios/:id` por fila.
  */
 withDefaults(defineProps<{
     sesion: Sesion
-    servicio: Servicio | null
     routerNombre: string | null
     /** En el panel del teléfono el título ya va en el encabezado del panel. */
     sinEncabezado?: boolean
@@ -35,19 +35,19 @@ const { puede } = usePermisos()
                 />
             </span>
             <div class="flex min-w-0 flex-1 flex-col">
-                <span class="truncate font-semibold text-highlighted">{{ servicio?.cliente_nombre ?? (sesion.servicio_id ? `Servicio ${sesion.servicio_id}` : 'Sin servicio') }}</span>
+                <span class="truncate font-semibold text-highlighted">{{ sesion.cliente_nombre ?? (sesion.servicio_id ? `Servicio ${sesion.servicio_id}` : 'Sin servicio') }}</span>
                 <span class="truncate font-mono text-xs text-muted">{{ sesion.user_ppp }}</span>
             </div>
             <EstadoServicioBadge
-                v-if="servicio"
-                :estado="servicio.estado"
+                v-if="sesion.estado_servicio"
+                :estado="sesion.estado_servicio"
                 size="sm"
             />
         </div>
         <dl>
             <RedFila
                 etiqueta="Plan"
-                :valor="servicio?.plan_nombre ?? '—'"
+                :valor="sesion.plan_nombre ?? '—'"
             />
             <RedFila
                 etiqueta="IPv4"
@@ -89,15 +89,7 @@ const { puede } = usePermisos()
         </p>
         <div class="mt-2 flex gap-2">
             <UButton
-                v-if="servicio && puede('clientes.ver')"
-                :to="`/clientes/${servicio.cliente_id}`"
-                label="Abrir cliente"
-                color="neutral"
-                variant="outline"
-                class="flex-1 justify-center rounded-full"
-            />
-            <UButton
-                v-else-if="sesion.servicio_id && puede('servicios.ver')"
+                v-if="sesion.servicio_id && puede('servicios.ver')"
                 :to="`/servicios/${sesion.servicio_id}`"
                 label="Abrir servicio"
                 color="neutral"

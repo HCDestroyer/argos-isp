@@ -164,6 +164,8 @@ export const rutasRed: RutasFixture = {
         }
         const servicios = bd.servicios.filter(s => s.router_id === id && s.estado !== 'retirado' && (s.tipo_conexion ?? 'pppoe') === 'pppoe')
         const sesiones = bd.sesiones.filter(s => s.router_id === id)
+        // `?limit=` (A2): de 1 a 1000 filas de `sin_sesion_desde`, 1000 por defecto; el total va aparte.
+        const limite = Math.min(Math.max(Number(solicitud.query.get('limit') ?? 1000) || 1000, 1), 1000)
         const abiertas = sesiones.filter(s => s.fin === null)
         const vivas = new Set(sesiones.filter(s => s.fin === null || s.fin >= desde).map(s => s.servicio_id))
         const sin: Schema<'ServicioSinSesion'>[] = servicios
@@ -188,7 +190,8 @@ export const rutasRed: RutasFixture = {
             con_sesion_activa: servicios.filter(s => abiertas.some(a => a.servicio_id === s.id)).length,
             sesiones_activas: abiertas.length,
             con_sesion_desde: servicios.length - sin.length,
-            sin_sesion_desde: sin,
+            sin_sesion_desde: sin.slice(0, limite),
+            sin_sesion_desde_total: sin.length,
         }
         return { status: 200, cuerpo: resumen }
     }),

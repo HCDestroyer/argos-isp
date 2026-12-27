@@ -10,9 +10,9 @@ import { h } from 'vue'
  * su estado, conexión, control de velocidad, conectados, IPs ocupadas, «Probar» y «⋯».
  *
  * El uso del router (CPU, memoria, historial) lo mide Horus (decisión 27 del PM): aquí no hay
- * columna de CPU; la ficha lleva el enlace a Horus. Los conectados salen de
- * `GET /routers/:id/resumen-sesiones` y las IPs de `GET /routers/:id/direccionamiento`; si una
- * lectura falla, la celda dice que no se pudo leer, nunca un cero.
+ * columna de CPU; la ficha lleva el enlace a Horus. Los conectados y las IPs de todos los routers
+ * salen de una sola lectura, `GET /routers/estado-red` (A2); si falla, la celda dice que no se pudo
+ * leer, nunca un cero.
  */
 definePageMeta({ permiso: 'routers.ver' })
 
@@ -47,7 +47,7 @@ interface ExtraRouter {
     conectados: number | null
     problemaSesiones: boolean
     ocupacion: OcupacionPool | null
-    redesLlenas: RedIpv4[]
+    redesLlenas: EstadoRedRouter['redes_ipv4']
     problemaRedes: boolean
 }
 const extras = ref<Record<number, ExtraRouter>>({})
@@ -57,24 +57,32 @@ const actualizado = ref<number | null>(null)
 const verSesiones = computed(() => puede('sesiones.ver'))
 const verRedes = computed(() => puede('redes.ver'))
 
-async function leerExtras(lista: RouterNas[]) {
+/**
+ * Conectados y direcciones de todos los routers en una sola lectura (`GET /routers/estado-red`, A2),
+ * con los mismos filtros que la lista: antes eran dos peticiones por router cada minuto. `sesiones`
+ * llega en null sin `sesiones.ver`; las redes llenas, solo con `redes.ver`.
+ */
+async function leerExtras() {
     leyendoExtras.value = true
-    const desde = new Date().toISOString()
+    const resultado = await leerTodas(cursor => useRouters().estadoRed({ activo: true, limit: 200 }, cursor))
     const nuevos: Record<number, ExtraRouter> = {}
-    await Promise.all(lista.map(async (nas) => {
-        const [sesiones, direcciones] = await Promise.all([
-            verSesiones.value ? useRouters().resumenSesiones(nas.id, desde) : null,
-            verRedes.value ? useRouters().direccionamiento(nas.id) : null,
-        ])
-        nuevos[nas.id] = {
-            servicios: sesiones?.ok ? sesiones.data.servicios : null,
-            conectados: sesiones?.ok ? sesiones.data.con_sesion_activa : null,
-            problemaSesiones: Boolean(sesiones && !sesiones.ok),
-            ocupacion: direcciones?.ok ? direcciones.data.ocupacion.ipv4 : null,
-            redesLlenas: direcciones?.ok ? direcciones.data.redes_ipv4.filter(red => (porcentajeOcupacion(red.ocupacion) ?? 0) >= UMBRAL_RED_LLENA) : [],
-            problemaRedes: Boolean(direcciones && !direcciones.ok),
+    if (resultado.ok) {
+        for (const estado of resultado.data.filas) {
+            nuevos[estado.router_id] = {
+                servicios: verSesiones.value ? estado.sesiones?.servicios ?? null : null,
+                conectados: verSesiones.value ? estado.sesiones?.con_sesion_activa ?? null : null,
+                problemaSesiones: false,
+                ocupacion: verRedes.value ? estado.ocupacion_ipv4 : null,
+                redesLlenas: verRedes.value ? estado.redes_ipv4.filter(red => (porcentajeOcupacion(red.ocupacion) ?? 0) >= UMBRAL_RED_LLENA) : [],
+                problemaRedes: false,
+            }
         }
-    }))
+    }
+    else {
+        for (const nas of activos.value) {
+            nuevos[nas.id] = { servicios: null, conectados: null, problemaSesiones: verSesiones.value, ocupacion: null, redesLlenas: [], problemaRedes: verRedes.value }
+        }
+    }
     extras.value = nuevos
     leyendoExtras.value = false
 }
@@ -95,7 +103,7 @@ async function cargar() {
     inactivos.value = resultadoInactivos.ok ? resultadoInactivos.data.filas : []
     incompleta.value = !resultadoActivos.data.completa
     actualizado.value = Date.now()
-    await leerExtras(activos.value)
+    await leerExtras()
 }
 
 /* El estado se vuelve a leer solo cada minuto (pie de la tarjeta). */

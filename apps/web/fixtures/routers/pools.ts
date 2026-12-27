@@ -253,7 +253,7 @@ function sumaOcupacion(lista: Schema<'OcupacionPool'>[]): Schema<'OcupacionPool'
     return { ...suma, porcentaje: porcentaje(suma.asignadas, suma.libres) }
 }
 
-function direccionamiento(routerId: number): Schema<'DireccionamientoRouter'> {
+export function direccionamiento(routerId: number): Schema<'DireccionamientoRouter'> {
     const redes = bd.redesIpv4.filter(r => r.router_id === routerId).map(vistaRed)
     const bloques = bd.ipv6Bloques.filter(b => b.router_id === routerId).map(b => ({ ...vistaBloque(b), pools: bd.ipv6Pools.filter(p => p.bloque_id === b.id).map(vistaPool) }))
     const pools = bloques.flatMap(b => b.pools)
