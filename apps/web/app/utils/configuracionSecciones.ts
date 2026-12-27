@@ -68,6 +68,10 @@ export const RUTA_EMPRESA_CONFIG = '/configuracion/empresas/resumen'
 export const RUTA_BANCOS = '/configuracion/bancos'
 export const RUTA_PORTAL_CLIENTE = '/configuracion/portal-cliente'
 export const RUTA_RESPALDOS = '/configuracion/respaldos'
+/** Directorio de clientes entre varios Argos (PM, 26 dic 2026): una entrada con tres pestañas. */
+export const RUTA_DIRECTORIO_AJUSTES = '/configuracion/directorio'
+/** Zonas con su municipio (pantalla nueva, PM 26 dic 2026). */
+export const RUTA_ZONAS = '/configuracion/zonas'
 /** El asistente de 5 pasos de «Importar desde otro sistema», dentro de Respaldos e importación. */
 export const RUTA_ASISTENTE_IMPORTAR = '/configuracion/respaldos/importar'
 
@@ -125,6 +129,8 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
         icono: 'i-lucide-users',
         paginas: [
             { id: 'campos-personalizados', etiqueta: 'Campos personalizados', descripcion: 'Datos extra de la ficha del cliente: tipo, obligatorio y orden', icono: 'i-lucide-text-cursor-input', ruta: '/campos-personalizados', permiso: 'campos_personalizados.editar', palabras: 'datos extra de la ficha' },
+            // Directorio de clientes (PM, 26 dic 2026): pantalla nueva, con el municipio de cada zona.
+            { id: 'zonas', etiqueta: 'Zonas', descripcion: 'Los sectores donde están tus clientes, con su municipio', icono: 'i-lucide-map', ruta: RUTA_ZONAS, permiso: 'zonas.ver', palabras: 'sectores, municipio, empresa sugerida, barrio, colonia', destacada: 'Nuevo' },
             // Ajustes agrupados (PM, 13 dic 2026): Contraseña del portal + Nodos del portal, cada pestaña con su permiso.
             {
                 id: 'portal-cliente',
@@ -163,6 +169,24 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
             // Avisos (PM, 13 dic 2026): junta «Canales de aviso» y «Plantillas de avisos»; conserva el id de la primera.
             { id: 'notificaciones', etiqueta: 'Avisos', descripcion: 'Correo, Telegram y WhatsApp por Iris: canales, textos de cada aviso, recordatorios de pago y registro de envíos', icono: 'i-lucide-bell', ruta: '/configuracion/avisos', permiso: ['notificaciones.ver', 'notificaciones.ver_plantillas_iris'], palabras: 'correo, SMTP, Telegram, WhatsApp, plantillas, plantillas de WhatsApp, textos del correo, recordatorios, envíos, alertas, contabilidad', destacada: 'Nuevo', tambien: /^\/(configuracion\/(notificaciones|plantillas-whatsapp)|notificaciones)\/?$/ },
             { id: 'integraciones', etiqueta: 'Integraciones', descripcion: 'Iris, Horus Flow, SmartOLT (sus instancias y OLT) y el ACS de cada empresa: conexión y credenciales', icono: 'i-lucide-blocks', ruta: '/configuracion/integraciones', permiso: ['horus.ver', 'iris.ver', 'smartolt.ver', 'acs.ver', 'nodo.ver'], palabras: 'Iris, Horus, SmartOLT, OLT, ONU, GenieACS, ACS, Wi-Fi, Nodo, IPTV, TV, cable, CATV', tambien: /^\/configuracion\/integraciones\// },
+            // Directorio de clientes (PM, 26 dic 2026): una entrada con tres pestañas, cada una con su permiso,
+            // como «Portal del cliente»; la entrada aparece con cualquiera de los tres.
+            {
+                id: 'directorio-ajustes',
+                etiqueta: 'Directorio de clientes',
+                descripcion: 'Busca a un cliente en todos tus servidores Argos a la vez, sin copiar datos entre ellos',
+                frase: 'Servidores · Quién puede buscar · Este servidor comparte',
+                icono: 'i-lucide-globe',
+                ruta: RUTA_DIRECTORIO_AJUSTES,
+                permiso: ['directorio.conexiones', 'directorio.alcance', 'directorio.exponer'],
+                palabras: 'Servidores, Quién puede buscar, Este servidor comparte, otros Argos, enlace de conexión, código de conexión, alcance, nivel, revocar',
+                destacada: 'Nuevo',
+                pestanas: [
+                    { id: 'servidores', etiqueta: 'Servidores', permiso: 'directorio.conexiones', palabras: 'Servidores, conectar un servidor, enlace de conexión, probar, dar de baja, encender el directorio, topes' },
+                    { id: 'alcances', etiqueta: 'Quién puede buscar', permiso: 'directorio.alcance', palabras: 'Quién puede buscar, alcance, nivel, por rol, por persona, excluir este servidor' },
+                    { id: 'compartir', etiqueta: 'Este servidor comparte', permiso: 'directorio.exponer', palabras: 'Este servidor comparte, código de conexión, generar código, revocar, exponer' },
+                ],
+            },
         ],
     },
     {

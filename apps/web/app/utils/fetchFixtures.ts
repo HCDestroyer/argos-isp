@@ -113,6 +113,13 @@ async function leerCuerpo(request: Request): Promise<unknown> {
     }
 }
 
+/**
+ * Las peticiones que respondieron los fixtures (`MÉTODO /ruta`), en orden: las pruebas comprueban
+ * con esto que una pantalla no pide de más (una lectura por router, ninguna por tecla). Se vacía
+ * con `registroFixtures.length = 0`.
+ */
+export const registroFixtures: string[] = []
+
 export function crearFetchFixtures(rutas: RutasFixture, opciones: OpcionesFetchFixtures = {}): typeof fetch {
     const compiladas = compilarRutas(rutas)
 
@@ -121,6 +128,7 @@ export function crearFetchFixtures(rutas: RutasFixture, opciones: OpcionesFetchF
         const url = new URL(request.url)
         const metodo = request.method.toUpperCase()
         const segmentos = url.pathname.split('/').filter(Boolean)
+        registroFixtures.push(`${metodo} ${url.pathname}`)
 
         if (opciones.demoraMs) {
             await new Promise(resolve => setTimeout(resolve, opciones.demoraMs))
