@@ -570,6 +570,38 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Relacionado',
         ],
     },
+    '/configuracion/directorio': {
+        titulo: 'Directorio de clientes',
+        resumen: 'Une tus servidores Argos para buscar a un cliente en todos a la vez, sin copiar datos entre ellos. Está en Ajustes → Comunicación e integraciones → Directorio de clientes, con tres pestañas. Cada pestaña aparece solo si tienes su permiso.',
+        pagina: 'configuracion/directorio-de-clientes',
+        ancla: null,
+        temas: [
+            'Servidores',
+            'Quién puede buscar',
+            'Este servidor comparte',
+        ],
+    },
+    '/configuracion/directorio?pestana=alcances': {
+        titulo: 'Directorio de clientes · Quién puede buscar',
+        resumen: 'Permiso directorio.alcance. Por defecto nadie busca, ni el administrador. Para buscar, una persona necesita el permiso «Buscar en el directorio» en su rol y aquí, al menos un servidor con una empresa. Para buscar desde Iris, además: su permiso en Iris y su usuario de Argos vinculado.',
+        pagina: 'configuracion/directorio-de-clientes',
+        ancla: 'quien-puede-buscar',
+        temas: [],
+    },
+    '/configuracion/directorio?pestana=compartir': {
+        titulo: 'Directorio de clientes · Este servidor comparte',
+        resumen: 'Permiso directorio.exponer.',
+        pagina: 'configuracion/directorio-de-clientes',
+        ancla: 'este-servidor-comparte',
+        temas: [],
+    },
+    '/configuracion/directorio?pestana=servidores': {
+        titulo: 'Directorio de clientes · Servidores',
+        resumen: 'Permiso directorio.conexiones.',
+        pagina: 'configuracion/directorio-de-clientes',
+        ancla: 'servidores',
+        temas: [],
+    },
     '/configuracion/empresa': {
         titulo: 'Datos de contacto de la empresa',
         resumen: 'Los datos de contacto, el horario de atención y las instrucciones de pago que ven tus clientes en el aviso de cobro, en el portal y en las notificaciones.',
@@ -985,6 +1017,17 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Relacionado',
         ],
     },
+    '/configuracion/zonas': {
+        titulo: 'Zonas',
+        resumen: 'Las zonas son los sectores donde están tus clientes (un barrio, una colonia, un pueblo). Cada zona puede llevar su municipio y una empresa sugerida.',
+        pagina: 'clientes-y-servicios/zonas',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Qué ves',
+            'Acciones',
+        ],
+    },
     '/constancias': {
         titulo: 'Constancias de retención',
         resumen: 'Las constancias de las retenciones de IVA e ISR: las que te entregan los clientes al pagarte y las que tú emites a tus proveedores en una compra.',
@@ -1062,6 +1105,18 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         pagina: 'facturacion/diferidos',
         ancla: 'detalle-de-un-diferido',
         temas: [],
+    },
+    '/directorio': {
+        titulo: 'Directorio: buscar en todos los servidores',
+        resumen: 'Si tu empresa tiene varios servidores Argos (por ejemplo, uno por región), aquí buscas a un cliente en todos a la vez. Nada se copia de un servidor a otro: cada servidor responde con sus propios clientes en ese momento.',
+        pagina: 'clientes-y-servicios/directorio',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Cómo buscar',
+            'Qué ves',
+            'Vista rápida',
+        ],
     },
     '/dte': {
         titulo: 'Cola de DTE',

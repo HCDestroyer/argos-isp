@@ -74,7 +74,10 @@ export async function verAjustesDirectorio() {
     }
 }
 
-/** Credenciales emitidas por este servidor dueño (nunca el token ni el secreto). */
+/**
+ * Credenciales emitidas por este servidor dueño (nunca el token ni el secreto), con las empresas que comparte
+ * cada una (`{ id, nombre, es_demo }`). Las empresas no se borran; si faltara una, «Empresa <id>».
+ */
 export async function listarCredencialesDirectorio() {
     const filas = (await db
         .from('core.directorio_credenciales')
@@ -93,6 +96,18 @@ export async function listarCredencialesDirectorio() {
             'motivo_revocacion',
             'created_at',
         )) as Array<Record<string, any>>
+    const ids = [...new Set(filas.flatMap((f) => (f.empresas as Array<number | string>).map(Number)))]
+    const empresas = ids.length
+        ? ((await db
+              .from('core.empresas')
+              .whereIn('id', ids)
+              .select('id', 'nombre_comercial', 'es_demo')) as Array<{
+              id: number
+              nombre_comercial: string
+              es_demo: boolean
+          }>)
+        : []
+    const porId = new Map(empresas.map((e) => [Number(e.id), e]))
     return {
         data: filas.map((f) => ({
             id: Number(f.id),
@@ -101,7 +116,11 @@ export async function listarCredencialesDirectorio() {
             directorio_url_base: f.directorio_url_base,
             directorio_version_argos: f.directorio_version_argos,
             directorio_contrato: f.directorio_contrato,
-            empresas: (f.empresas as Array<number | string>).map(Number),
+            // ◆ 4: con su nombre en este servidor (el panel ya no las resuelve con las que ve)
+            empresas: (f.empresas as Array<number | string>).map(Number).map((id) => {
+                const e = porId.get(id)
+                return { id, nombre: e?.nombre_comercial ?? `Empresa ${id}`, es_demo: e?.es_demo === true }
+            }),
             nivel_maximo: f.nivel_maximo,
             limite_por_minuto: Number(f.limite_por_minuto),
             credencial: MASCARA,

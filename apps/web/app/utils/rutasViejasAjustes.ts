@@ -12,6 +12,11 @@ const DESTINOS: Record<string, { ruta: string, pestana: string }> = {
     '/configuracion/portal-contrasena': { ruta: RUTA_PORTAL_CLIENTE, pestana: 'contrasena' },
     '/configuracion/nodos-portal': { ruta: RUTA_PORTAL_CLIENTE, pestana: 'nodos' },
     '/configuracion/importar': { ruta: RUTA_RESPALDOS, pestana: 'importar' },
+    // Directorio de clientes (PM, 26 dic 2026): las rutas de la tabla del diseño llevan a su pestaña
+    // (`/configuracion/directorio/servidores` es el enlace del aviso de la campana).
+    '/configuracion/directorio/servidores': { ruta: RUTA_DIRECTORIO_AJUSTES, pestana: 'servidores' },
+    '/configuracion/directorio/alcances': { ruta: RUTA_DIRECTORIO_AJUSTES, pestana: 'alcances' },
+    '/configuracion/directorio/compartir': { ruta: RUTA_DIRECTORIO_AJUSTES, pestana: 'compartir' },
 }
 
 /**

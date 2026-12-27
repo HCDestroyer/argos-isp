@@ -28,6 +28,7 @@ import {
     verAlcanceSujeto,
     versionDueno,
 } from '#core/directorio/consultas_admin'
+import { avisosDirectorio } from '#core/directorio/avisos'
 import BuscarEnDirectorio from '#core/directorio/actions/buscar_en_directorio'
 import LeerClienteDirectorio from '#core/directorio/actions/leer_cliente_directorio'
 import CambiarAjustesDirectorio from '#core/directorio/actions/cambiar_ajustes_directorio'
@@ -186,6 +187,28 @@ const directorio: Ruta[] = [
             },
         },
         handler: () => listarConexiones(),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/directorio/avisos',
+        operacion: 'directorioAvisos',
+        resumen: 'Avisos de la campana: servidores conectados sin acceso o con versión incompatible',
+        descripcion:
+            'Uno por servidor y por cambio de estado (id estable mientras dure); desaparece cuando el servidor ' +
+            'vuelve a responder. Sin consultar a ningún dueño y sin auditoría (es una lectura). Vacío con el ' +
+            'directorio apagado.',
+        etiqueta: ETIQUETA,
+        permiso: 'directorio.conexiones',
+        respuesta: {
+            status: 200,
+            descripcion: 'Avisos abiertos, el más reciente primero',
+            esquema: {
+                type: 'object',
+                required: ['data'],
+                properties: { data: lista(e.AvisoDirectorio) },
+            },
+        },
+        handler: () => avisosDirectorio(),
     }),
     definirRuta({
         metodo: 'post',

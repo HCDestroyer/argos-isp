@@ -4,6 +4,7 @@ import { descifrar } from '#shared/cifrado'
 import { registrarResultado } from '#core/directorio/circuito'
 import { FalloConexion, llamarDueno } from '#core/directorio/cliente_http'
 import { clasificarRespuesta, type EstadoConsulta } from '#core/directorio/consulta'
+import { estadoAviso } from '#core/directorio/avisos'
 import {
     contratoCompatible,
     servidorPorId,
@@ -20,7 +21,8 @@ export interface SalidaProbar extends EstadoConsulta {
  * `GET …/directorio/servidor/version` del dueño con la firma del directorio. Si responde con el uid
  * guardado, un contrato 1.x y el directorio expuesto, limpia la marca de `sin_acceso` (credencial
  * revocada o no expuesto) y guarda su versión. Un uid distinto sigue en `uid_cambiado`: solo un canje
- * nuevo guarda otro uid.
+ * nuevo guarda otro uid. El evento dice si el aviso de la campana se abrió (`sin_acceso`, `incompatible`)
+ * o se cerró (`recuperada`).
  */
 export default class ProbarServidorDirectorio extends DomainAction<{ id: number }, SalidaProbar> {
     readonly nombre = 'directorio.probar_servidor'
@@ -83,6 +85,13 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
         if ('sin_acceso_motivo' in cambios && cambios.sin_acceso_motivo !== antes.sin_acceso_motivo) {
             cambios.sin_acceso_desde = cambios.sin_acceso_motivo ? t.trx.knexRawQuery('now()') : null
         }
+        if ('contrato_directorio' in cambios) {
+            const compatible = contratoCompatible(cambios.contrato_directorio as string)
+            if (compatible) cambios.incompatible_desde = null
+            else if (contratoCompatible(antes.contrato_directorio)) {
+                cambios.incompatible_desde = t.trx.knexRawQuery('now()')
+            }
+        }
         if (Object.keys(cambios).length > 0) {
             await t.trx
                 .from('core.directorio_servidores')
@@ -103,8 +112,18 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
                 version_argos: despues.version_argos,
             },
         )
+        const avisoAntes = estadoAviso(antes)
+        const avisoDespues = estadoAviso(despues)
         if (campos.length > 0) {
-            await t.emit('directorio.conexion_cambiada', { servidor_id: input.id, accion: 'probada', campos })
+            // una vez por cambio de estado (aviso de la campana, ◆ 1): entra en sin acceso o incompatible,
+            // o vuelve a responder (`recuperada`); si el estado del aviso no cambió, `probada`
+            const accion =
+                avisoDespues && avisoDespues !== avisoAntes
+                    ? (avisoDespues.split(':')[0] as 'sin_acceso' | 'incompatible')
+                    : avisoAntes && !avisoDespues
+                      ? 'recuperada'
+                      : 'probada'
+            await t.emit('directorio.conexion_cambiada', { servidor_id: input.id, accion, campos })
         }
         t.anotarAuditoria({ estado: estado.estado, motivo: estado.motivo })
         const final = estado

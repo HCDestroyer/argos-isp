@@ -323,6 +323,36 @@ const gruposBusqueda = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
         ]),
     })),
 ])
+/**
+ * Directorio de clientes (PM, 26 dic 2026): con 3 letras o más, Ctrl K ofrece «Buscar «…» en todos
+ * los servidores». El texto pasa por estado, nunca por la URL (contrato Iris §16.4), y la búsqueda
+ * corre una sola vez al llegar a `/directorio`.
+ */
+const terminoBusqueda = ref('')
+const terminoDirectorio = useTerminoDirectorioPendiente()
+const grupoDirectorio = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
+    const termino = terminoBusqueda.value.trim()
+    if (!puede('directorio.buscar') || !textoBuscable(termino)) {
+        return []
+    }
+    return [{
+        id: 'directorio-servidores',
+        label: 'En todos los servidores',
+        ignoreFilter: true,
+        items: [{
+            label: `Buscar «${termino}» en todos los servidores`,
+            suffix: 'Directorio de clientes',
+            icon: 'i-lucide-globe',
+            onSelect: () => {
+                terminoDirectorio.value = termino
+                buscando.value = false
+                void navigateTo('/directorio')
+            },
+        }],
+    }]
+})
+const gruposPaleta = computed(() => [...gruposBusqueda.value, ...grupoDirectorio.value])
+
 /** Ctrl K busca también en las palabras de lo que hay dentro de cada ajuste («origen», «backup»). */
 const fuseBusqueda = { fuseOptions: { keys: ['palabras'] } }
 </script>
@@ -557,7 +587,8 @@ const fuseBusqueda = { fuseOptions: { keys: ['palabras'] } }
 
         <UDashboardSearch
             v-model:open="buscando"
-            :groups="gruposBusqueda"
+            v-model:search-term="terminoBusqueda"
+            :groups="gruposPaleta"
             :fuse="fuseBusqueda"
             :color-mode="false"
             placeholder="Ir a una sección…"

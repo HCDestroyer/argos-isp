@@ -78,6 +78,8 @@ export const GRUPOS_PANEL: GrupoSecciones[] = [
             { id: 'cobro', etiqueta: 'Cobrar', descripcion: 'Cobro rápido: buscar cliente, ver lo que debe, registrar y dar recibo.', icono: 'i-lucide-banknote', ruta: '/cobro', permiso: 'pagos.registrar' },
             { id: 'caja', etiqueta: 'Caja', descripcion: 'Abrir la caja, cobros del turno y cierre con arqueo.', icono: 'i-lucide-wallet', ruta: '/caja', permiso: 'cajas.ver' },
             { id: 'clientes', etiqueta: 'Clientes', descripcion: 'Búsqueda, fichas, datos fiscales y estado de cuenta.', icono: 'i-lucide-users', ruta: '/clientes', permiso: 'clientes.ver' },
+            // Directorio de clientes (PM, 26 dic 2026): buscar en todos los servidores Argos, debajo de Clientes.
+            { id: 'directorio', etiqueta: 'Directorio', descripcion: 'Buscar a un cliente en todos los servidores Argos a la vez, por nombre, teléfono o código.', icono: 'i-lucide-globe', ruta: '/directorio', permiso: 'directorio.buscar' },
             // Iris 0.14.1: cambios de titular a una empresa que esperan a una persona (dentro de Clientes).
             { id: 'titulares-empresa', etiqueta: 'Revisión de titulares', descripcion: 'Cambios de titular a una empresa que esperan revisión: representante nuevo o varias empresas con el mismo NIT.', icono: 'i-lucide-building-2', ruta: '/clientes/titulares', permiso: 'clientes.ver_identidad' },
             { id: 'servicios', etiqueta: 'Servicios', descripcion: 'Servicios PPPoE, sesiones activas y acciones de corte.', icono: 'i-lucide-wifi', ruta: '/servicios', permiso: 'servicios.ver' },

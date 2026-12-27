@@ -109,6 +109,7 @@ import { rutasServicios } from './servicios/rutas'
 import { rutasSesiones } from './sesiones/rutas'
 import { rutasUsuarios } from './usuarios/rutas'
 import { rutasZonas } from './zonas/rutas'
+import { rutasDirectorio } from './directorio/rutas'
 
 export { reiniciarFixtures } from './bd'
 
@@ -674,6 +675,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasNotificaciones,
     ...rutasWhatsapp,
     ...rutasZonas,
+    ...rutasDirectorio,
     ...rutasPortalContrasena,
     ...rutasCuentasIngreso,
     ...rutasContactos,

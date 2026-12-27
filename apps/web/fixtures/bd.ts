@@ -82,6 +82,7 @@ import { eventosRed } from './red/datos'
 import { clasesQos, perfilesQos, type ClaseQosFixture, type PerfilQosFila } from './qos/datos'
 import { sesiones } from './sesiones/datos'
 import { zonas } from './zonas/datos'
+import { directorioInicial, type DirectorioFixtures } from './directorio/datos'
 
 /** Un cobro guardado: el recibo (`GET /cobros/:id`) se arma con sus pagos. */
 export interface CobroFixture {
@@ -421,6 +422,8 @@ export interface BaseFixtures {
     agentesRetenedores: Record<number, { activo: boolean, desde: string, numero: string | null }>
     /** Búsquedas guardadas de las listas (búsqueda avanzada de clientes, A1 #457). */
     busquedasGuardadas: Schema<'BusquedaGuardada'>[]
+    /** Directorio de clientes entre varios Argos (contrato Iris §16): ajustes, conexiones, alcance y credenciales. */
+    directorio: DirectorioFixtures
 }
 
 function inicial(): BaseFixtures {
@@ -595,6 +598,7 @@ function inicial(): BaseFixtures {
         diferimientos: diferimientosIniciales(),
         agentesRetenedores: {},
         busquedasGuardadas: busquedasGuardadasIniciales(),
+        directorio: directorioInicial(),
     })
     sembrarServidoresServicios(datos.servicios, datos.redAcceso, datos.redesIpv4)
     // Iris 0.14.1: el servicio por instalar cuyo cambio de titular a empresa quedó en revisión.
