@@ -4,6 +4,8 @@ import { leerAjustesDirectorio, uidInstalacion } from '#core/directorio/ajustes'
 import type { EmpresaDirectorio } from '#core/directorio/dueno'
 import { esNivel, type Nivel } from '#core/directorio/errores'
 import { MASCARA } from '#shared/enmascarar'
+import { estadoDeIntento, leerUltimosEstados, type UltimoEstadoConexion } from '#core/directorio/circuito'
+import type { EstadoServidor } from '#core/directorio/errores'
 
 /**
  * Servidores del Argos directorio (`core.directorio_servidores`, contrato Iris 0.20.0 §16.4 y §16.9).
@@ -129,8 +131,18 @@ async function completarPropio(filas: FilaServidor[], cliente: QueryClientContra
     )
 }
 
+/**
+ * Estado efectivo de una conexión, igual que `GET /directorio/servidores`: las marcas guardadas (`sin_acceso`,
+ * versión incompatible) mandan sobre el último intento; sin intentos, null («Sin probar»).
+ */
+export function estadoEfectivo(f: FilaServidor, ultimo: UltimoEstadoConexion | null): EstadoServidor | null {
+    if (f.sin_acceso_motivo) return 'sin_acceso'
+    if (!contratoCompatible(f.contrato_directorio)) return 'incompatible'
+    return ultimo ? estadoDeIntento(ultimo) : null
+}
+
 /** Vista de una conexión para el panel (`directorio.conexiones`): nunca la credencial ni el secreto. */
-export function vistaServidor(f: FilaServidor) {
+export function vistaServidor(f: FilaServidor, ultimo: UltimoEstadoConexion | null) {
     return {
         id: f.id,
         propio: f.propio,
@@ -151,7 +163,18 @@ export function vistaServidor(f: FilaServidor) {
         dado_de_baja_en: f.dado_de_baja_en ? new Date(f.dado_de_baja_en).toISOString() : null,
         version: f.version,
         created_at: new Date(f.created_at).toISOString(),
+        ultimo_estado: ultimo ? { estado: estadoEfectivo(f, ultimo), ...ultimo } : null,
     }
+}
+
+/** Vista de una conexión con su último estado leído ahora (fuera o dentro de una transacción). */
+export async function vistaServidorConEstado(
+    f: FilaServidor,
+    cliente: QueryClientContract = db.connection(),
+): Promise<VistaServidor> {
+    const estados = await leerUltimosEstados([f.id], cliente)
+    const ultimo = estados.get(f.id) ?? null
+    return vistaServidor(f, ultimo)
 }
 
 export type VistaServidor = ReturnType<typeof vistaServidor>

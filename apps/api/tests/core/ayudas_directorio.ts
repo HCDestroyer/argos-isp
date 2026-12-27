@@ -273,6 +273,7 @@ export async function limpiarDirectorio() {
         .from('core.directorio_credenciales')
         .whereNull('revocada_en')
         .update({ revocada_en: new Date(), motivo_revocacion: 'dueno' })
+    await db.from('core.directorio_servidores_estado').delete()
     const r = redis()
     const claves = await r.keys(`${prefijoColas()}:directorio:*`)
     const limites = await r.keys(`${prefijoColas()}:limite:directorio:*`)

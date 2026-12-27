@@ -3,7 +3,7 @@ import { ValidacionFallida } from '#shared/errores'
 import { FORMATO_UUID } from '#shared/uuid_v7'
 import { normalizarTelefono } from '#core/telefonos'
 import { paresPorServidor } from '#core/directorio/alcance'
-import { pasoCircuito, registrarResultado } from '#core/directorio/circuito'
+import { pasoCircuito, registrarResultado, type ResultadoIntento } from '#core/directorio/circuito'
 import { FalloConexion, llamarDueno, type RespuestaDueno } from '#core/directorio/cliente_http'
 import {
     buscarComoDueno,
@@ -260,6 +260,11 @@ async function estadoPrevio(servidor: FilaServidor): Promise<EstadoConsulta | nu
     return null
 }
 
+/** Un estado de consulta real como resultado de intento (`en_pausa` no sale de una llamada). */
+export function estadoComoResultado(estado: EstadoServidor): ResultadoIntento {
+    return estado === 'en_pausa' ? 'sin_respuesta' : estado
+}
+
 /** Llama al dueño y clasifica; registra el resultado en el circuito. */
 async function llamarYClasificar(
     servidor: FilaServidor,
@@ -285,7 +290,13 @@ async function llamarYClasificar(
         }
     }
     // §16.9: solo cuentan como fallo sin conexión, timeout, 5xx y 429; un 4xx de negocio cierra el circuito
-    await registrarResultado(servidor.id, clasificada.negocio ? 'ok' : clasificada.estado).catch(() => {})
+    await registrarResultado(servidor.id, {
+        resultado: clasificada.negocio ? 'error_negocio' : estadoComoResultado(clasificada.estado),
+        motivo: clasificada.negocio ? null : clasificada.motivo,
+        problema: clasificada.negocio && respuesta ? tipoProblema(respuesta.cuerpo) : null,
+        origen: ruta === '/servidor/buscar' ? 'busqueda' : 'lectura',
+        contrato: respuesta?.cabeceras['x-directorio-contrato'] ?? null,
+    }).catch(() => {})
     return { clasificada, respuesta }
 }
 
@@ -415,7 +426,9 @@ async function buscarEnServidor(
     }
     if (servidor.propio) {
         const r = await buscarComoDueno({ q: peticion.q, empresas, limite: peticion.limite })
-        await registrarResultado(servidor.id, 'ok').catch(() => {})
+        await registrarResultado(servidor.id, { resultado: 'ok', motivo: null, origen: 'busqueda' }).catch(
+            () => {},
+        )
         return {
             servidor,
             estado: { estado: 'ok', motivo: null },

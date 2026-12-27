@@ -30,6 +30,18 @@ export function nivelMenor(...niveles: Nivel[]): Nivel {
 export const ESTADOS_SERVIDOR = ['ok', 'sin_respuesta', 'sin_acceso', 'incompatible', 'en_pausa'] as const
 export type EstadoServidor = (typeof ESTADOS_SERVIDOR)[number]
 
+/** Resultado de un intento real contra el dueño (último estado de la conexión, panel). */
+export const RESULTADOS_INTENTO = [
+    'ok',
+    'sin_respuesta',
+    'sin_acceso',
+    'incompatible',
+    'error_negocio',
+] as const
+export type ResultadoIntento = (typeof RESULTADOS_INTENTO)[number]
+export const ORIGENES_INTENTO = ['prueba', 'busqueda', 'lectura'] as const
+export type OrigenIntento = (typeof ORIGENES_INTENTO)[number]
+
 export const MOTIVOS_SERVIDOR = [
     'timeout',
     'error',

@@ -3,6 +3,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { MASCARA } from '#shared/enmascarar'
 import { CONTRATO_DIRECTORIO, estadoUidInstalacion, leerAjustesDirectorio } from '#core/directorio/ajustes'
 import { servidoresVivos, vistaServidor } from '#core/directorio/servidores'
+import { leerUltimosEstados } from '#core/directorio/circuito'
 import { UNION_ALCANCE_SERVIDOR_VIVO } from '#core/directorio/alcance'
 import { versionInstalada } from '#monitoreo/version'
 
@@ -61,7 +62,8 @@ export async function verAlcanceSujeto(
 
 export async function listarConexiones() {
     const servidores = await servidoresVivos()
-    return { data: servidores.map(vistaServidor) }
+    const ultimos = await leerUltimosEstados(servidores.map((s) => s.id))
+    return { data: servidores.map((s) => vistaServidor(s, ultimos.get(s.id) ?? null)) }
 }
 
 export async function verAjustesDirectorio() {

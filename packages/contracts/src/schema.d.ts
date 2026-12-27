@@ -22371,6 +22371,8 @@ export interface components {
             version: number;
             /** Format: date-time */
             created_at: string;
+            /** @description Último estado conocido de la conexión, sin consultar al dueño; lo reemplaza cada intento («Probar», búsqueda, lectura). null = nunca se intentó desde que se conectó (el propio sin búsquedas todavía). La API siempre lo envía; opcional en el esquema hasta que el panel lo tenga en sus fixtures */
+            ultimo_estado?: components["schemas"]["UltimoEstadoConexionDirectorio"] | null;
         };
         ConexionOrigen: {
             id: number;
@@ -36164,6 +36166,44 @@ export interface components {
             /** @description La siguiente red libre del mismo tamaño, después de la revisada, que no choca con ninguna red de la instalación (para «Usar 10.20.12.0/24»); una red privada no sale de su rango (10/8, 172.16/12, 192.168/16, 100.64/10). null si no queda. La misma en todos los choques; también fuera de tu alcance. Opcional en el esquema hasta que las fixtures del panel la traigan */
             siguiente_libre?: string | null;
             fuera_de_alcance: boolean;
+        };
+        UltimoEstadoConexionDirectorio: {
+            /**
+             * @description Estado efectivo ahora, igual que `GET /directorio/servidores`: las marcas `sin_acceso` e incompatible mandan; con el circuito abierto, `en_pausa`; un `error_negocio` cuenta como `ok`
+             * @enum {string}
+             */
+            estado: "ok" | "sin_respuesta" | "sin_acceso" | "incompatible" | "en_pausa";
+            /**
+             * @description Resultado del último intento real contra el dueño. `error_negocio`: respondió con un 4xx de negocio (cliente que no existe…), así que la conexión funciona
+             * @enum {string}
+             */
+            resultado: "ok" | "sin_respuesta" | "sin_acceso" | "incompatible" | "error_negocio";
+            /** @enum {string|null} */
+            motivo: "timeout" | "error" | "limite" | "credencial_revocada" | "no_expuesto" | "uid_cambiado" | "version" | "circuito_abierto" | null;
+            /** @description Código del problema del dueño en un `error_negocio` (`cliente_no_encontrado`…) */
+            problema: string | null;
+            /**
+             * @description Qué hizo el último intento: «Probar», una búsqueda o una lectura
+             * @enum {string}
+             */
+            origen: "prueba" | "busqueda" | "lectura";
+            /** @description Versión del contrato del directorio que dijo hablar el dueño (la última conocida) */
+            contrato_directorio: string | null;
+            /** Format: date-time */
+            ultimo_intento_en: string;
+            /**
+             * Format: date-time
+             * @description Última vez que el dueño respondió (`ok` o `error_negocio`); null si nunca
+             */
+            ultimo_exito_en: string | null;
+            /**
+             * @description §16.9: `abierto` = en pausa tras 3 `sin_respuesta` seguidos; `medio_abierto` = la pausa terminó y la próxima consulta es la de prueba
+             * @enum {string}
+             */
+            circuito: "cerrado" | "abierto" | "medio_abierto";
+            fallos_seguidos: number;
+            /** Format: date-time */
+            pausa_hasta: string | null;
         };
         UnidadEquipoIris: {
             id: number;

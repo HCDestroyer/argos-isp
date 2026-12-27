@@ -1,14 +1,14 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { NoEncontrado, ReglaNegocio } from '#shared/errores'
 import { descifrar } from '#shared/cifrado'
-import { registrarResultado } from '#core/directorio/circuito'
+import { registrarResultado, type Intento } from '#core/directorio/circuito'
 import { FalloConexion, llamarDueno } from '#core/directorio/cliente_http'
-import { clasificarRespuesta, type EstadoConsulta } from '#core/directorio/consulta'
+import { clasificarRespuesta, estadoComoResultado, type EstadoConsulta } from '#core/directorio/consulta'
 import { estadoAviso } from '#core/directorio/avisos'
 import {
     contratoCompatible,
     servidorPorId,
-    vistaServidor,
+    vistaServidorConEstado,
     type VistaServidor,
 } from '#core/directorio/servidores'
 
@@ -40,6 +40,8 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
         }
 
         let estado: EstadoConsulta
+        let negocio: string | null | undefined
+        let contratoVisto: string | null = null
         const cambios: Record<string, unknown> = {}
         try {
             const r = await llamarDueno({
@@ -51,11 +53,19 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
             })
             const clasificada = clasificarRespuesta(antes, r)
             estado = { estado: clasificada.estado, motivo: clasificada.motivo }
+            contratoVisto = r.cabeceras['x-directorio-contrato'] ?? null
+            if (clasificada.negocio) {
+                const tipo = (r.cuerpo as { type?: unknown } | null)?.type
+                negocio = typeof tipo === 'string' ? tipo.replace(/^urn:argosisp:problema:/, '') : null
+            }
             const cuerpo = (r.cuerpo ?? {}) as Record<string, unknown>
             if (clasificada.estado === 'ok') {
                 const contrato =
                     typeof cuerpo.contrato_directorio === 'string' ? cuerpo.contrato_directorio : null
-                if (contrato) cambios.contrato_directorio = contrato
+                if (contrato) {
+                    cambios.contrato_directorio = contrato
+                    contratoVisto = contrato
+                }
                 if (typeof cuerpo.version_argos === 'string') cambios.version_argos = cuerpo.version_argos
                 if (!contratoCompatible(contrato)) estado = { estado: 'incompatible', motivo: 'version' }
                 else if (cuerpo.expone !== true) {
@@ -82,6 +92,17 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
         if (antes.sin_acceso_motivo === 'uid_cambiado' && estado.estado === 'ok') {
             estado = { estado: 'sin_acceso', motivo: 'uid_cambiado' }
         }
+        // el intento ocurrió aunque la acción se revierta: circuito y último estado van por su conexión
+        const intento: Intento =
+            negocio !== undefined
+                ? { resultado: 'error_negocio', motivo: null, problema: negocio, origen: 'prueba' }
+                : {
+                      resultado: estadoComoResultado(estado.estado),
+                      motivo: estado.motivo,
+                      origen: 'prueba',
+                      contrato: contratoVisto,
+                  }
+        await registrarResultado(input.id, intento).catch(() => {})
         if ('sin_acceso_motivo' in cambios && cambios.sin_acceso_motivo !== antes.sin_acceso_motivo) {
             cambios.sin_acceso_desde = cambios.sin_acceso_motivo ? t.trx.knexRawQuery('now()') : null
         }
@@ -126,8 +147,6 @@ export default class ProbarServidorDirectorio extends DomainAction<{ id: number 
             await t.emit('directorio.conexion_cambiada', { servidor_id: input.id, accion, campos })
         }
         t.anotarAuditoria({ estado: estado.estado, motivo: estado.motivo })
-        const final = estado
-        t.alConfirmar(() => registrarResultado(input.id, final.estado))
-        return { ...estado, servidor: vistaServidor(despues) }
+        return { ...estado, servidor: await vistaServidorConEstado(despues, t.trx) }
     }
 }
