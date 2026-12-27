@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.50.0](https://github.com/HCDestroyer/argos-isp/compare/v1.49.1...v1.50.0) (2026-12-27)
+
+
+### Funcionalidades
+
+* **core:** aviso en la campana del directorio, empresas con nombre e índices de búsqueda ([#534](https://github.com/HCDestroyer/argos-isp/issues/534)) ([719351b](https://github.com/HCDestroyer/argos-isp/commit/719351b139916c325ab82f692692dfbc0be554d3))
+* **infra:** marca por máquina del directorio de clientes (Q10) ([#532](https://github.com/HCDestroyer/argos-isp/issues/532)) ([5540711](https://github.com/HCDestroyer/argos-isp/commit/55407116b69b84180feefbd0d9e2800890c08eb6))
+* **web:** pantallas del directorio de clientes (diseño aprobado 26 dic) ([#537](https://github.com/HCDestroyer/argos-isp/issues/537)) ([c3be7b7](https://github.com/HCDestroyer/argos-isp/commit/c3be7b79b94336b0fea82332e478bbd8b29e6471))
+
+
+### Rendimiento
+
+* **billing:** dashboard, refrescos, FEL en paralelo, conteos de facturas y crons ([#538](https://github.com/HCDestroyer/argos-isp/issues/538)) ([e972b47](https://github.com/HCDestroyer/argos-isp/commit/e972b471efe918eb93bdb1b001a2b1a1ab5b0947))
+* **core:** filtros de cuenta de clientes en bloque en contar y exportar ([#535](https://github.com/HCDestroyer/argos-isp/issues/535)) ([3bc9a6c](https://github.com/HCDestroyer/argos-isp/commit/3bc9a6c18041d87f281b03a1e8017cd1f269d523))
+* **network:** sesiones por router con índice, estado de red en una llamada y baja directa en aaa ([#536](https://github.com/HCDestroyer/argos-isp/issues/536)) ([44caf53](https://github.com/HCDestroyer/argos-isp/commit/44caf53bb37162c9cf50d8899fb20cd1be2638d6))
+* **web:** routers con estado-red y Conectados sin un GET por fila ([#539](https://github.com/HCDestroyer/argos-isp/issues/539)) ([798bec6](https://github.com/HCDestroyer/argos-isp/commit/798bec668ec62d12cf6670fb6e5718497433642b))
+
 ## [1.49.1](https://github.com/HCDestroyer/argos-isp/compare/v1.49.0...v1.49.1) (2026-12-26)
 
 
